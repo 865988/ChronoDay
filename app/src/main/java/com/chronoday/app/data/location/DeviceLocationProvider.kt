@@ -248,7 +248,7 @@ class DeviceLocationProvider(
         }
 
         /**
-         * 格式化百度定位的「街道 · 社区/小区 POI」副标题（例如「西溪街道 · 西溪花园附近」）。
+         * 格式化百度定位的「街道 · 社区/小区 POI」副标题（例如「西溪街道 · 西溪花园」）。
          */
         fun formatCommunityDetail(
             townRaw: String,
@@ -259,16 +259,17 @@ class DeviceLocationProvider(
             districtRaw: String
         ): String {
             val town = toSimplifiedChinese(townRaw.trim())
-            val poi = toSimplifiedChinese(poiRaw.trim())
-            val street = toSimplifiedChinese(streetRaw.trim())
+            val poi = toSimplifiedChinese(poiRaw.trim()).removeSuffix("附近").trim()
+            val street = toSimplifiedChinese(streetRaw.trim()).removeSuffix("附近").trim()
             val desc = toSimplifiedChinese(locationDescribeRaw.trim())
                 .removePrefix("在")
+                .removeSuffix("附近")
                 .trim()
 
             val spot = when {
-                poi.length >= 2 -> if (poi.endsWith("附近")) poi else "${poi}附近"
-                street.length >= 2 -> if (street.endsWith("附近")) street else "${street}附近"
-                desc.length >= 2 -> if (desc.endsWith("附近")) desc else "${desc}附近"
+                poi.length >= 2 -> poi
+                street.length >= 2 -> street
+                desc.length >= 2 -> desc
                 else -> ""
             }
 

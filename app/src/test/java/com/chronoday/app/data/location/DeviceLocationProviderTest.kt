@@ -34,7 +34,7 @@ class DeviceLocationProviderTest {
     @Test
     fun `formatCommunityDetail combines town and POI or falls back cleanly`() {
         assertEquals(
-            "西溪街道 · 西溪花园附近",
+            "西溪街道 · 西溪花园",
             DeviceLocationProvider.formatCommunityDetail(
                 townRaw = "西溪街道",
                 poiRaw = "西溪花园",
@@ -45,7 +45,7 @@ class DeviceLocationProviderTest {
             )
         )
         assertEquals(
-            "西溪街道 · 文三路附近",
+            "西溪街道 · 文三路",
             DeviceLocationProvider.formatCommunityDetail(
                 townRaw = "西溪街道",
                 poiRaw = "",
@@ -56,7 +56,7 @@ class DeviceLocationProviderTest {
             )
         )
         assertEquals(
-            "西溪湿地附近",
+            "西溪湿地",
             DeviceLocationProvider.formatCommunityDetail(
                 townRaw = "",
                 poiRaw = "",
