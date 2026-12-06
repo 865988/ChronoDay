@@ -29,7 +29,13 @@ class MainActivity : ComponentActivity() {
             val prefs by container.preferencesRepository.preferencesFlow.collectAsStateWithLifecycle(
                 initialValue = UserPreferences()
             )
-            ChronoDayTheme(themeMode = prefs.themeMode) {
+            ChronoDayTheme(
+                themeMode = prefs.themeMode,
+                themePreset = prefs.themePreset,
+                glassBlurDp = prefs.glassBlurDp,
+                glassCardOpacity = prefs.glassCardOpacity,
+                customWallpaperPath = prefs.customWallpaperPath
+            ) {
                 ChronoDayApp(
                     container = container,
                     initialTabRoute = requestedTabRoute

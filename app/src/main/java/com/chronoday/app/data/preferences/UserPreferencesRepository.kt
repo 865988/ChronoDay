@@ -5,9 +5,11 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.chronoday.app.domain.model.AppThemePreset
 import com.chronoday.app.domain.model.HomeCalendarRange
 import com.chronoday.app.domain.model.TemperatureUnit
 import com.chronoday.app.domain.model.ThemeMode
@@ -22,6 +24,10 @@ class UserPreferencesRepository(private val context: Context) {
 
     private object Keys {
         val THEME_MODE = stringPreferencesKey("theme_mode")
+        val THEME_PRESET = stringPreferencesKey("theme_preset")
+        val GLASS_BLUR_DP = floatPreferencesKey("glass_blur_dp")
+        val GLASS_CARD_OPACITY = floatPreferencesKey("glass_card_opacity")
+        val CUSTOM_WALLPAPER_PATH = stringPreferencesKey("custom_wallpaper_path")
         val TEMP_UNIT = stringPreferencesKey("temperature_unit")
         val HOME_CALENDAR_RANGE = stringPreferencesKey("home_calendar_range")
         val QWEATHER_API_KEY = stringPreferencesKey("qweather_api_key")
@@ -39,6 +45,12 @@ class UserPreferencesRepository(private val context: Context) {
             themeMode = runCatching {
                 ThemeMode.valueOf(prefs[Keys.THEME_MODE] ?: ThemeMode.SYSTEM.name)
             }.getOrDefault(ThemeMode.SYSTEM),
+            themePreset = runCatching {
+                AppThemePreset.valueOf(prefs[Keys.THEME_PRESET] ?: AppThemePreset.MIST_BLUE.name)
+            }.getOrDefault(AppThemePreset.MIST_BLUE),
+            glassBlurDp = (prefs[Keys.GLASS_BLUR_DP] ?: 18f).coerceIn(0f, 36f),
+            glassCardOpacity = (prefs[Keys.GLASS_CARD_OPACITY] ?: 0.74f).coerceIn(0.45f, 0.95f),
+            customWallpaperPath = prefs[Keys.CUSTOM_WALLPAPER_PATH] ?: "",
             temperatureUnit = runCatching {
                 TemperatureUnit.valueOf(prefs[Keys.TEMP_UNIT] ?: TemperatureUnit.CELSIUS.name)
             }.getOrDefault(TemperatureUnit.CELSIUS),
@@ -60,6 +72,22 @@ class UserPreferencesRepository(private val context: Context) {
 
     suspend fun setThemeMode(mode: ThemeMode) {
         context.dataStore.edit { it[Keys.THEME_MODE] = mode.name }
+    }
+
+    suspend fun setThemePreset(preset: AppThemePreset) {
+        context.dataStore.edit { it[Keys.THEME_PRESET] = preset.name }
+    }
+
+    suspend fun setGlassBlurDp(blurDp: Float) {
+        context.dataStore.edit { it[Keys.GLASS_BLUR_DP] = blurDp.coerceIn(0f, 36f) }
+    }
+
+    suspend fun setGlassCardOpacity(opacity: Float) {
+        context.dataStore.edit { it[Keys.GLASS_CARD_OPACITY] = opacity.coerceIn(0.45f, 0.95f) }
+    }
+
+    suspend fun setCustomWallpaperPath(path: String) {
+        context.dataStore.edit { it[Keys.CUSTOM_WALLPAPER_PATH] = path }
     }
 
     suspend fun setTemperatureUnit(unit: TemperatureUnit) {
@@ -106,6 +134,9 @@ class UserPreferencesRepository(private val context: Context) {
     suspend fun applyRestoredPreferences(prefs: UserPreferences) {
         context.dataStore.edit {
             it[Keys.THEME_MODE] = prefs.themeMode.name
+            it[Keys.THEME_PRESET] = prefs.themePreset.name
+            it[Keys.GLASS_BLUR_DP] = prefs.glassBlurDp.coerceIn(0f, 36f)
+            it[Keys.GLASS_CARD_OPACITY] = prefs.glassCardOpacity.coerceIn(0.45f, 0.95f)
             it[Keys.TEMP_UNIT] = prefs.temperatureUnit.name
             it[Keys.HOME_CALENDAR_RANGE] = prefs.homeCalendarRange.name
             it[Keys.REMINDER_HOUR] = prefs.reminderHour.coerceIn(0, 23)

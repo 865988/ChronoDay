@@ -23,8 +23,22 @@ enum class HomeCalendarRange(val label: String) {
 }
 
 @Serializable
+enum class AppThemePreset(val label: String) {
+    MIST_BLUE("雾霭蓝"),
+    SAGE_GREEN("鼠尾草"),
+    BLUSH_ROSE("浅樱粉"),
+    LAVENDER_MIST("丁香紫"),
+    OAT_MILK("燕麦奶"),
+    SEA_SALT("海盐青")
+}
+
+@Serializable
 data class UserPreferences(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val themePreset: AppThemePreset = AppThemePreset.MIST_BLUE,
+    val glassBlurDp: Float = 18f,
+    val glassCardOpacity: Float = 0.74f,
+    val customWallpaperPath: String = "",
     val temperatureUnit: TemperatureUnit = TemperatureUnit.CELSIUS,
     val homeCalendarRange: HomeCalendarRange = HomeCalendarRange.WEEK,
     val qweatherApiKey: String = "",

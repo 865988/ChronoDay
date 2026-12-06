@@ -41,54 +41,54 @@ fun WeatherCondition.toIcon(isDay: Boolean = true): ImageVector = when (this) {
 }
 
 fun WeatherCondition.toIconTint(isDay: Boolean = true): Color = when (this) {
-    WeatherCondition.CLEAR -> if (isDay) Color(0xFFF59E0B) else Color(0xFF818CF8)
-    WeatherCondition.PARTLY_CLOUDY -> Color(0xFF38BDF8)
-    WeatherCondition.CLOUDY -> Color(0xFF64748B)
-    WeatherCondition.FOG -> Color(0xFF94A3B8)
-    WeatherCondition.DRIZZLE, WeatherCondition.RAIN, WeatherCondition.HEAVY_RAIN -> Color(0xFF0284C7)
-    WeatherCondition.THUNDERSTORM -> Color(0xFF7C3AED)
-    WeatherCondition.SNOW -> Color(0xFF60A5FA)
-    WeatherCondition.WINDY -> Color(0xFF0D9488)
-    WeatherCondition.UNKNOWN -> Color(0xFF64748B)
+    WeatherCondition.CLEAR -> if (isDay) Color(0xFFD9A05B) else Color(0xFF9399C7)
+    WeatherCondition.PARTLY_CLOUDY -> Color(0xFF7BA4C2)
+    WeatherCondition.CLOUDY -> Color(0xFF8492A6)
+    WeatherCondition.FOG -> Color(0xFF9AA7B5)
+    WeatherCondition.DRIZZLE, WeatherCondition.RAIN, WeatherCondition.HEAVY_RAIN -> Color(0xFF5D89A8)
+    WeatherCondition.THUNDERSTORM -> Color(0xFF8375A8)
+    WeatherCondition.SNOW -> Color(0xFF86AFC9)
+    WeatherCondition.WINDY -> Color(0xFF6B9C95)
+    WeatherCondition.UNKNOWN -> Color(0xFF8492A6)
 }
 
 fun WeatherCondition.toGradientBrush(isDay: Boolean = true): Brush {
     val colors = if (!isDay) {
-        listOf(Color(0xFF0F172A), Color(0xFF1E3A8A), Color(0xFF4338CA))
+        listOf(Color(0xFF222A3A), Color(0xFF33415C), Color(0xFF4A5378))
     } else {
         when (this) {
-            WeatherCondition.CLEAR -> listOf(Color(0xFF1D7AFC), Color(0xFF2CA8FF), Color(0xFF38D9F5))
-            WeatherCondition.PARTLY_CLOUDY -> listOf(Color(0xFF2563EB), Color(0xFF38BDF8), Color(0xFF60A5FA))
-            WeatherCondition.CLOUDY -> listOf(Color(0xFF475569), Color(0xFF64748B), Color(0xFF7DD3FC))
-            WeatherCondition.FOG -> listOf(Color(0xFF64748B), Color(0xFF94A3B8), Color(0xFFBAE6FD))
+            WeatherCondition.CLEAR -> listOf(Color(0xFF5C87AB), Color(0xFF7AA7C7), Color(0xFFA2C6DC))
+            WeatherCondition.PARTLY_CLOUDY -> listOf(Color(0xFF668BA8), Color(0xFF85AAC4), Color(0xFFAEC8DA))
+            WeatherCondition.CLOUDY -> listOf(Color(0xFF6D7B8D), Color(0xFF8896A8), Color(0xFFA8B5C4))
+            WeatherCondition.FOG -> listOf(Color(0xFF7E8C99), Color(0xFF9BA8B4), Color(0xFFBDC7D0))
             WeatherCondition.DRIZZLE, WeatherCondition.RAIN, WeatherCondition.HEAVY_RAIN ->
-                listOf(Color(0xFF1E3A5F), Color(0xFF1D4ED8), Color(0xFF0284C7))
-            WeatherCondition.THUNDERSTORM -> listOf(Color(0xFF1E1B4B), Color(0xFF4338CA), Color(0xFF3B82F6))
-            WeatherCondition.SNOW -> listOf(Color(0xFF2563EB), Color(0xFF60A5FA), Color(0xFFA5F3FC))
-            WeatherCondition.WINDY, WeatherCondition.UNKNOWN -> listOf(Color(0xFF0F766E), Color(0xFF0284C7), Color(0xFF38BDF8))
+                listOf(Color(0xFF465E75), Color(0xFF5C7B96), Color(0xFF7A99B3))
+            WeatherCondition.THUNDERSTORM -> listOf(Color(0xFF3D3B5E), Color(0xFF58537E), Color(0xFF74729B))
+            WeatherCondition.SNOW -> listOf(Color(0xFF6C8EAC), Color(0xFF8FAEC8), Color(0xFFB7CDE0))
+            WeatherCondition.WINDY, WeatherCondition.UNKNOWN -> listOf(Color(0xFF5B8388), Color(0xFF779EA3), Color(0xFF9EBDC1))
         }
     }
     return Brush.linearGradient(colors)
 }
 
 fun aqiColor(aqi: Int): Color = when {
-    aqi <= 50 -> Color(0xFF16A34A)
-    aqi <= 100 -> Color(0xFFEAB308)
-    aqi <= 150 -> Color(0xFFF97316)
-    aqi <= 200 -> Color(0xFFEF4444)
-    aqi <= 300 -> Color(0xFF9333EA)
-    else -> Color(0xFF991B1B)
+    aqi <= 50 -> Color(0xFF639A7E)
+    aqi <= 100 -> Color(0xFFC9A65B)
+    aqi <= 150 -> Color(0xFFD18E63)
+    aqi <= 200 -> Color(0xFFC47279)
+    aqi <= 300 -> Color(0xFF9477A8)
+    else -> Color(0xFF8F5B63)
 }
 
 fun lifeIndexVisual(type: String): Pair<ImageVector, Color> = when (type) {
-    "1" -> Icons.AutoMirrored.Rounded.DirectionsRun to Color(0xFF0D9488)    // 运动
-    "2" -> Icons.Rounded.DirectionsCar to Color(0xFF0284C7)    // 洗车
-    "3" -> Icons.Rounded.Checkroom to Color(0xFF7C3AED)        // 穿衣
-    "5", "16" -> Icons.Rounded.WbSunny to Color(0xFFF59E0B)    // 紫外线 / 防晒
-    "8" -> Icons.Rounded.SentimentSatisfied to Color(0xFF16A34A) // 舒适度
-    "9" -> Icons.Rounded.HealthAndSafety to Color(0xFFE11D48)  // 感冒
-    "10" -> Icons.Rounded.Air to Color(0xFF2563EB)             // 空气扩散
-    else -> Icons.Rounded.Spa to Color(0xFF0EA5E9)
+    "1" -> Icons.AutoMirrored.Rounded.DirectionsRun to Color(0xFF649488)    // 运动
+    "2" -> Icons.Rounded.DirectionsCar to Color(0xFF5E89A6)    // 洗车
+    "3" -> Icons.Rounded.Checkroom to Color(0xFF897BA8)        // 穿衣
+    "5", "16" -> Icons.Rounded.WbSunny to Color(0xFFC9985A)    // 紫外线 / 防晒
+    "8" -> Icons.Rounded.SentimentSatisfied to Color(0xFF67967B) // 舒适度
+    "9" -> Icons.Rounded.HealthAndSafety to Color(0xFFC27986)  // 感冒
+    "10" -> Icons.Rounded.Air to Color(0xFF6A8CAB)             // 空气扩散
+    else -> Icons.Rounded.Spa to Color(0xFF6A99A1)
 }
 
 fun formatTemperature(tempC: Double, unit: TemperatureUnit, withUnit: Boolean = false): String {

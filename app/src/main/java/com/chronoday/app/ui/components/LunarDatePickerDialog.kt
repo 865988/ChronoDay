@@ -119,13 +119,16 @@ fun LunarDatePickerDialog(
             tonalElevation = 6.dp
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
-                // 顶部晴空渐变预览头
+                // 顶部莫兰迪渐变预览头
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(
                             Brush.linearGradient(
-                                listOf(Color(0xFF1D7AFC), Color(0xFF2CA8FF), Color(0xFF38D9F5))
+                                listOf(
+                                    MaterialTheme.colorScheme.primary,
+                                    MaterialTheme.colorScheme.secondary
+                                )
                             )
                         )
                         .padding(horizontal = 20.dp, vertical = 18.dp)

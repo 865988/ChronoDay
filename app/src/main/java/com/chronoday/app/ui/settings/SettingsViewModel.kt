@@ -48,6 +48,47 @@ class SettingsViewModel(
         }
     }
 
+    fun setThemePreset(preset: com.chronoday.app.domain.model.AppThemePreset) {
+        viewModelScope.launch {
+            container.preferencesRepository.setThemePreset(preset)
+        }
+    }
+
+    fun setGlassBlurDp(blurDp: Float) {
+        viewModelScope.launch {
+            container.preferencesRepository.setGlassBlurDp(blurDp)
+        }
+    }
+
+    fun setGlassCardOpacity(opacity: Float) {
+        viewModelScope.launch {
+            container.preferencesRepository.setGlassCardOpacity(opacity)
+        }
+    }
+
+    fun setCustomWallpaperFromUri(uri: android.net.Uri) {
+        viewModelScope.launch {
+            val saved = com.chronoday.app.ui.theme.WallpaperStorage.saveWallpaperFromUri(container.appContext, uri)
+            saved.fold(
+                onSuccess = { path ->
+                    container.preferencesRepository.setCustomWallpaperPath(path)
+                    _uiState.update { it.copy(statusMessage = "已应用自定义毛玻璃壁纸") }
+                },
+                onFailure = { err ->
+                    _uiState.update { it.copy(statusMessage = "壁纸设置失败：${err.message ?: "请重试"}") }
+                }
+            )
+        }
+    }
+
+    fun clearCustomWallpaper() {
+        viewModelScope.launch {
+            com.chronoday.app.ui.theme.WallpaperStorage.clearWallpaper(container.appContext)
+            container.preferencesRepository.setCustomWallpaperPath("")
+            _uiState.update { it.copy(statusMessage = "已恢复默认莫兰迪柔光背景") }
+        }
+    }
+
     fun setTemperatureUnit(unit: TemperatureUnit) {
         viewModelScope.launch {
             container.preferencesRepository.setTemperatureUnit(unit)

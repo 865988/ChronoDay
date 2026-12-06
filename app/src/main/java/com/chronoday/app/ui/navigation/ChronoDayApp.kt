@@ -76,60 +76,73 @@ fun ChronoDayApp(
     }
 
     val showBottomBar = MainTab.entries.any { it.route == currentRoute }
+    val glass = com.chronoday.app.ui.theme.LocalGlassTheme.current
 
-    Scaffold(
-        bottomBar = {
-            if (showBottomBar) {
-                NavigationBar {
-                    MainTab.entries.forEach { tab ->
-                        NavigationBarItem(
-                            selected = currentRoute == tab.route,
-                            onClick = { navigateToTab(tab) },
-                            icon = { Icon(tab.icon, contentDescription = tab.label) },
-                            label = { Text(tab.label) }
+    com.chronoday.app.ui.theme.GlassBackdrop {
+        Scaffold(
+            containerColor = androidx.compose.ui.graphics.Color.Transparent,
+            bottomBar = {
+                if (showBottomBar) {
+                    androidx.compose.foundation.layout.Column {
+                        androidx.compose.material3.HorizontalDivider(
+                            thickness = androidx.compose.ui.unit.Dp(0.6f),
+                            color = glass.navBarBorderColor
                         )
+                        NavigationBar(
+                            containerColor = glass.navBarColor,
+                            tonalElevation = androidx.compose.ui.unit.Dp(0f)
+                        ) {
+                            MainTab.entries.forEach { tab ->
+                                NavigationBarItem(
+                                    selected = currentRoute == tab.route,
+                                    onClick = { navigateToTab(tab) },
+                                    icon = { Icon(tab.icon, contentDescription = tab.label) },
+                                    label = { Text(tab.label) }
+                                )
+                            }
+                        }
                     }
                 }
             }
-        }
-    ) { innerPadding ->
-        NavHost(
-            navController = navController,
-            startDestination = MainTab.WEATHER.route,
-            modifier = Modifier.padding(innerPadding)
-        ) {
-            composable(MainTab.WEATHER.route) {
-                WeatherScreen(
-                    viewModel = weatherViewModel,
-                    onOpenSettings = { navController.navigate(ROUTE_SETTINGS) }
-                )
-            }
+        ) { innerPadding ->
+            NavHost(
+                navController = navController,
+                startDestination = MainTab.WEATHER.route,
+                modifier = Modifier.padding(innerPadding)
+            ) {
+                composable(MainTab.WEATHER.route) {
+                    WeatherScreen(
+                        viewModel = weatherViewModel,
+                        onOpenSettings = { navController.navigate(ROUTE_SETTINGS) }
+                    )
+                }
 
-            composable(MainTab.CALENDAR.route) {
-                CalendarScreen(
-                    viewModel = calendarViewModel,
-                    lunarEngine = container.lunarCalendarEngine,
-                    onAddAnniversaryForDate = { date ->
-                        anniversaryViewModel.openNewEditor(prefillDate = date)
-                        navigateToTab(MainTab.ANNIVERSARY)
-                    },
-                    onOpenSettings = { navController.navigate(ROUTE_SETTINGS) }
-                )
-            }
+                composable(MainTab.CALENDAR.route) {
+                    CalendarScreen(
+                        viewModel = calendarViewModel,
+                        lunarEngine = container.lunarCalendarEngine,
+                        onAddAnniversaryForDate = { date ->
+                            anniversaryViewModel.openNewEditor(prefillDate = date)
+                            navigateToTab(MainTab.ANNIVERSARY)
+                        },
+                        onOpenSettings = { navController.navigate(ROUTE_SETTINGS) }
+                    )
+                }
 
-            composable(MainTab.ANNIVERSARY.route) {
-                AnniversaryScreen(
-                    viewModel = anniversaryViewModel,
-                    lunarEngine = container.lunarCalendarEngine,
-                    onOpenSettings = { navController.navigate(ROUTE_SETTINGS) }
-                )
-            }
+                composable(MainTab.ANNIVERSARY.route) {
+                    AnniversaryScreen(
+                        viewModel = anniversaryViewModel,
+                        lunarEngine = container.lunarCalendarEngine,
+                        onOpenSettings = { navController.navigate(ROUTE_SETTINGS) }
+                    )
+                }
 
-            composable(ROUTE_SETTINGS) {
-                SettingsScreen(
-                    viewModel = settingsViewModel,
-                    onBack = { navController.popBackStack() }
-                )
+                composable(ROUTE_SETTINGS) {
+                    SettingsScreen(
+                        viewModel = settingsViewModel,
+                        onBack = { navController.popBackStack() }
+                    )
+                }
             }
         }
     }

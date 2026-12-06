@@ -166,12 +166,12 @@ fun WeatherScreen(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
+                    containerColor = Color.Transparent
                 )
             )
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
-        containerColor = MaterialTheme.colorScheme.background
+        containerColor = Color.Transparent
     ) { innerPadding ->
         val selectedIndex = state.cities.indexOfFirst { it.id == state.selectedCity?.id }.coerceAtLeast(0)
         val pagerState = androidx.compose.foundation.pager.rememberPagerState(

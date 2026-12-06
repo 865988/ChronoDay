@@ -105,7 +105,7 @@ fun AnniversaryScreen(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
+                    containerColor = Color.Transparent
                 )
             )
         },
@@ -118,7 +118,7 @@ fun AnniversaryScreen(
                 Icon(Icons.Rounded.Add, contentDescription = "添加纪念日")
             }
         },
-        containerColor = MaterialTheme.colorScheme.background
+        containerColor = Color.Transparent
     ) { innerPadding ->
         LazyColumn(
             modifier = Modifier

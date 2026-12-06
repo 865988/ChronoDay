@@ -139,6 +139,15 @@ fun SettingsScreen(
         }
     }
 
+    // 选择自定义背景壁纸
+    val wallpaperPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) {
+            viewModel.setCustomWallpaperFromUri(uri)
+        }
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -149,12 +158,12 @@ fun SettingsScreen(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
+                    containerColor = androidx.compose.ui.graphics.Color.Transparent
                 )
             )
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
-        containerColor = MaterialTheme.colorScheme.background
+        containerColor = androidx.compose.ui.graphics.Color.Transparent
     ) { innerPadding ->
         LazyColumn(
             modifier = Modifier
@@ -163,10 +172,10 @@ fun SettingsScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // 1. 外观与显示
+            // 1. 外观与显示（柔和莫兰迪主题 + 毛玻璃壁纸）
             item {
-                SettingsSectionCard(title = "外观与显示") {
-                    Text("主题模式", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                SettingsSectionCard(title = "外观与个性主题") {
+                    Text("明暗模式", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ThemeMode.entries.forEach { mode ->
                             FilterChip(
@@ -178,6 +187,108 @@ fun SettingsScreen(
                     }
 
                     Spacer(Modifier.height(6.dp))
+                    Text("精选莫兰迪主题色", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    val presets = com.chronoday.app.domain.model.AppThemePreset.entries
+                    presets.chunked(3).forEach { rowPresets ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            rowPresets.forEach { preset ->
+                                val spec = com.chronoday.app.ui.theme.MorandiPalettes.of(preset)
+                                val selected = state.preferences.themePreset == preset
+                                androidx.compose.material3.Surface(
+                                    onClick = { viewModel.setThemePreset(preset) },
+                                    modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                                    border = androidx.compose.foundation.BorderStroke(
+                                        width = if (selected) 1.5.dp else 1.dp,
+                                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+                                    )
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 9.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.Center
+                                    ) {
+                                        androidx.compose.foundation.Canvas(modifier = Modifier.size(16.dp)) {
+                                            drawCircle(color = spec.swatchB, radius = size.minDimension / 2f)
+                                            drawCircle(color = spec.swatchA, radius = size.minDimension / 3.2f)
+                                        }
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(
+                                            text = preset.label,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(6.dp))
+                    Text("自定义背景壁纸与毛玻璃质感", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = { wallpaperPickerLauncher.launch("image/*") },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(if (state.preferences.customWallpaperPath.isNotBlank()) "更换壁纸" else "选择背景壁纸")
+                        }
+                        if (state.preferences.customWallpaperPath.isNotBlank()) {
+                            OutlinedButton(
+                                onClick = viewModel::clearCustomWallpaper,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("恢复默认背景")
+                            }
+                        }
+                    }
+
+                    // 毛玻璃模糊度滑块
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("背景毛玻璃模糊度", style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            "${state.preferences.glassBlurDp.toInt()} dp",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    androidx.compose.material3.Slider(
+                        value = state.preferences.glassBlurDp,
+                        onValueChange = viewModel::setGlassBlurDp,
+                        valueRange = 0f..36f
+                    )
+
+                    // 毛玻璃卡片不透明度滑块
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("卡片磨砂不透明度", style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            "${(state.preferences.glassCardOpacity * 100).toInt()}%",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    androidx.compose.material3.Slider(
+                        value = state.preferences.glassCardOpacity,
+                        onValueChange = viewModel::setGlassCardOpacity,
+                        valueRange = 0.45f..0.95f
+                    )
+
+                    Spacer(Modifier.height(4.dp))
                     Text("温度单位", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         TemperatureUnit.entries.forEach { unit ->
@@ -519,8 +630,9 @@ private fun SettingsSectionCard(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
     ) {
         Column(
             modifier = Modifier
