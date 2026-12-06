@@ -67,6 +67,10 @@ class DeviceLocationProvider(
 ) {
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
+    @Volatile
+    var lastBaiduDiagnostic: String? = null
+        private set
+
     fun hasLocationPermission(): Boolean {
         val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
         val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
@@ -77,6 +81,7 @@ class DeviceLocationProvider(
         prefs: UserPreferences,
         allowIpFallback: Boolean = true
     ): Result<City> {
+        lastBaiduDiagnostic = null
         // 1. 优先使用百度定位 SDK（室内/室外高精度 + 社区/小区 POI 直出）
         if (hasLocationPermission()) {
             val baiduLoc = locateViaBaiduSdk()
@@ -104,7 +109,7 @@ class DeviceLocationProvider(
                 if (!hasLocationPermission()) {
                     "未授予位置权限，请允许定位权限或手动搜索城市"
                 } else {
-                    "定位超时，请检查手机定位开关与网络连接"
+                    lastBaiduDiagnostic ?: "定位超时，请检查手机定位开关与网络连接"
                 }
             )
         )
@@ -114,8 +119,8 @@ class DeviceLocationProvider(
      * 调用百度定位 SDK 单次高精度定位（自动融合 GPS + Wi-Fi + 基站，返回街道、社区/小区 POI 与语义位置）。
      */
     private suspend fun locateViaBaiduSdk(): BDLocation? = withContext(Dispatchers.Main) {
-        withTimeoutOrNull(BAIDU_TIMEOUT_MS) {
-            suspendCancellableCoroutine { cont ->
+        val result = withTimeoutOrNull(BAIDU_TIMEOUT_MS) {
+            suspendCancellableCoroutine<BDLocation?> { cont ->
                 var client: LocationClient? = null
                 runCatching {
                     LocationClient.setAgreePrivacy(true)
@@ -125,12 +130,12 @@ class DeviceLocationProvider(
                         locationMode = LocationClientOption.LocationMode.Hight_Accuracy
                         setCoorType("gcj02")
                         setScanSpan(0)
-                        setOpenGps(true)
+                        setOpenGnss(true)
                         setIsNeedAddress(true)
                         setIsNeedLocationDescribe(true)
                         setIsNeedLocationPoiList(true)
                         setNeedNewVersionRgc(true)
-                        setTimeOut(BAIDU_TIMEOUT_MS.toInt())
+                        setIgnoreKillProcess(false)
                     }
                     lc.locOption = option
 
@@ -145,6 +150,9 @@ class DeviceLocationProvider(
                                 location.latitude != 0.0 &&
                                 location.longitude != 0.0 &&
                                 location.latitude != 4.9E-324
+                            if (!valid) {
+                                lastBaiduDiagnostic = formatBaiduError(location?.locType)
+                            }
                             if (cont.isActive) {
                                 cont.resume(if (valid) location else null)
                             }
@@ -159,12 +167,26 @@ class DeviceLocationProvider(
                             lc.stop()
                         }
                     }
-                }.onFailure {
+                }.onFailure { err ->
+                    lastBaiduDiagnostic = "百度定位异常(${err.javaClass.simpleName})"
                     runCatching { client?.stop() }
                     if (cont.isActive) cont.resume(null)
                 }
             }
         }
+        if (result == null && lastBaiduDiagnostic == null) {
+            lastBaiduDiagnostic = "百度定位超时"
+        }
+        result
+    }
+
+    private fun formatBaiduError(locType: Int?): String = when (locType) {
+        null -> "百度定位无返回"
+        62 -> "百度定位失败(62:网络或基站扫描异常)"
+        63 -> "百度定位失败(63:网络异常)"
+        167 -> "百度定位失败(167:权限不足)"
+        505 -> "百度定位失败(505:AK或SHA1校验未通过)"
+        else -> "百度定位返回码($locType)"
     }
 
     private suspend fun buildCityFromBaiduLocation(
@@ -176,7 +198,6 @@ class DeviceLocationProvider(
 
         val cityRaw = bd.city.orEmpty().ifBlank { bd.province.orEmpty() }
         val districtRaw = bd.district.orEmpty()
-        val displayName = formatCityDistrict(cityRaw, districtRaw).ifBlank { "当前位置" }
         val topPoi = bd.poiList?.firstOrNull { !it.name.isNullOrBlank() }?.name.orEmpty()
         val detail = formatCommunityDetail(
             townRaw = bd.town.orEmpty(),
@@ -186,6 +207,17 @@ class DeviceLocationProvider(
             cityRaw = cityRaw,
             districtRaw = districtRaw
         )
+
+        if (cityRaw.isBlank() && districtRaw.isBlank()) {
+            val resolved = resolveCityFromCoordinates(wgsLat, wgsLon, prefs)
+            return if (detail.isNotBlank() && resolved.locationDetail.isBlank()) {
+                resolved.copy(locationDetail = detail)
+            } else {
+                resolved
+            }
+        }
+
+        val displayName = formatCityDistrict(cityRaw, districtRaw).ifBlank { "当前位置" }
 
         // 若用户配置了和风天气，顺手查一下官方 LocationID（时光机/天文接口更精准）
         var qLocationId: String? = null

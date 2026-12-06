@@ -85,7 +85,7 @@ class WeatherViewModel(
                         )
                     }
 
-                    if (!autoLocateAttempted && cities.none { it.isCurrentLocation }) {
+                    if (!autoLocateAttempted) {
                         autoLocateAttempted = true
                         locateCurrentCity(silent = cities.isNotEmpty())
                     } else if (currentSelected != null && needsFetch) {
@@ -132,14 +132,24 @@ class WeatherViewModel(
             _uiState.update { it.copy(isLocating = true, errorMessage = null, statusMessage = null) }
             val prefs = container.preferencesRepository.getPreferencesOnce()
             val result = container.locationProvider.getCurrentCity(prefs = prefs, allowIpFallback = true)
+            val baiduDiag = container.locationProvider.lastBaiduDiagnostic
             result.fold(
                 onSuccess = { located ->
                     val saved = container.cityRepository.upsertCurrentLocationCity(located)
+                    val successHint = buildString {
+                        append("已定位至：${saved.name}")
+                        if (saved.locationDetail.isNotBlank()) {
+                            append(" · ${saved.locationDetail}")
+                        }
+                        if (!baiduDiag.isNullOrBlank()) {
+                            append("（$baiduDiag，已自动降级）")
+                        }
+                    }
                     _uiState.update {
                         it.copy(
                             isLocating = false,
                             selectedCity = saved,
-                            statusMessage = if (silent) null else "已定位至：${saved.name}"
+                            statusMessage = if (silent) null else successHint
                         )
                     }
                     loadWeather(saved, forceRefresh = true)
@@ -224,6 +234,7 @@ class WeatherViewModel(
         val initialDate = LocalDate.now().minusDays(1)
         _uiState.update { it.copy(showTimeMachine = true, selectedHistoryDate = initialDate) }
         loadHistoricalDay(initialDate)
+        prefetchRecentHistoricalDays()
     }
 
     fun selectHistoryDate(date: LocalDate) {
@@ -233,6 +244,29 @@ class WeatherViewModel(
 
     fun closeTimeMachine() {
         _uiState.update { it.copy(showTimeMachine = false) }
+    }
+
+    private fun prefetchRecentHistoricalDays() {
+        val city = _uiState.value.selectedCity ?: return
+        viewModelScope.launch {
+            val prefs = container.preferencesRepository.getPreferencesOnce()
+            if (!prefs.isQWeatherConfigured) return@launch
+            listOf(2L, 3L).forEach { daysAgo ->
+                val targetDate = LocalDate.now().minusDays(daysAgo)
+                val cacheKey = "${city.id}|$targetDate"
+                if (!historyCache.containsKey(cacheKey)) {
+                    container.weatherRepository.getHistoricalWeather(city, targetDate, prefs)
+                        .onSuccess { data ->
+                            historyCache[cacheKey] = data
+                            if (_uiState.value.selectedHistoryDate == targetDate) {
+                                _uiState.update {
+                                    it.copy(historicalWeather = data, isLoadingHistory = false, historyError = null)
+                                }
+                            }
+                        }
+                }
+            }
+        }
     }
 
     private fun loadHistoricalDay(date: LocalDate) {
@@ -249,11 +283,11 @@ class WeatherViewModel(
             return
         }
         viewModelScope.launch {
+            // 保留上一日数据不清空，避免弹窗高度塌陷和闪烁
             _uiState.update {
                 it.copy(
                     isLoadingHistory = true,
-                    historyError = null,
-                    historicalWeather = null
+                    historyError = null
                 )
             }
             val prefs = container.preferencesRepository.getPreferencesOnce()

@@ -17,7 +17,8 @@
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
-        android:theme="@style/Theme.ChronoDay">
+        android:theme="@style/Theme.ChronoDay"
+        android:usesCleartextTraffic="true">
 
         <!-- 百度定位 SDK AK 与后台定位服务 -->
         <meta-data

@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -82,6 +83,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -2000,166 +2002,206 @@ private fun WeatherTimeMachineSheet(
                 }
             }
 
-            when {
-                isLoading -> {
-                    Box(
+            // 顶部固定 3dp 细进度条槽位（加载时出现，不引起高度跳动）
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(3.dp)
+            ) {
+                if (isLoading) {
+                    androidx.compose.material3.LinearProgressIndicator(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .height(180.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            CircularProgressIndicator()
-                            Spacer(Modifier.height(10.dp))
-                            Text(
-                                "正在回溯 ${selectedDate.format(dateFormatter)} 历史气象...",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
+                            .fillMaxSize()
+                            .clip(RoundedCornerShape(2.dp))
+                    )
                 }
-                error != null -> {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
-                    ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            Text(error, color = MaterialTheme.colorScheme.onErrorContainer)
-                            Spacer(Modifier.height(8.dp))
-                            TextButton(onClick = { onSelectDate(selectedDate) }) {
-                                Text("重试")
-                            }
-                        }
-                    }
-                }
-                data != null -> {
-                    // 1. 当日核心气温与指标摘要
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(18.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column {
-                                    Text(
-                                        text = data.dateIso,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    Text(
-                                        text = "${formatTemperature(data.tempMinC, unit)} ~ ${formatTemperature(data.tempMaxC, unit)}",
-                                        style = MaterialTheme.typography.headlineSmall,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                                data.airQuality?.let { air ->
-                                    val c = aqiColor(air.aqi)
-                                    Surface(
-                                        color = c.copy(alpha = 0.18f),
-                                        shape = RoundedCornerShape(10.dp)
-                                    ) {
-                                        Text(
-                                            text = "AQI ${air.aqi} · ${air.category}",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.Bold,
-                                            color = c,
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                                        )
-                                    }
-                                }
-                            }
+            }
 
-                            val metaItems = buildList {
-                                data.humidityPercent?.let { add("湿度" to "$it%") }
-                                data.precipMm?.let { add("降水" to "${it}mm") }
-                                data.pressureHpa?.let { add("气压" to "${it.toInt()}hPa") }
-                                if (!data.sunrise.isNullOrBlank() && !data.sunset.isNullOrBlank()) {
-                                    add("日出/落" to "${data.sunrise}/${data.sunset}")
-                                }
-                                data.moonPhase?.let { add("月相" to it) }
+            val contentAlpha by androidx.compose.animation.core.animateFloatAsState(
+                targetValue = if (isLoading && data != null) 0.52f else 1f,
+                label = "timeMachineContentAlpha"
+            )
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 272.dp)
+            ) {
+                when {
+                    data == null && isLoading -> {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(272.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                CircularProgressIndicator()
+                                Spacer(Modifier.height(10.dp))
+                                Text(
+                                    "正在回溯 ${selectedDate.format(dateFormatter)} 历史气象...",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
-                            if (metaItems.isNotEmpty()) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        }
+                    }
+                    error != null && data == null -> {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(16.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
+                        ) {
+                            Column(modifier = Modifier.padding(16.dp)) {
+                                Text(error, color = MaterialTheme.colorScheme.onErrorContainer)
+                                Spacer(Modifier.height(8.dp))
+                                TextButton(onClick = { onSelectDate(selectedDate) }) {
+                                    Text("重试")
+                                }
+                            }
+                        }
+                    }
+                    data != null -> {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .alpha(contentAlpha),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            if (error != null) {
+                                Text(
+                                    text = error,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                            }
+                            // 1. 当日核心气温与指标摘要
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(18.dp),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    metaItems.take(4).forEach { (k, v) ->
-                                        Surface(
-                                            modifier = Modifier.weight(1f),
-                                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
-                                            shape = RoundedCornerShape(10.dp)
-                                        ) {
-                                            Column(
-                                                modifier = Modifier.padding(vertical = 6.dp, horizontal = 4.dp),
-                                                horizontalAlignment = Alignment.CenterHorizontally
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column {
+                                            Text(
+                                                text = data.dateIso,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                            Text(
+                                                text = "${formatTemperature(data.tempMinC, unit)} ~ ${formatTemperature(data.tempMaxC, unit)}",
+                                                style = MaterialTheme.typography.headlineSmall,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                        data.airQuality?.let { air ->
+                                            val c = aqiColor(air.aqi)
+                                            Surface(
+                                                color = c.copy(alpha = 0.18f),
+                                                shape = RoundedCornerShape(10.dp)
                                             ) {
                                                 Text(
-                                                    v,
+                                                    text = "AQI ${air.aqi} · ${air.category}",
                                                     style = MaterialTheme.typography.labelMedium,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = c,
+                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                                                 )
-                                                Text(
-                                                    k,
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
+                                            }
+                                        }
+                                    }
+
+                                    val metaItems = buildList {
+                                        data.humidityPercent?.let { add("湿度" to "$it%") }
+                                        data.precipMm?.let { add("降水" to "${it}mm") }
+                                        data.pressureHpa?.let { add("气压" to "${it.toInt()}hPa") }
+                                        if (!data.sunrise.isNullOrBlank() && !data.sunset.isNullOrBlank()) {
+                                            add("日出/落" to "${data.sunrise}/${data.sunset}")
+                                        }
+                                        data.moonPhase?.let { add("月相" to it) }
+                                    }
+                                    if (metaItems.isNotEmpty()) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            metaItems.take(4).forEach { (k, v) ->
+                                                Surface(
+                                                    modifier = Modifier.weight(1f),
+                                                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+                                                    shape = RoundedCornerShape(10.dp)
+                                                ) {
+                                                    Column(
+                                                        modifier = Modifier.padding(vertical = 6.dp, horizontal = 4.dp),
+                                                        horizontalAlignment = Alignment.CenterHorizontally
+                                                    ) {
+                                                        Text(
+                                                            v,
+                                                            style = MaterialTheme.typography.labelMedium,
+                                                            fontWeight = FontWeight.SemiBold,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                        Text(
+                                                            k,
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                        )
+                                                    }
+                                                }
                                             }
                                         }
                                     }
                                 }
                             }
-                        }
-                    }
 
-                    // 2. 历史 24 小时逐小时记录
-                    if (data.hourly.isNotEmpty()) {
-                        Text(
-                            text = "当日逐小时气温记录",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(data.hourly) { h ->
-                                Surface(
-                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                                    shape = RoundedCornerShape(14.dp)
-                                ) {
-                                    Column(
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        modifier = Modifier
-                                            .width(60.dp)
-                                            .padding(vertical = 8.dp, horizontal = 4.dp)
-                                    ) {
-                                        Text(
-                                            text = h.displayHour,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                        Spacer(Modifier.height(6.dp))
-                                        Icon(
-                                            imageVector = h.condition.toIcon(true),
-                                            contentDescription = h.conditionText,
-                                            tint = h.condition.toIconTint(true),
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                        Spacer(Modifier.height(6.dp))
-                                        Text(
-                                            text = formatTemperature(h.tempC, unit),
-                                            style = MaterialTheme.typography.labelLarge,
-                                            fontWeight = FontWeight.Bold
-                                        )
+                            // 2. 历史 24 小时逐小时记录
+                            if (data.hourly.isNotEmpty()) {
+                                Text(
+                                    text = "当日逐小时气温记录",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    items(data.hourly) { h ->
+                                        Surface(
+                                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                                            shape = RoundedCornerShape(14.dp)
+                                        ) {
+                                            Column(
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                modifier = Modifier
+                                                    .width(60.dp)
+                                                    .padding(vertical = 8.dp, horizontal = 4.dp)
+                                            ) {
+                                                Text(
+                                                    text = h.displayHour,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                                Spacer(Modifier.height(6.dp))
+                                                Icon(
+                                                    imageVector = h.condition.toIcon(true),
+                                                    contentDescription = h.conditionText,
+                                                    tint = h.condition.toIconTint(true),
+                                                    modifier = Modifier.size(20.dp)
+                                                )
+                                                Spacer(Modifier.height(6.dp))
+                                                Text(
+                                                    text = formatTemperature(h.tempC, unit),
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }

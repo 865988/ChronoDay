@@ -385,7 +385,7 @@ class QWeatherDataSource(
         return resp.location.map { item ->
             City(
                 name = item.name,
-                adminArea = item.adm1.ifBlank { item.adm2 },
+                adminArea = item.adm2.ifBlank { item.adm1 },
                 country = item.country,
                 latitude = item.lat.toDoubleOrNull() ?: 0.0,
                 longitude = item.lon.toDoubleOrNull() ?: 0.0,
