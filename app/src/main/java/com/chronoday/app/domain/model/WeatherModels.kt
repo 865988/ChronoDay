@@ -81,10 +81,18 @@ data class DailyWeather(
     val uvIndexMax: Double? = null,
     val sunrise: String? = null,
     val sunset: String? = null,
+    val moonrise: String? = null,
+    val moonset: String? = null,
     val moonPhase: String? = null,
     val windDirDay: String? = null,
     val windScaleDay: String? = null,
-    val humidityPercent: Int? = null
+    val textNight: String? = null,
+    val windDirNight: String? = null,
+    val windScaleNight: String? = null,
+    val humidityPercent: Int? = null,
+    val precipMm: Double? = null,
+    val pressureHpa: Double? = null,
+    val visibilityKm: Double? = null
 )
 
 @Serializable

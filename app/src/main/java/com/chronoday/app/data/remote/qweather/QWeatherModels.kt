@@ -37,7 +37,11 @@ data class QWeatherHourlyItem(
     val temp: String = "0",
     val icon: String = "100",
     val text: String = "",
-    val pop: String? = null
+    val windDir: String? = null,
+    val windScale: String? = null,
+    val humidity: String? = null,
+    val pop: String? = null,
+    val precip: String? = null
 )
 
 @Serializable
@@ -58,9 +62,16 @@ data class QWeatherDailyItem(
     val tempMin: String = "0",
     val iconDay: String = "100",
     val textDay: String = "",
+    val iconNight: String? = null,
+    val textNight: String? = null,
     val windDirDay: String? = null,
     val windScaleDay: String? = null,
+    val windDirNight: String? = null,
+    val windScaleNight: String? = null,
     val humidity: String? = null,
+    val precip: String? = null,
+    val pressure: String? = null,
+    val vis: String? = null,
     val uvIndex: String? = null
 )
 

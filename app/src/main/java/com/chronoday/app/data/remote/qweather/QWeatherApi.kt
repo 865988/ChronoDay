@@ -72,7 +72,7 @@ interface QWeatherApi {
         @Url url: String,
         @Header("X-QW-Api-Key") apiKey: String,
         @Query("location") location: String,
-        @Query("type") type: String = "1,2,3,5,8,9,10,16",
+        @Query("type") type: String = "0",
         @Query("lang") lang: String = "zh"
     ): QWeatherIndicesResponse
 

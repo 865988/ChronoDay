@@ -1060,6 +1060,16 @@ private fun HourlyForecastCard(
                     val dayTag = if (show72h && itemDate.length == 10 && itemDate != todayIso && item.displayHour == "00:00") {
                         itemDate.substring(5).replace('-', '/')
                     } else null
+                    val windText = buildString {
+                        if (item.windDir.isNotBlank()) append(item.windDir.take(2))
+                        if (item.windScale.isNotBlank()) append("${item.windScale}级")
+                    }
+                    val extraMetric = when {
+                        (item.precipMm ?: 0.0) > 0.0 -> "${item.precipMm}mm"
+                        (item.precipProbability ?: 0) > 0 -> "${item.precipProbability}%"
+                        item.humidityPercent != null -> "湿${item.humidityPercent}%"
+                        else -> null
+                    }
 
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
@@ -1068,8 +1078,8 @@ private fun HourlyForecastCard(
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             modifier = Modifier
-                                .width(64.dp)
-                                .padding(vertical = 10.dp, horizontal = 6.dp)
+                                .width(72.dp)
+                                .padding(vertical = 10.dp, horizontal = 5.dp)
                         ) {
                             Text(
                                 text = dayTag ?: item.displayHour,
@@ -1077,24 +1087,34 @@ private fun HourlyForecastCard(
                                 color = if (dayTag != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                 fontWeight = if (dayTag != null) FontWeight.SemiBold else FontWeight.Normal
                             )
-                            Spacer(Modifier.height(8.dp))
+                            Spacer(Modifier.height(6.dp))
                             Icon(
                                 imageVector = item.condition.toIcon(true),
                                 contentDescription = item.conditionText,
                                 tint = item.condition.toIconTint(true),
                                 modifier = Modifier.size(24.dp)
                             )
-                            Spacer(Modifier.height(8.dp))
+                            Spacer(Modifier.height(6.dp))
                             Text(
                                 text = formatTemperature(item.tempC, unit),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold
                             )
-                            item.precipProbability?.takeIf { it > 0 }?.let { pop ->
+                            if (windText.isNotBlank()) {
                                 Text(
-                                    text = "$pop%",
+                                    text = windText,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = Color(0xFF0284C7)
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            extraMetric?.let { extra ->
+                                Text(
+                                    text = extra,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color(0xFF0284C7),
+                                    maxLines = 1
                                 )
                             }
                         }
@@ -1111,6 +1131,7 @@ private fun DailyForecastCard(
     unit: TemperatureUnit
 ) {
     var expanded by remember { mutableStateOf(false) }
+    var selectedDay by remember { mutableStateOf<DailyWeather?>(null) }
     val hasMoreThan7 = daily.size > 7
     val visibleDays = if (expanded && hasMoreThan7) daily else daily.take(7)
     val globalMin = visibleDays.minOfOrNull { it.tempMinC } ?: 0.0
@@ -1133,13 +1154,23 @@ private fun DailyForecastCard(
                     text = if (expanded && hasMoreThan7) "未来 ${daily.size} 天预报" else "未来 7 天预报",
                     style = MaterialTheme.typography.titleMedium
                 )
-                if (hasMoreThan7) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Text(
-                        text = if (expanded) "收起" else "共 ${daily.size} 天",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.clickable { expanded = !expanded }
+                        text = "点击看详情",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    if (hasMoreThan7) {
+                        Text(
+                            text = if (expanded) "收起" else "共 ${daily.size} 天",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.clickable { expanded = !expanded }
+                        )
+                    }
                 }
             }
             Spacer(Modifier.height(10.dp))
@@ -1150,7 +1181,9 @@ private fun DailyForecastCard(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 10.dp),
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { selectedDay = item }
+                        .padding(vertical = 10.dp, horizontal = 2.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
@@ -1226,6 +1259,93 @@ private fun DailyForecastCard(
                 }
             }
         }
+    }
+
+    selectedDay?.let { day ->
+        val dayWind = listOfNotNull(day.windDirDay?.takeIf { it.isNotBlank() }, day.windScaleDay?.takeIf { it.isNotBlank() }?.let { "${it}级" }).joinToString(" ")
+        val nightWind = listOfNotNull(day.windDirNight?.takeIf { it.isNotBlank() }, day.windScaleNight?.takeIf { it.isNotBlank() }?.let { "${it}级" }).joinToString(" ")
+        val detailItems = buildList {
+            add("白天天气" to day.conditionText)
+            day.textNight?.takeIf { it.isNotBlank() }?.let { add("夜间天气" to it) }
+            if (dayWind.isNotBlank()) add("白天风力" to dayWind)
+            if (nightWind.isNotBlank()) add("夜间风力" to nightWind)
+            day.humidityPercent?.let { add("相对湿度" to "$it%") }
+            day.precipMm?.let { add("降水量" to "${it} mm") }
+            day.uvIndexMax?.let { add("紫外线" to "${it.toInt()} 级") }
+            day.pressureHpa?.let { add("气压" to "${it.toInt()} hPa") }
+            day.visibilityKm?.let { add("能见度" to "${it.toInt()} km") }
+            if (!day.sunrise.isNullOrBlank() && !day.sunset.isNullOrBlank()) {
+                add("日出 / 日落" to "${day.sunrise} / ${day.sunset}")
+            }
+            if (!day.moonrise.isNullOrBlank() && !day.moonset.isNullOrBlank()) {
+                add("月出 / 月落" to "${day.moonrise} / ${day.moonset}")
+            }
+            day.moonPhase?.takeIf { it.isNotBlank() }?.let { add("月相" to it) }
+        }
+
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { selectedDay = null },
+            title = {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(day.dateIso, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text(
+                        text = "${formatTemperature(day.tempMinC, unit)} ~ ${formatTemperature(day.tempMaxC, unit)}",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    detailItems.chunked(2).forEach { rowItems ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            rowItems.forEach { (k, v) ->
+                                Surface(
+                                    modifier = Modifier.weight(1f),
+                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                                    shape = RoundedCornerShape(12.dp)
+                                ) {
+                                    Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                                        Text(
+                                            text = k,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Spacer(Modifier.height(2.dp))
+                                        Text(
+                                            text = v,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                            if (rowItems.size == 1) {
+                                Spacer(Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { selectedDay = null }) {
+                    Text("知道了")
+                }
+            }
+        )
     }
 }
 
@@ -1700,6 +1820,9 @@ private fun WeatherMetricsGrid(
         c.dewPointC?.let {
             add(Triple(Icons.Rounded.WaterDrop to Color(0xFF06B6D4), "露点温度", formatTemperature(it, unit, withUnit = true)))
         }
+        c.precipMm?.let {
+            add(Triple(Icons.Rounded.Umbrella to Color(0xFF0284C7), "当前降水", "$it mm"))
+        }
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1779,6 +1902,9 @@ private fun MetricTile(
 @Composable
 private fun LifeIndicesGridCard(indices: List<LifeIndex>) {
     var selectedIndex by remember { mutableStateOf<LifeIndex?>(null) }
+    var expanded by remember { mutableStateOf(false) }
+    val hasMore = indices.size > 6
+    val visibleIndices = if (expanded && hasMore) indices else indices.take(6)
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -1792,14 +1918,14 @@ private fun LifeIndicesGridCard(indices: List<LifeIndex>) {
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("生活指数", style = MaterialTheme.typography.titleMedium)
+                Text("生活指数（${indices.size} 项）", style = MaterialTheme.typography.titleMedium)
                 Text(
                     text = "点击查看详情",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            indices.chunked(2).forEach { row ->
+            visibleIndices.chunked(2).forEach { row ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -1857,6 +1983,16 @@ private fun LifeIndicesGridCard(indices: List<LifeIndex>) {
                     }
                     if (row.size == 1) {
                         Spacer(Modifier.weight(1f))
+                    }
+                }
+            }
+            if (hasMore) {
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    TextButton(onClick = { expanded = !expanded }) {
+                        Text(if (expanded) "收起至 6 项" else "展开全部 ${indices.size} 项生活指数")
                     }
                 }
             }

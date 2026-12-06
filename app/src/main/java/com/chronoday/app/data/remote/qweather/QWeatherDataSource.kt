@@ -211,7 +211,11 @@ class QWeatherDataSource(
                     tempC = item.temp.toDoubleOrNull() ?: 0.0,
                     condition = mapQWeatherIcon(item.icon),
                     conditionText = item.text,
-                    precipProbability = item.pop?.toIntOrNull()
+                    precipProbability = item.pop?.toIntOrNull(),
+                    windDir = item.windDir.orEmpty(),
+                    windScale = item.windScale.orEmpty(),
+                    humidityPercent = item.humidity?.toIntOrNull(),
+                    precipMm = item.precip?.toDoubleOrNull()
                 )
             },
             daily = dailyList.take(15).map { item ->
@@ -224,10 +228,18 @@ class QWeatherDataSource(
                     uvIndexMax = item.uvIndex?.toDoubleOrNull(),
                     sunrise = item.sunrise,
                     sunset = item.sunset,
+                    moonrise = item.moonrise,
+                    moonset = item.moonset,
                     moonPhase = item.moonPhase,
                     windDirDay = item.windDirDay,
                     windScaleDay = item.windScaleDay,
-                    humidityPercent = item.humidity?.toIntOrNull()
+                    textNight = item.textNight,
+                    windDirNight = item.windDirNight,
+                    windScaleNight = item.windScaleNight,
+                    humidityPercent = item.humidity?.toIntOrNull(),
+                    precipMm = item.precip?.toDoubleOrNull(),
+                    pressureHpa = item.pressure?.toDoubleOrNull(),
+                    visibilityKm = item.vis?.toDoubleOrNull()
                 )
             },
             airQuality = airQuality,
