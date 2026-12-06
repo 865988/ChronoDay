@@ -18,6 +18,18 @@ enum class NoteReminderType(val label: String) {
 }
 
 @Serializable
+data class NoteReminderTime(
+    val hour: Int,
+    val minute: Int
+) : Comparable<NoteReminderTime> {
+    fun formatted(): String =
+        "${hour.coerceIn(0, 23).toString().padStart(2, '0')}:${minute.coerceIn(0, 59).toString().padStart(2, '0')}"
+
+    override fun compareTo(other: NoteReminderTime): Int =
+        (hour * 60 + minute).compareTo(other.hour * 60 + other.minute)
+}
+
+@Serializable
 data class NoteItem(
     val id: Long = 0L,
     val title: String,
@@ -28,8 +40,7 @@ data class NoteItem(
     val colorHex: Long = 0xFF6B8BA4,
     val isPinned: Boolean = false,
     val reminderType: NoteReminderType = NoteReminderType.NONE,
-    val reminderHour: Int = 9,
-    val reminderMinute: Int = 0,
+    val reminderTimes: List<NoteReminderTime> = emptyList(),
     val reminderDateEpochDay: Long? = null,
     val createdAtEpochMs: Long = System.currentTimeMillis(),
     val updatedAtEpochMs: Long = System.currentTimeMillis()
@@ -46,8 +57,7 @@ data class NoteTemplate(
     val defaultContent: String,
     val defaultChecklist: List<String> = emptyList(),
     val defaultReminderType: NoteReminderType = NoteReminderType.NONE,
-    val defaultReminderHour: Int = 9,
-    val defaultReminderMinute: Int = 0,
+    val defaultReminderTimes: List<NoteReminderTime> = emptyList(),
     val isBuiltIn: Boolean = true
 ) {
     fun toNewNote(): NoteItem {
@@ -60,8 +70,7 @@ data class NoteTemplate(
             templateId = id,
             colorHex = colorHex,
             reminderType = defaultReminderType,
-            reminderHour = defaultReminderHour,
-            reminderMinute = defaultReminderMinute,
+            reminderTimes = defaultReminderTimes.sorted(),
             createdAtEpochMs = now,
             updatedAtEpochMs = now
         )
@@ -81,11 +90,14 @@ object BuiltInNoteTemplates {
             defaultChecklist = listOf(
                 "早上（饭后）服药",
                 "中午（饭后）服药",
-                "晚上（睡前）服药"
+                "晚上（饭后）服药"
             ),
             defaultReminderType = NoteReminderType.DAILY,
-            defaultReminderHour = 8,
-            defaultReminderMinute = 30
+            defaultReminderTimes = listOf(
+                NoteReminderTime(8, 30),
+                NoteReminderTime(13, 0),
+                NoteReminderTime(18, 30)
+            )
         ),
         NoteTemplate(
             id = "travel",
@@ -103,8 +115,7 @@ object BuiltInNoteTemplates {
                 "雨伞 / 防晒用品"
             ),
             defaultReminderType = NoteReminderType.ONCE,
-            defaultReminderHour = 8,
-            defaultReminderMinute = 0
+            defaultReminderTimes = listOf(NoteReminderTime(8, 0))
         ),
         NoteTemplate(
             id = "shopping",
@@ -149,8 +160,7 @@ object BuiltInNoteTemplates {
                 "会员自动续费检查"
             ),
             defaultReminderType = NoteReminderType.ONCE,
-            defaultReminderHour = 10,
-            defaultReminderMinute = 0
+            defaultReminderTimes = listOf(NoteReminderTime(10, 0))
         ),
         NoteTemplate(
             id = "health",
@@ -167,8 +177,7 @@ object BuiltInNoteTemplates {
                 "23:30 前入睡"
             ),
             defaultReminderType = NoteReminderType.DAILY,
-            defaultReminderHour = 20,
-            defaultReminderMinute = 0
+            defaultReminderTimes = listOf(NoteReminderTime(20, 0))
         )
     )
 

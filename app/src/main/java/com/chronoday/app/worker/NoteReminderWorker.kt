@@ -9,8 +9,8 @@ import java.time.LocalDate
 import java.time.LocalTime
 
 /**
- * 定期检查记事本的定时提醒（每日吃药/健康打卡、或指定日期出行/账单提醒），
- * 通过本地去重键确保每条记事每天仅触发一次通知。
+ * 定期检查记事本的多时间点定时提醒（例如吃药每天 08:30 / 13:00 / 18:30 三次提醒），
+ * 通过「记事ID + 日期 + 时间点」去重键确保每个提醒时间每天仅触发一次通知。
  */
 class NoteReminderWorker(
     appContext: Context,
@@ -29,10 +29,7 @@ class NoteReminderWorker(
         val sp = applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
         notes.forEach { note ->
-            if (note.reminderType == NoteReminderType.NONE) return@forEach
-            val targetMinutes = note.reminderHour * 60 + note.reminderMinute
-            val isTimeWindow = nowMinutes in targetMinutes..(targetMinutes + 25)
-            if (!isTimeWindow) return@forEach
+            if (note.reminderType == NoteReminderType.NONE || note.reminderTimes.isEmpty()) return@forEach
 
             val shouldFireToday = when (note.reminderType) {
                 NoteReminderType.DAILY -> true
@@ -41,26 +38,32 @@ class NoteReminderWorker(
             }
             if (!shouldFireToday) return@forEach
 
-            val fireKey = "note_${note.id}_$todayEpoch"
-            if (sp.getBoolean(fireKey, false)) return@forEach
+            note.reminderTimes.forEachIndexed { idx, time ->
+                val targetMinutes = time.hour * 60 + time.minute
+                val isTimeWindow = nowMinutes in targetMinutes..(targetMinutes + 25)
+                if (!isTimeWindow) return@forEachIndexed
 
-            val uncheckedCount = note.checklist.count { !it.isChecked }
-            val body = when {
-                note.checklist.isNotEmpty() && uncheckedCount > 0 ->
-                    "还有 $uncheckedCount 项待完成 · ${note.checklist.firstOrNull { !it.isChecked }?.text.orEmpty()}"
-                note.content.isNotBlank() ->
-                    note.content.lineSequence().firstOrNull { it.isNotBlank() }?.take(60).orEmpty()
-                else -> "点击打开记事本查看详情"
-            }
+                val fireKey = "note_${note.id}_${todayEpoch}_${time.hour}_${time.minute}"
+                if (sp.getBoolean(fireKey, false)) return@forEachIndexed
 
-            val sent = NotificationHelper.sendNoteNotification(
-                context = applicationContext,
-                notificationId = 30000 + (note.id % 9000).toInt(),
-                title = "记事提醒 · ${note.title}",
-                body = body
-            )
-            if (sent) {
-                sp.edit().putBoolean(fireKey, true).apply()
+                val uncheckedCount = note.checklist.count { !it.isChecked }
+                val body = when {
+                    note.checklist.isNotEmpty() && uncheckedCount > 0 ->
+                        "${time.formatted()} · 还有 $uncheckedCount 项待完成（${note.checklist.firstOrNull { !it.isChecked }?.text.orEmpty()}）"
+                    note.content.isNotBlank() ->
+                        "${time.formatted()} · ${note.content.lineSequence().firstOrNull { it.isNotBlank() }?.take(60).orEmpty()}"
+                    else -> "${time.formatted()} · 点击打开记事本查看详情"
+                }
+
+                val sent = NotificationHelper.sendNoteNotification(
+                    context = applicationContext,
+                    notificationId = 30000 + ((note.id * 17 + idx) % 9000).toInt(),
+                    title = "记事提醒 · ${note.title}",
+                    body = body
+                )
+                if (sent) {
+                    sp.edit().putBoolean(fireKey, true).apply()
+                }
             }
         }
         return Result.success()

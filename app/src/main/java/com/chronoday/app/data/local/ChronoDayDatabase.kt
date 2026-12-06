@@ -23,7 +23,7 @@ import com.chronoday.app.data.local.entity.WeatherCacheEntity
         NoteEntity::class,
         CustomTemplateEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 abstract class ChronoDayDatabase : RoomDatabase() {
@@ -44,7 +44,7 @@ abstract class ChronoDayDatabase : RoomDatabase() {
                     ChronoDayDatabase::class.java,
                     "chronoday.db"
                 )
-                    .fallbackToDestructiveMigration()
+                    .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()
                     .also { INSTANCE = it }
             }

@@ -86,10 +86,18 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.material.icons.rounded.AccessTime
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Keyboard
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material3.TimeInput
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.rememberTimePickerState
 import com.chronoday.app.domain.calendar.LunarCalendarEngine
 import com.chronoday.app.domain.model.BuiltInNoteTemplates
 import com.chronoday.app.domain.model.NoteChecklistItem
 import com.chronoday.app.domain.model.NoteItem
+import com.chronoday.app.domain.model.NoteReminderTime
 import com.chronoday.app.domain.model.NoteReminderType
 import com.chronoday.app.domain.model.NoteTemplate
 import com.chronoday.app.ui.components.LunarDatePickerDialog
@@ -458,14 +466,15 @@ private fun NoteGlassCard(
                 }
             }
 
-            // 提醒状态徽标
-            if (note.reminderType != NoteReminderType.NONE) {
-                val timeStr = "${note.reminderHour.toString().padStart(2, '0')}:${note.reminderMinute.toString().padStart(2, '0')}"
+            // 提醒状态徽标（支持多时间点展示）
+            if (note.reminderType != NoteReminderType.NONE && note.reminderTimes.isNotEmpty()) {
+                val timesText = note.reminderTimes.joinToString(" · ") { it.formatted() }
+                val countSuffix = if (note.reminderTimes.size > 1) "（共${note.reminderTimes.size}次）" else ""
                 val reminderLabel = when (note.reminderType) {
-                    NoteReminderType.DAILY -> "每日 $timeStr 提醒"
+                    NoteReminderType.DAILY -> "每日 $timesText 提醒$countSuffix"
                     NoteReminderType.ONCE -> {
                         val dateStr = note.reminderDateEpochDay?.let { LocalDate.ofEpochDay(it).toString() } ?: "今日"
-                        "$dateStr $timeStr 提醒"
+                        "$dateStr $timesText 提醒$countSuffix"
                     }
                     NoteReminderType.NONE -> ""
                 }
@@ -479,7 +488,9 @@ private fun NoteGlassCard(
                     Text(
                         text = reminderLabel,
                         style = MaterialTheme.typography.labelSmall,
-                        color = accent
+                        color = accent,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -587,14 +598,22 @@ private fun NoteEditorSheet(
     val checklist = remember(initial) { mutableStateListOf<NoteChecklistItem>().apply { addAll(initial.checklist) } }
     var newChecklistInput by remember { mutableStateOf("") }
 
+    // 清单项弹窗编辑状态
+    var editingChecklistIndex by remember { mutableStateOf<Int?>(null) }
+    var editingChecklistText by remember { mutableStateOf("") }
+
+    // 自定义多时间点提醒状态
     var reminderType by remember(initial) { mutableStateOf(initial.reminderType) }
-    var reminderHour by remember(initial) { mutableIntStateOf(initial.reminderHour) }
-    var reminderMinute by remember(initial) { mutableIntStateOf(initial.reminderMinute) }
+    val reminderTimes = remember(initial) {
+        mutableStateListOf<NoteReminderTime>().apply { addAll(initial.reminderTimes.sorted()) }
+    }
     var reminderDate by remember(initial) {
         mutableStateOf(
             initial.reminderDateEpochDay?.let { LocalDate.ofEpochDay(it) } ?: LocalDate.now()
         )
     }
+    // null = 隐藏；-1 = 新增时间点；>= 0 = 编辑对应索引时间点
+    var editingTimeIndex by remember { mutableStateOf<Int?>(null) }
     var showDatePicker by remember { mutableStateOf(false) }
     var showSaveTemplateDialog by remember { mutableStateOf(false) }
     var templateNameInput by remember { mutableStateOf("") }
@@ -603,17 +622,19 @@ private fun NoteEditorSheet(
         contract = ActivityResultContracts.RequestPermission()
     ) { _ -> }
 
-    fun buildCurrentNote(): NoteItem = initial.copy(
-        title = title.trim().ifBlank { category },
-        content = content.trim(),
-        checklist = checklist.toList(),
-        category = category,
-        colorHex = colorHex,
-        reminderType = reminderType,
-        reminderHour = reminderHour,
-        reminderMinute = reminderMinute,
-        reminderDateEpochDay = if (reminderType == NoteReminderType.ONCE) reminderDate.toEpochDay() else null
-    )
+    fun buildCurrentNote(): NoteItem {
+        val cleanedTimes = if (reminderType == NoteReminderType.NONE) emptyList() else reminderTimes.distinct().sorted()
+        return initial.copy(
+            title = title.trim().ifBlank { category },
+            content = content.trim(),
+            checklist = checklist.toList(),
+            category = category,
+            colorHex = colorHex,
+            reminderType = if (cleanedTimes.isEmpty()) NoteReminderType.NONE else reminderType,
+            reminderTimes = cleanedTimes,
+            reminderDateEpochDay = if (reminderType == NoteReminderType.ONCE) reminderDate.toEpochDay() else null
+        )
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -675,13 +696,17 @@ private fun NoteEditorSheet(
                 }
             }
 
-            // 可勾选清单区
+            // 可勾选清单区（点击文字弹窗编辑，避免列表误触）
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("清单 / 打卡项 (${checklist.size})", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    "清单 / 打卡项 (${checklist.size}) · 点击文字可修改",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 if (checklist.any { it.isChecked }) {
                     TextButton(onClick = {
                         for (i in checklist.indices) {
@@ -710,12 +735,31 @@ private fun NoteEditorSheet(
                             modifier = Modifier.size(20.dp)
                         )
                     }
-                    Text(
-                        text = item.text,
-                        style = MaterialTheme.typography.bodyMedium,
-                        textDecoration = if (item.isChecked) TextDecoration.LineThrough else TextDecoration.None,
-                        modifier = Modifier.weight(1f)
-                    )
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable {
+                                editingChecklistIndex = idx
+                                editingChecklistText = item.text
+                            }
+                            .padding(horizontal = 6.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = item.text,
+                            style = MaterialTheme.typography.bodyMedium,
+                            textDecoration = if (item.isChecked) TextDecoration.LineThrough else TextDecoration.None,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Icon(
+                            Icons.Rounded.Edit,
+                            contentDescription = "编辑此项",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
                     IconButton(
                         onClick = { checklist.removeAt(idx) },
                         modifier = Modifier.size(28.dp)
@@ -763,7 +807,7 @@ private fun NoteEditorSheet(
                 shape = RoundedCornerShape(14.dp)
             )
 
-            // 定时提醒设置
+            // 自定义多时间点定时提醒
             Text("定时通知提醒", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 NoteReminderType.entries.forEach { type ->
@@ -773,6 +817,9 @@ private fun NoteEditorSheet(
                             reminderType = type
                             if (type != NoteReminderType.NONE) {
                                 notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                if (reminderTimes.isEmpty()) {
+                                    reminderTimes.add(NoteReminderTime(9, 0))
+                                }
                             }
                         },
                         label = { Text(type.label) }
@@ -789,20 +836,68 @@ private fun NoteEditorSheet(
                         Text("提醒日期：${reminderDate.year}年${reminderDate.monthValue}月${reminderDate.dayOfMonth}日（点击修改）")
                     }
                 }
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val timePresets = listOf(
-                        7 to 30, 8 to 0, 8 to 30, 9 to 0, 12 to 0, 18 to 0, 20 to 0, 22 to 0
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "提醒时间（共 ${reminderTimes.size} 次 · 点击时间可修改）",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    items(timePresets) { (h, m) ->
-                        val label = "${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}"
-                        FilterChip(
-                            selected = reminderHour == h && reminderMinute == m,
-                            onClick = {
-                                reminderHour = h
-                                reminderMinute = m
-                            },
-                            label = { Text(label) }
-                        )
+                    TextButton(onClick = { editingTimeIndex = -1 }) {
+                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(2.dp))
+                        Text("添加时间")
+                    }
+                }
+
+                if (reminderTimes.isEmpty()) {
+                    Text(
+                        text = "暂未设置时间，点击右上角「+ 添加时间」自定义提醒时刻",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(reminderTimes.size) { idx ->
+                            val time = reminderTimes[idx]
+                            Surface(
+                                onClick = { editingTimeIndex = idx },
+                                shape = RoundedCornerShape(14.dp),
+                                color = Color(colorHex).copy(alpha = 0.16f),
+                                border = BorderStroke(1.dp, Color(colorHex).copy(alpha = 0.45f))
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.AccessTime,
+                                        contentDescription = null,
+                                        tint = Color(colorHex),
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Text(
+                                        text = time.formatted(),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Icon(
+                                        Icons.Rounded.Close,
+                                        contentDescription = "删除此提醒时间",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier
+                                            .size(15.dp)
+                                            .clickable { reminderTimes.removeAt(idx) }
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -833,6 +928,68 @@ private fun NoteEditorSheet(
                 }
             }
         }
+    }
+
+    // 弹窗编辑清单项（在原内容基础上修改）
+    editingChecklistIndex?.let { idx ->
+        AlertDialog(
+            onDismissRequest = { editingChecklistIndex = null },
+            title = { Text("编辑清单项") },
+            text = {
+                OutlinedTextField(
+                    value = editingChecklistText,
+                    onValueChange = { editingChecklistText = it },
+                    label = { Text("清单内容") },
+                    singleLine = false,
+                    maxLines = 3,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp)
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val trimmed = editingChecklistText.trim()
+                        if (trimmed.isNotBlank() && idx in checklist.indices) {
+                            checklist[idx] = checklist[idx].copy(text = trimmed)
+                        }
+                        editingChecklistIndex = null
+                    }
+                ) {
+                    Text("确定")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { editingChecklistIndex = null }) { Text("取消") }
+            }
+        )
+    }
+
+    // Material 3 自定义时间选择器（支持表盘滚轮与数字键盘输入互切）
+    editingTimeIndex?.let { targetIdx ->
+        val initialTime = if (targetIdx in reminderTimes.indices) {
+            reminderTimes[targetIdx]
+        } else {
+            NoteReminderTime(12, 0)
+        }
+        CustomTimePickerDialog(
+            initialHour = initialTime.hour,
+            initialMinute = initialTime.minute,
+            title = if (targetIdx < 0) "添加提醒时间" else "修改提醒时间",
+            onConfirm = { h, m ->
+                val newTime = NoteReminderTime(h, m)
+                if (targetIdx in reminderTimes.indices) {
+                    reminderTimes[targetIdx] = newTime
+                } else {
+                    reminderTimes.add(newTime)
+                }
+                val sorted = reminderTimes.distinct().sorted()
+                reminderTimes.clear()
+                reminderTimes.addAll(sorted)
+                editingTimeIndex = null
+            },
+            onDismiss = { editingTimeIndex = null }
+        )
     }
 
     if (showDatePicker) {
@@ -875,6 +1032,62 @@ private fun NoteEditorSheet(
             }
         )
     }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CustomTimePickerDialog(
+    initialHour: Int,
+    initialMinute: Int,
+    title: String,
+    onConfirm: (Int, Int) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val timePickerState = rememberTimePickerState(
+        initialHour = initialHour.coerceIn(0, 23),
+        initialMinute = initialMinute.coerceIn(0, 59),
+        is24Hour = true
+    )
+    var useKeyboardInput by remember { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                IconButton(onClick = { useKeyboardInput = !useKeyboardInput }) {
+                    Icon(
+                        imageVector = if (useKeyboardInput) Icons.Rounded.Schedule else Icons.Rounded.Keyboard,
+                        contentDescription = if (useKeyboardInput) "切换为表盘选择" else "切换为键盘输入"
+                    )
+                }
+            }
+        },
+        text = {
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.Center
+            ) {
+                if (useKeyboardInput) {
+                    TimeInput(state = timePickerState)
+                } else {
+                    TimePicker(state = timePickerState)
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = { onConfirm(timePickerState.hour, timePickerState.minute) }) {
+                Text("确定")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("取消") }
+        }
+    )
 }
 
 private fun templateIconForKey(key: String): ImageVector = when (key) {

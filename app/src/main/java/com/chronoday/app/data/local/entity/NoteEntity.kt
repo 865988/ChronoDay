@@ -4,6 +4,7 @@ import androidx.room.Entity
 import androidx.room.PrimaryKey
 import com.chronoday.app.domain.model.NoteChecklistItem
 import com.chronoday.app.domain.model.NoteItem
+import com.chronoday.app.domain.model.NoteReminderTime
 import com.chronoday.app.domain.model.NoteReminderType
 import com.chronoday.app.domain.model.NoteTemplate
 import kotlinx.serialization.encodeToString
@@ -26,8 +27,7 @@ data class NoteEntity(
     val colorHex: Long = 0xFF6B8BA4,
     val isPinned: Boolean = false,
     val reminderType: String = NoteReminderType.NONE.name,
-    val reminderHour: Int = 9,
-    val reminderMinute: Int = 0,
+    val reminderTimesJson: String = "[]",
     val reminderDateEpochDay: Long? = null,
     val createdAtEpochMs: Long = System.currentTimeMillis(),
     val updatedAtEpochMs: Long = System.currentTimeMillis()
@@ -44,8 +44,9 @@ data class NoteEntity(
         colorHex = colorHex,
         isPinned = isPinned,
         reminderType = runCatching { NoteReminderType.valueOf(reminderType) }.getOrDefault(NoteReminderType.NONE),
-        reminderHour = reminderHour,
-        reminderMinute = reminderMinute,
+        reminderTimes = runCatching {
+            noteJson.decodeFromString<List<NoteReminderTime>>(reminderTimesJson).sorted()
+        }.getOrDefault(emptyList()),
         reminderDateEpochDay = reminderDateEpochDay,
         createdAtEpochMs = createdAtEpochMs,
         updatedAtEpochMs = updatedAtEpochMs
@@ -62,8 +63,7 @@ fun NoteItem.toEntity(): NoteEntity = NoteEntity(
     colorHex = colorHex,
     isPinned = isPinned,
     reminderType = reminderType.name,
-    reminderHour = reminderHour.coerceIn(0, 23),
-    reminderMinute = reminderMinute.coerceIn(0, 59),
+    reminderTimesJson = noteJson.encodeToString(reminderTimes.distinct().sorted()),
     reminderDateEpochDay = reminderDateEpochDay,
     createdAtEpochMs = createdAtEpochMs,
     updatedAtEpochMs = updatedAtEpochMs
@@ -80,8 +80,7 @@ data class CustomTemplateEntity(
     val defaultContent: String,
     val defaultChecklistJson: String = "[]",
     val defaultReminderType: String = NoteReminderType.NONE.name,
-    val defaultReminderHour: Int = 9,
-    val defaultReminderMinute: Int = 0
+    val defaultReminderTimesJson: String = "[]"
 ) {
     fun toDomain(): NoteTemplate = NoteTemplate(
         id = id,
@@ -97,8 +96,9 @@ data class CustomTemplateEntity(
         defaultReminderType = runCatching {
             NoteReminderType.valueOf(defaultReminderType)
         }.getOrDefault(NoteReminderType.NONE),
-        defaultReminderHour = defaultReminderHour,
-        defaultReminderMinute = defaultReminderMinute,
+        defaultReminderTimes = runCatching {
+            noteJson.decodeFromString<List<NoteReminderTime>>(defaultReminderTimesJson).sorted()
+        }.getOrDefault(emptyList()),
         isBuiltIn = false
     )
 }
@@ -113,6 +113,5 @@ fun NoteTemplate.toEntity(): CustomTemplateEntity = CustomTemplateEntity(
     defaultContent = defaultContent,
     defaultChecklistJson = noteJson.encodeToString(defaultChecklist),
     defaultReminderType = defaultReminderType.name,
-    defaultReminderHour = defaultReminderHour.coerceIn(0, 23),
-    defaultReminderMinute = defaultReminderMinute.coerceIn(0, 59)
+    defaultReminderTimesJson = noteJson.encodeToString(defaultReminderTimes.distinct().sorted())
 )

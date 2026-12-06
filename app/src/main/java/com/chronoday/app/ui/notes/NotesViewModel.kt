@@ -149,8 +149,7 @@ class NotesViewModel(
                 defaultContent = note.content,
                 defaultChecklist = note.checklist.map { it.text }.filter { it.isNotBlank() },
                 defaultReminderType = note.reminderType,
-                defaultReminderHour = note.reminderHour,
-                defaultReminderMinute = note.reminderMinute,
+                defaultReminderTimes = note.reminderTimes.distinct().sorted(),
                 isBuiltIn = false
             )
             container.noteRepository.saveCustomTemplate(tpl)
