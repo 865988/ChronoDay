@@ -3,10 +3,13 @@ package com.chronoday.app.ui.weather
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.chronoday.app.data.update.AppReleaseInfo
+import com.chronoday.app.data.update.UpdateCheckResult
 import com.chronoday.app.di.AppContainer
 import com.chronoday.app.domain.model.City
 import com.chronoday.app.domain.model.TemperatureUnit
 import com.chronoday.app.domain.model.WeatherBundle
+import com.chronoday.app.domain.weather.DynamicAppIconManager
 import com.chronoday.app.worker.WorkScheduler
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -29,7 +32,8 @@ data class WeatherUiState(
     val isQWeatherConfigured: Boolean = false,
     val searchQuery: String = "",
     val searchResults: List<City> = emptyList(),
-    val isSearching: Boolean = false
+    val isSearching: Boolean = false,
+    val availableUpdate: AppReleaseInfo? = null
 )
 
 class WeatherViewModel(
@@ -40,8 +44,10 @@ class WeatherViewModel(
     val uiState: StateFlow<WeatherUiState> = _uiState.asStateFlow()
 
     private var lastQWeatherSignature: String? = null
+    private var autoLocateAttempted = false
 
     init {
+        checkUpdateSilently()
         viewModelScope.launch {
             container.cityRepository.ensureDefaultCity()
             combine(
@@ -72,11 +78,27 @@ class WeatherViewModel(
                         )
                     }
 
-                    if (currentSelected != null && needsFetch) {
+                    if (!autoLocateAttempted && cities.none { it.isCurrentLocation }) {
+                        autoLocateAttempted = true
+                        locateCurrentCity(silent = true)
+                    } else if (currentSelected != null && needsFetch) {
                         val isFirstLoad = _uiState.value.weatherByCityId[currentSelected.id] == null
                         loadWeather(currentSelected, forceRefresh = isFirstLoad || configChanged)
                     }
                 }
+        }
+    }
+
+    fun dismissUpdateBanner() {
+        _uiState.update { it.copy(availableUpdate = null) }
+    }
+
+    private fun checkUpdateSilently() {
+        viewModelScope.launch {
+            val result = container.appUpdateRepository.checkForUpdates()
+            if (result is UpdateCheckResult.UpdateAvailable) {
+                _uiState.update { it.copy(availableUpdate = result.release) }
+            }
         }
     }
 
@@ -98,7 +120,7 @@ class WeatherViewModel(
         loadWeather(city, forceRefresh = true)
     }
 
-    fun locateCurrentCity() {
+    fun locateCurrentCity(silent: Boolean = false) {
         viewModelScope.launch {
             _uiState.update { it.copy(isLocating = true, errorMessage = null, statusMessage = null) }
             val prefs = container.preferencesRepository.getPreferencesOnce()
@@ -110,7 +132,7 @@ class WeatherViewModel(
                         it.copy(
                             isLocating = false,
                             selectedCity = saved,
-                            statusMessage = "已定位至：${saved.name}"
+                            statusMessage = if (silent) null else "已定位至：${saved.name}"
                         )
                     }
                     loadWeather(saved, forceRefresh = true)
@@ -120,9 +142,12 @@ class WeatherViewModel(
                     _uiState.update {
                         it.copy(
                             isLocating = false,
-                            errorMessage = msg,
-                            statusMessage = msg
+                            errorMessage = if (silent) null else msg,
+                            statusMessage = if (silent) null else msg
                         )
+                    }
+                    if (silent) {
+                        _uiState.value.selectedCity?.let { loadWeather(it, forceRefresh = true) }
                     }
                 }
             )
@@ -195,6 +220,13 @@ class WeatherViewModel(
             val result = container.weatherRepository.getWeather(city, prefs, forceRefresh)
             result.fold(
                 onSuccess = { bundle ->
+                    if (city.isDefault || _uiState.value.cities.size <= 1) {
+                        DynamicAppIconManager.scheduleIconForWeather(
+                            condition = bundle.current.condition,
+                            isDay = bundle.current.isDay,
+                            enabled = prefs.dynamicWeatherIconEnabled
+                        )
+                    }
                     _uiState.update { state ->
                         val updatedMap = state.weatherByCityId + (city.id to bundle)
                         state.copy(

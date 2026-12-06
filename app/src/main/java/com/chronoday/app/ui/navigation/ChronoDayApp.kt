@@ -5,7 +5,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.EventNote
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Cloud
-import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -27,8 +26,6 @@ import com.chronoday.app.ui.anniversary.AnniversaryScreen
 import com.chronoday.app.ui.anniversary.AnniversaryViewModel
 import com.chronoday.app.ui.calendar.CalendarScreen
 import com.chronoday.app.ui.calendar.CalendarViewModel
-import com.chronoday.app.ui.home.HomeScreen
-import com.chronoday.app.ui.home.HomeViewModel
 import com.chronoday.app.ui.settings.SettingsScreen
 import com.chronoday.app.ui.settings.SettingsViewModel
 import com.chronoday.app.ui.weather.WeatherScreen
@@ -39,7 +36,6 @@ enum class MainTab(
     val label: String,
     val icon: ImageVector
 ) {
-    HOME("home", "今日", Icons.Rounded.Home),
     WEATHER("weather", "天气", Icons.Rounded.Cloud),
     CALENDAR("calendar", "万年历", Icons.Rounded.CalendarMonth),
     ANNIVERSARY("anniversary", "纪念日", Icons.AutoMirrored.Rounded.EventNote)
@@ -56,7 +52,6 @@ fun ChronoDayApp(
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
 
-    val homeViewModel: HomeViewModel = viewModel(factory = HomeViewModel.factory(container))
     val weatherViewModel: WeatherViewModel = viewModel(factory = WeatherViewModel.factory(container))
     val calendarViewModel: CalendarViewModel = viewModel(factory = CalendarViewModel.factory(container))
     val anniversaryViewModel: AnniversaryViewModel = viewModel(factory = AnniversaryViewModel.factory(container))
@@ -100,19 +95,9 @@ fun ChronoDayApp(
     ) { innerPadding ->
         NavHost(
             navController = navController,
-            startDestination = MainTab.HOME.route,
+            startDestination = MainTab.WEATHER.route,
             modifier = Modifier.padding(innerPadding)
         ) {
-            composable(MainTab.HOME.route) {
-                HomeScreen(
-                    viewModel = homeViewModel,
-                    onNavigateToWeather = { navigateToTab(MainTab.WEATHER) },
-                    onNavigateToCalendar = { navigateToTab(MainTab.CALENDAR) },
-                    onNavigateToAnniversary = { navigateToTab(MainTab.ANNIVERSARY) },
-                    onOpenSettings = { navController.navigate(ROUTE_SETTINGS) }
-                )
-            }
-
             composable(MainTab.WEATHER.route) {
                 WeatherScreen(
                     viewModel = weatherViewModel,

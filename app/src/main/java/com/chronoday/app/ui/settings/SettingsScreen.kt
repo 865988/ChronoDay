@@ -178,18 +178,6 @@ fun SettingsScreen(
                     }
 
                     Spacer(Modifier.height(6.dp))
-                    Text("首页日历显示范围", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        com.chronoday.app.domain.model.HomeCalendarRange.entries.forEach { range ->
-                            FilterChip(
-                                selected = state.preferences.homeCalendarRange == range,
-                                onClick = { viewModel.setHomeCalendarRange(range) },
-                                label = { Text(range.label) }
-                            )
-                        }
-                    }
-
-                    Spacer(Modifier.height(6.dp))
                     Text("温度单位", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         TemperatureUnit.entries.forEach { unit ->

@@ -84,7 +84,7 @@ private fun WeatherDateWidgetContent(
 ) {
     val openIntent = Intent(context, MainActivity::class.java).apply {
         flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-        putExtra(MainActivity.EXTRA_START_TAB, "home")
+        putExtra(MainActivity.EXTRA_START_TAB, "weather")
     }
     val todayDaily = weather?.daily?.firstOrNull()
 

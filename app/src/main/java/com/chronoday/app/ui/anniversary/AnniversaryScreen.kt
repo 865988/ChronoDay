@@ -306,14 +306,6 @@ private fun AnniversaryItemCard(
                             modifier = Modifier.size(17.dp)
                         )
                     }
-                    IconButton(onClick = onToggleShowOnHome, modifier = Modifier.size(32.dp)) {
-                        Icon(
-                            Icons.Rounded.Home,
-                            contentDescription = if (item.showOnHome) "已在首页展示（点击隐藏）" else "未在首页展示（点击展示）",
-                            tint = if (item.showOnHome) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
-                            modifier = Modifier.size(17.dp)
-                        )
-                    }
                     IconButton(onClick = onTogglePin, modifier = Modifier.size(32.dp)) {
                         Icon(
                             Icons.Rounded.PushPin,
@@ -646,22 +638,13 @@ private fun AnniversaryEditorSheet(
                 }
             }
 
-            // 首页展示、置顶与提醒开关
+            // 置顶与提醒开关
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("展示在首页", style = MaterialTheme.typography.bodyLarge)
-                Switch(checked = showOnHome, onCheckedChange = { showOnHome = it })
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("置顶（首页卡片与小组件优先显示）", style = MaterialTheme.typography.bodyLarge)
+                Text("置顶（列表与桌面小组件优先显示）", style = MaterialTheme.typography.bodyLarge)
                 Switch(checked = isPinned, onCheckedChange = { isPinned = it })
             }
 
