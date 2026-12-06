@@ -2593,6 +2593,84 @@ private fun WeatherTimeMachineSheet(
                                                 )
                                             }
                                         }
+                                        if (data.airHourly.size >= 2) {
+                                            val aqiVals = data.airHourly.map { it.aqi }
+                                            val minAqi = aqiVals.minOrNull() ?: 0
+                                            val maxAqi = aqiVals.maxOrNull() ?: 1
+                                            val spanAqi = (maxAqi - minAqi).coerceAtLeast(10).toFloat()
+                                            val firstHour = data.airHourly.first().displayHour
+                                            val midHour = data.airHourly[data.airHourly.size / 2].displayHour
+                                            val lastHour = data.airHourly.last().displayHour
+
+                                            Spacer(Modifier.height(2.dp))
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    text = "24 小时 AQI 变化曲线",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                                Text(
+                                                    text = "最低 $minAqi · 最高 $maxAqi",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = airColor,
+                                                    fontWeight = FontWeight.Medium
+                                                )
+                                            }
+                                            Canvas(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .height(54.dp)
+                                                    .padding(horizontal = 4.dp)
+                                            ) {
+                                                val stepX = size.width / (aqiVals.size - 1).coerceAtLeast(1)
+                                                val pts = aqiVals.mapIndexed { idx, v ->
+                                                    val normY = ((v - minAqi) / spanAqi).coerceIn(0f, 1f)
+                                                    Offset(idx * stepX, size.height - 6f - normY * (size.height - 12f))
+                                                }
+                                                val linePath = androidx.compose.ui.graphics.Path()
+                                                val fillPath = androidx.compose.ui.graphics.Path()
+                                                pts.forEachIndexed { idx, pt ->
+                                                    if (idx == 0) {
+                                                        linePath.moveTo(pt.x, pt.y)
+                                                        fillPath.moveTo(pt.x, size.height)
+                                                        fillPath.lineTo(pt.x, pt.y)
+                                                    } else {
+                                                        val prev = pts[idx - 1]
+                                                        val midX = (prev.x + pt.x) / 2f
+                                                        linePath.cubicTo(midX, prev.y, midX, pt.y, pt.x, pt.y)
+                                                        fillPath.cubicTo(midX, prev.y, midX, pt.y, pt.x, pt.y)
+                                                    }
+                                                }
+                                                fillPath.lineTo(pts.last().x, size.height)
+                                                fillPath.close()
+
+                                                drawPath(
+                                                    path = fillPath,
+                                                    brush = Brush.verticalGradient(
+                                                        colors = listOf(airColor.copy(alpha = 0.28f), airColor.copy(alpha = 0.02f))
+                                                    )
+                                                )
+                                                drawPath(
+                                                    path = linePath,
+                                                    brush = Brush.horizontalGradient(
+                                                        colors = listOf(aqiColor(minAqi), airColor, aqiColor(maxAqi))
+                                                    ),
+                                                    style = Stroke(width = 4f, cap = StrokeCap.Round)
+                                                )
+                                            }
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                Text(firstHour, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                Text(midHour, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                Text(lastHour, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            }
+                                        }
                                         if (pollutants.isNotEmpty()) {
                                             Row(
                                                 modifier = Modifier.fillMaxWidth(),

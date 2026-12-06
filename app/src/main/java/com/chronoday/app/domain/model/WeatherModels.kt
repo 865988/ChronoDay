@@ -113,6 +113,12 @@ data class AirQuality(
 )
 
 @Serializable
+data class HistoricalAirPoint(
+    val displayHour: String,
+    val aqi: Int
+)
+
+@Serializable
 data class HistoricalDayWeather(
     val dateIso: String,
     val tempMaxC: Double,
@@ -126,7 +132,8 @@ data class HistoricalDayWeather(
     val moonset: String? = null,
     val moonPhase: String? = null,
     val hourly: List<HourlyWeather> = emptyList(),
-    val airQuality: AirQuality? = null
+    val airQuality: AirQuality? = null,
+    val airHourly: List<HistoricalAirPoint> = emptyList()
 )
 
 @Serializable

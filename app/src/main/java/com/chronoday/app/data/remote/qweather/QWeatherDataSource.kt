@@ -306,7 +306,14 @@ class QWeatherDataSource(
                         precipMm = h.precip?.toDoubleOrNull()
                     )
                 },
-                airQuality = historicalAir
+                airQuality = historicalAir,
+                airHourly = airHourly.mapNotNull { item ->
+                    val aqiVal = item.aqi.toIntOrNull() ?: return@mapNotNull null
+                    com.chronoday.app.domain.model.HistoricalAirPoint(
+                        displayHour = extractHour(item.pubTime),
+                        aqi = aqiVal
+                    )
+                }
             )
         }
     }
