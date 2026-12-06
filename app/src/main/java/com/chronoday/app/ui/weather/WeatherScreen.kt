@@ -37,6 +37,7 @@ import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.LocationCity
+import androidx.compose.material.icons.rounded.LocationOn
 import kotlinx.coroutines.launch
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.NightlightRound
@@ -134,6 +135,9 @@ fun WeatherScreen(
     var showCitySheet by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
 
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var autoPermissionRequested by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+
     LaunchedEffect(state.statusMessage) {
         state.statusMessage?.let { msg ->
             snackbarHostState.showSnackbar(msg)
@@ -143,8 +147,35 @@ fun WeatherScreen(
 
     val locationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
-    ) { _ ->
-        viewModel.locateCurrentCity()
+    ) { result ->
+        val granted = result[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            result[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        if (granted || state.cities.isEmpty()) {
+            viewModel.locateCurrentCity(silent = state.cities.isNotEmpty() && !granted)
+        }
+    }
+
+    // 首次进入首页且尚未授予定位权限时，自动弹出系统定位权限请求
+    LaunchedEffect(Unit) {
+        if (!autoPermissionRequested) {
+            val hasFine = androidx.core.content.ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.ACCESS_FINE_LOCATION
+            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            val hasCoarse = androidx.core.content.ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.ACCESS_COARSE_LOCATION
+            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            if (!hasFine && !hasCoarse) {
+                autoPermissionRequested = true
+                locationPermissionLauncher.launch(
+                    arrayOf(
+                        Manifest.permission.ACCESS_COARSE_LOCATION,
+                        Manifest.permission.ACCESS_FINE_LOCATION
+                    )
+                )
+            }
+        }
     }
 
     Scaffold(
@@ -207,8 +238,8 @@ fun WeatherScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            // 顶部城市切换 Chips（与下方左右滑动 Pager 双向联动）
-            if (state.cities.isNotEmpty()) {
+            // 顶部城市切换 Chips（仅 2 个及以上城市时展示，当前定位用图钉图标替代「定位·」文字）
+            if (state.cities.size > 1) {
                 LazyRow(
                     modifier = Modifier.fillMaxWidth(),
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
@@ -222,8 +253,17 @@ fun WeatherScreen(
                                 viewModel.selectCity(city)
                                 coroutineScope.launch { pagerState.animateScrollToPage(index) }
                             },
+                            leadingIcon = if (city.isCurrentLocation) {
+                                {
+                                    Icon(
+                                        imageVector = Icons.Rounded.LocationOn,
+                                        contentDescription = "当前定位",
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            } else null,
                             label = {
-                                Text(if (city.isCurrentLocation) "定位·${city.name}" else city.name)
+                                Text(city.name)
                             }
                         )
                     }
