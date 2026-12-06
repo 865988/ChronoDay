@@ -164,12 +164,142 @@ data class QWeatherGeoItem(
 @Serializable
 data class QWeatherHistoricalResponse(
     val code: String = "",
-    val weatherDaily: QWeatherHistoricalDaily? = null
+    val weatherDaily: QWeatherHistoricalDaily? = null,
+    val weatherHourly: List<QWeatherHistoricalHourly> = emptyList()
 )
 
 @Serializable
 data class QWeatherHistoricalDaily(
     val date: String = "",
+    val sunrise: String? = null,
+    val sunset: String? = null,
+    val moonrise: String? = null,
+    val moonset: String? = null,
+    val moonPhase: String? = null,
     val tempMax: String = "0",
-    val tempMin: String = "0"
+    val tempMin: String = "0",
+    val humidity: String? = null,
+    val precip: String? = null,
+    val pressure: String? = null
+)
+
+@Serializable
+data class QWeatherHistoricalHourly(
+    val time: String = "",
+    val temp: String = "0",
+    val icon: String = "100",
+    val text: String = "",
+    val windDir: String? = null,
+    val windScale: String? = null,
+    val windSpeed: String? = null,
+    val humidity: String? = null,
+    val precip: String? = null
+)
+
+@Serializable
+data class QWeatherHistoricalAirResponse(
+    val code: String = "",
+    val airHourly: List<QWeatherHistoricalAirItem> = emptyList()
+)
+
+@Serializable
+data class QWeatherHistoricalAirItem(
+    val pubTime: String = "",
+    val aqi: String = "0",
+    val level: String = "",
+    val category: String = "",
+    val primary: String? = null,
+    val pm10: String? = null,
+    val pm2p5: String? = null,
+    val no2: String? = null,
+    val so2: String? = null,
+    val co: String? = null,
+    val o3: String? = null
+)
+
+// ==================== QWeather v1 Air Quality ====================
+
+@Serializable
+data class QWeatherAirV1Response(
+    val indexes: List<QWeatherAirV1Index> = emptyList(),
+    val pollutants: List<QWeatherAirV1Pollutant> = emptyList()
+)
+
+@Serializable
+data class QWeatherAirDailyV1Response(
+    val days: List<QWeatherAirDailyV1Item> = emptyList()
+)
+
+@Serializable
+data class QWeatherAirDailyV1Item(
+    val forecastStartTime: String = "",
+    val forecastEndTime: String = "",
+    val indexes: List<QWeatherAirV1Index> = emptyList()
+)
+
+@Serializable
+data class QWeatherAirV1Index(
+    val code: String = "",
+    val name: String = "",
+    val aqi: Int = 0,
+    val aqiDisplay: String = "",
+    val level: String = "",
+    val category: String = "",
+    val primaryPollutant: QWeatherAirV1PrimaryPollutant? = null,
+    val health: QWeatherAirV1Health? = null
+)
+
+@Serializable
+data class QWeatherAirV1PrimaryPollutant(
+    val code: String = "",
+    val name: String = "",
+    val fullName: String = ""
+)
+
+@Serializable
+data class QWeatherAirV1Health(
+    val effect: String? = null,
+    val advice: QWeatherAirV1Advice? = null
+)
+
+@Serializable
+data class QWeatherAirV1Advice(
+    val generalPopulation: String? = null,
+    val sensitivePopulation: String? = null
+)
+
+@Serializable
+data class QWeatherAirV1Pollutant(
+    val code: String = "",
+    val name: String = "",
+    val concentration: QWeatherAirV1Concentration? = null
+)
+
+@Serializable
+data class QWeatherAirV1Concentration(
+    val value: Double? = null,
+    val unit: String = ""
+)
+
+// ==================== QWeather v1 Weather Alert ====================
+
+@Serializable
+data class QWeatherAlertV1Response(
+    val alerts: List<QWeatherAlertV1Item> = emptyList()
+)
+
+@Serializable
+data class QWeatherAlertV1Item(
+    val headline: String = "",
+    val eventType: QWeatherAlertEventType? = null,
+    val severity: String = "",
+    val description: String = "",
+    val title: String = "",
+    val text: String = ""
+)
+
+@Serializable
+data class QWeatherAlertEventType(
+    val name: String = "",
+    val code: String = ""
 )

@@ -127,6 +127,7 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
 
     implementation(libs.lunar)
+    implementation(libs.baidu.location)
 
     debugImplementation(libs.androidx.ui.tooling)
 

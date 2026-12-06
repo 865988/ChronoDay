@@ -54,18 +54,22 @@ class WeatherDateWidget : GlanceAppWidget() {
         val app = context.applicationContext as ChronoDayApplication
         val today = LocalDate.now()
         val dayInfo = app.container.lunarCalendarEngine.getDayInfo(today, true, today)
-        val defaultCity = app.container.cityRepository.ensureDefaultCity()
+        val defaultCity = app.container.cityRepository.getDefaultCityOrNull()
         val prefs = app.container.preferencesRepository.getPreferencesOnce()
-        val weather = kotlinx.coroutines.withTimeoutOrNull(8_000L) {
-            app.container.weatherRepository.getWeather(defaultCity, prefs, forceRefresh = false).getOrNull()
-        } ?: app.container.weatherRepository.getCachedWeather(defaultCity.id)
+        val weather = if (defaultCity != null) {
+            kotlinx.coroutines.withTimeoutOrNull(8_000L) {
+                app.container.weatherRepository.getWeather(defaultCity, prefs, forceRefresh = false).getOrNull()
+            } ?: app.container.weatherRepository.getCachedWeather(defaultCity.id)
+        } else {
+            null
+        }
 
         provideContent {
             GlanceTheme {
                 WeatherDateWidgetContent(
                     context = context,
                     dayInfo = dayInfo,
-                    cityName = defaultCity.name,
+                    cityName = defaultCity?.name ?: "点击定位",
                     weather = weather,
                     unit = prefs.temperatureUnit
                 )

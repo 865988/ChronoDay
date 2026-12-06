@@ -108,9 +108,11 @@ class SettingsViewModel(
                 com.chronoday.app.domain.weather.DynamicAppIconManager.resetToDefaultNow(container.appContext)
                 _uiState.update { it.copy(statusMessage = "已恢复默认「雨过天晴」桌面图标") }
             } else {
-                val defaultCity = container.cityRepository.ensureDefaultCity()
+                val defaultCity = container.cityRepository.getDefaultCityOrNull()
                 val prefs = container.preferencesRepository.getPreferencesOnce()
-                val weather = container.weatherRepository.getWeather(defaultCity, prefs, forceRefresh = false).getOrNull()
+                val weather = defaultCity?.let {
+                    container.weatherRepository.getWeather(it, prefs, forceRefresh = false).getOrNull()
+                }
                 if (weather != null) {
                     com.chronoday.app.domain.weather.DynamicAppIconManager.scheduleIconForWeather(
                         condition = weather.current.condition,

@@ -84,6 +84,14 @@ data class DailyWeather(
 )
 
 @Serializable
+data class AirQualityDaily(
+    val dateIso: String,
+    val aqi: Int,
+    val category: String,
+    val primary: String? = null
+)
+
+@Serializable
 data class AirQuality(
     val aqi: Int,
     val category: String,
@@ -93,7 +101,26 @@ data class AirQuality(
     val no2: Double? = null,
     val so2: Double? = null,
     val co: Double? = null,
-    val o3: Double? = null
+    val o3: Double? = null,
+    val healthEffect: String? = null,
+    val generalAdvice: String? = null,
+    val sensitiveAdvice: String? = null,
+    val dailyForecast: List<AirQualityDaily> = emptyList()
+)
+
+@Serializable
+data class HistoricalDayWeather(
+    val dateIso: String,
+    val tempMaxC: Double,
+    val tempMinC: Double,
+    val humidityPercent: Int? = null,
+    val precipMm: Double? = null,
+    val pressureHpa: Double? = null,
+    val sunrise: String? = null,
+    val sunset: String? = null,
+    val moonPhase: String? = null,
+    val hourly: List<HourlyWeather> = emptyList(),
+    val airQuality: AirQuality? = null
 )
 
 @Serializable

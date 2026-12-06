@@ -18,10 +18,10 @@ class ChronoDayApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        com.baidu.location.LocationClient.setAgreePrivacy(true)
         container = AppContainer(this)
         NotificationHelper.ensureChannels(this)
         appScope.launch {
-            container.cityRepository.ensureDefaultCity()
             val prefs = container.preferencesRepository.getPreferencesOnce()
             WorkScheduler.scheduleDailyAnniversaryReminder(
                 context = this@ChronoDayApplication,

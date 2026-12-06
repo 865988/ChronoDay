@@ -17,15 +17,10 @@ class CityRepository(
 
     suspend fun getAllOnce(): List<City> = dao.getAllOnce().map { it.toDomain() }
 
-    suspend fun ensureDefaultCity(): City {
+    suspend fun getDefaultCityOrNull(): City? {
         val all = dao.getAllOnce()
-        if (all.isNotEmpty()) {
-            val default = all.firstOrNull { it.isDefault } ?: all.first()
-            return default.toDomain()
-        }
-        val beijing = POPULAR_CITIES.first().copy(isDefault = true, sortOrder = 0)
-        val id = dao.insert(beijing.toEntity())
-        return beijing.copy(id = id)
+        if (all.isEmpty()) return null
+        return (all.firstOrNull { it.isDefault } ?: all.first()).toDomain()
     }
 
     suspend fun addCity(city: City, setAsDefault: Boolean = false): Long {

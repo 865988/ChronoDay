@@ -18,16 +18,18 @@ class WidgetRefreshWorker(
         val container = app.container
         val forceRefresh = inputData.getBoolean(KEY_FORCE_REFRESH, false)
         runCatching {
-            val defaultCity = container.cityRepository.ensureDefaultCity()
-            val prefs = container.preferencesRepository.getPreferencesOnce()
-            val result = container.weatherRepository.getWeather(defaultCity, prefs, forceRefresh = forceRefresh)
-            result.onSuccess { bundle ->
-                com.chronoday.app.domain.weather.DynamicAppIconManager.applyForWeatherNow(
-                    context = applicationContext,
-                    condition = bundle.current.condition,
-                    isDay = bundle.current.isDay,
-                    enabled = prefs.dynamicWeatherIconEnabled
-                )
+            val defaultCity = container.cityRepository.getDefaultCityOrNull()
+            if (defaultCity != null) {
+                val prefs = container.preferencesRepository.getPreferencesOnce()
+                val result = container.weatherRepository.getWeather(defaultCity, prefs, forceRefresh = forceRefresh)
+                result.onSuccess { bundle ->
+                    com.chronoday.app.domain.weather.DynamicAppIconManager.applyForWeatherNow(
+                        context = applicationContext,
+                        condition = bundle.current.condition,
+                        isDay = bundle.current.isDay,
+                        enabled = prefs.dynamicWeatherIconEnabled
+                    )
+                }
             }
         }
         runCatching { AnniversaryWidget().updateAll(applicationContext) }

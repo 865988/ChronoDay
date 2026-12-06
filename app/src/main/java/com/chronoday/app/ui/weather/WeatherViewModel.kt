@@ -7,6 +7,7 @@ import com.chronoday.app.data.update.AppReleaseInfo
 import com.chronoday.app.data.update.UpdateCheckResult
 import com.chronoday.app.di.AppContainer
 import com.chronoday.app.domain.model.City
+import com.chronoday.app.domain.model.HistoricalDayWeather
 import com.chronoday.app.domain.model.TemperatureUnit
 import com.chronoday.app.domain.model.WeatherBundle
 import com.chronoday.app.domain.weather.DynamicAppIconManager
@@ -17,6 +18,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 
 data class WeatherUiState(
     val cities: List<City> = emptyList(),
@@ -33,7 +35,12 @@ data class WeatherUiState(
     val searchQuery: String = "",
     val searchResults: List<City> = emptyList(),
     val isSearching: Boolean = false,
-    val availableUpdate: AppReleaseInfo? = null
+    val availableUpdate: AppReleaseInfo? = null,
+    val showTimeMachine: Boolean = false,
+    val selectedHistoryDate: LocalDate = LocalDate.now().minusDays(1),
+    val historicalWeather: HistoricalDayWeather? = null,
+    val isLoadingHistory: Boolean = false,
+    val historyError: String? = null
 )
 
 class WeatherViewModel(
@@ -45,11 +52,11 @@ class WeatherViewModel(
 
     private var lastQWeatherSignature: String? = null
     private var autoLocateAttempted = false
+    private val historyCache = mutableMapOf<String, HistoricalDayWeather>()
 
     init {
         checkUpdateSilently()
         viewModelScope.launch {
-            container.cityRepository.ensureDefaultCity()
             combine(
                 container.cityRepository.citiesFlow,
                 container.preferencesRepository.preferencesFlow
@@ -74,13 +81,13 @@ class WeatherViewModel(
                             temperatureUnit = prefs.temperatureUnit,
                             weatherAnimationEnabled = prefs.weatherAnimationEnabled,
                             isQWeatherConfigured = prefs.isQWeatherConfigured,
-                            weather = currentSelected?.let { c -> it.weatherByCityId[c.id] } ?: it.weather
+                            weather = currentSelected?.let { c -> it.weatherByCityId[c.id] } ?: if (currentSelected == null) null else it.weather
                         )
                     }
 
                     if (!autoLocateAttempted && cities.none { it.isCurrentLocation }) {
                         autoLocateAttempted = true
-                        locateCurrentCity(silent = true)
+                        locateCurrentCity(silent = cities.isNotEmpty())
                     } else if (currentSelected != null && needsFetch) {
                         val isFirstLoad = _uiState.value.weatherByCityId[currentSelected.id] == null
                         loadWeather(currentSelected, forceRefresh = isFirstLoad || configChanged)
@@ -210,6 +217,71 @@ class WeatherViewModel(
             if (_uiState.value.cities.size <= 1) return@launch
             container.cityRepository.deleteCity(cityId)
             WorkScheduler.triggerImmediateWidgetRefresh(container.appContext)
+        }
+    }
+
+    fun openTimeMachine() {
+        val initialDate = LocalDate.now().minusDays(1)
+        _uiState.update { it.copy(showTimeMachine = true, selectedHistoryDate = initialDate) }
+        loadHistoricalDay(initialDate)
+    }
+
+    fun selectHistoryDate(date: LocalDate) {
+        _uiState.update { it.copy(selectedHistoryDate = date) }
+        loadHistoricalDay(date)
+    }
+
+    fun closeTimeMachine() {
+        _uiState.update { it.copy(showTimeMachine = false) }
+    }
+
+    private fun loadHistoricalDay(date: LocalDate) {
+        val city = _uiState.value.selectedCity ?: return
+        val cacheKey = "${city.id}|$date"
+        historyCache[cacheKey]?.let { cached ->
+            _uiState.update {
+                it.copy(
+                    historicalWeather = cached,
+                    isLoadingHistory = false,
+                    historyError = null
+                )
+            }
+            return
+        }
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isLoadingHistory = true,
+                    historyError = null,
+                    historicalWeather = null
+                )
+            }
+            val prefs = container.preferencesRepository.getPreferencesOnce()
+            val result = container.weatherRepository.getHistoricalWeather(city, date, prefs)
+            result.fold(
+                onSuccess = { data ->
+                    historyCache[cacheKey] = data
+                    _uiState.update {
+                        if (it.selectedHistoryDate == date) {
+                            it.copy(historicalWeather = data, isLoadingHistory = false, historyError = null)
+                        } else {
+                            it
+                        }
+                    }
+                },
+                onFailure = { err ->
+                    _uiState.update {
+                        if (it.selectedHistoryDate == date) {
+                            it.copy(
+                                isLoadingHistory = false,
+                                historyError = err.message ?: "历史天气加载失败"
+                            )
+                        } else {
+                            it
+                        }
+                    }
+                }
+            )
         }
     }
 

@@ -30,4 +30,52 @@ class DeviceLocationProviderTest {
         assertEquals("", DeviceLocationProvider.formatLocationDetail("", "10086", "杭州市", "西湖区"))
         assertEquals("", DeviceLocationProvider.formatLocationDetail("", "西湖区", "杭州市", "西湖区"))
     }
+
+    @Test
+    fun `formatCommunityDetail combines town and POI or falls back cleanly`() {
+        assertEquals(
+            "西溪街道 · 西溪花园附近",
+            DeviceLocationProvider.formatCommunityDetail(
+                townRaw = "西溪街道",
+                poiRaw = "西溪花园",
+                streetRaw = "文三路",
+                locationDescribeRaw = "在西溪花园附近",
+                cityRaw = "杭州市",
+                districtRaw = "西湖区"
+            )
+        )
+        assertEquals(
+            "西溪街道 · 文三路附近",
+            DeviceLocationProvider.formatCommunityDetail(
+                townRaw = "西溪街道",
+                poiRaw = "",
+                streetRaw = "文三路",
+                locationDescribeRaw = "",
+                cityRaw = "杭州市",
+                districtRaw = "西湖区"
+            )
+        )
+        assertEquals(
+            "西溪湿地附近",
+            DeviceLocationProvider.formatCommunityDetail(
+                townRaw = "",
+                poiRaw = "",
+                streetRaw = "",
+                locationDescribeRaw = "在西溪湿地附近",
+                cityRaw = "杭州市",
+                districtRaw = "西湖区"
+            )
+        )
+    }
+
+    @Test
+    fun `gcj02ToWgs84 shifts mainland coordinates and preserves overseas coordinates`() {
+        val (wgsLat, wgsLon) = DeviceLocationProvider.gcj02ToWgs84(30.2741, 120.1551)
+        org.junit.Assert.assertTrue(kotlin.math.abs(wgsLat - 30.2741) > 0.0005)
+        org.junit.Assert.assertTrue(kotlin.math.abs(wgsLon - 120.1551) > 0.0005)
+
+        val (overseasLat, overseasLon) = DeviceLocationProvider.gcj02ToWgs84(35.6762, 139.6503)
+        assertEquals(35.6762, overseasLat, 1e-6)
+        assertEquals(139.6503, overseasLon, 1e-6)
+    }
 }

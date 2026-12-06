@@ -20,7 +20,7 @@ class MorningWeatherWorker(
         val prefs = container.preferencesRepository.getPreferencesOnce()
         if (!prefs.morningWeatherAlertEnabled) return Result.success()
 
-        val city = container.cityRepository.ensureDefaultCity()
+        val city = container.cityRepository.getDefaultCityOrNull() ?: return Result.success()
         val weather = container.weatherRepository.getWeather(city, prefs, forceRefresh = true).getOrNull()
         if (weather != null) {
             val today = weather.daily.firstOrNull()

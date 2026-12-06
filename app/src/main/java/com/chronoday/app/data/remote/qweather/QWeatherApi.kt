@@ -94,6 +94,36 @@ interface QWeatherApi {
     ): QWeatherHistoricalResponse
 
     @GET
+    suspend fun getHistoricalAir(
+        @Url url: String,
+        @Header("X-QW-Api-Key") apiKey: String,
+        @Query("location") location: String,
+        @Query("date") dateYyyyMmDd: String,
+        @Query("lang") lang: String = "zh"
+    ): QWeatherHistoricalAirResponse
+
+    @GET
+    suspend fun getAirCurrentV1(
+        @Url url: String,
+        @Header("X-QW-Api-Key") apiKey: String,
+        @Query("lang") lang: String = "zh"
+    ): QWeatherAirV1Response
+
+    @GET
+    suspend fun getAirDailyV1(
+        @Url url: String,
+        @Header("X-QW-Api-Key") apiKey: String,
+        @Query("lang") lang: String = "zh"
+    ): QWeatherAirDailyV1Response
+
+    @GET
+    suspend fun getWeatherAlertV1(
+        @Url url: String,
+        @Header("X-QW-Api-Key") apiKey: String,
+        @Query("lang") lang: String = "zh"
+    ): QWeatherAlertV1Response
+
+    @GET
     suspend fun lookupCity(
         @Url url: String,
         @Header("X-QW-Api-Key") apiKey: String,

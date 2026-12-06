@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Compress
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.LocationCity
@@ -50,6 +51,7 @@ import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material.icons.rounded.WbTwilight
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -60,6 +62,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -97,6 +100,7 @@ import com.chronoday.app.domain.model.AirQuality
 import com.chronoday.app.domain.model.AstronomyInfo
 import com.chronoday.app.domain.model.City
 import com.chronoday.app.domain.model.DailyWeather
+import com.chronoday.app.domain.model.HistoricalDayWeather
 import com.chronoday.app.domain.model.HourlyWeather
 import com.chronoday.app.domain.model.LifeIndex
 import com.chronoday.app.domain.model.MinutelyPrecip
@@ -146,6 +150,11 @@ fun WeatherScreen(
             TopAppBar(
                 title = { Text("时光天气", style = MaterialTheme.typography.titleLarge) },
                 actions = {
+                    if (state.isQWeatherConfigured && state.selectedCity != null) {
+                        IconButton(onClick = viewModel::openTimeMachine) {
+                            Icon(Icons.Rounded.History, contentDescription = "天气时光机")
+                        }
+                    }
                     IconButton(
                         onClick = {
                             locationPermissionLauncher.launch(
@@ -313,13 +322,79 @@ fun WeatherScreen(
                                     ) {
                                         CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                                         Spacer(Modifier.width(10.dp))
-                                        Text("正在定位当前城市...", style = MaterialTheme.typography.bodyMedium)
+                                        Text("正在通过百度定位获取当前位置...", style = MaterialTheme.typography.bodyMedium)
                                     }
                                 }
                             }
                         }
 
-                        if (state.errorMessage != null && weather == null) {
+                        if (state.cities.isEmpty() && !state.isLocating) {
+                            item {
+                                Card(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(24.dp),
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
+                                ) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(24.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(56.dp)
+                                                .clip(CircleShape)
+                                                .background(MaterialTheme.colorScheme.primaryContainer),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                Icons.Rounded.MyLocation,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(28.dp)
+                                            )
+                                        }
+                                        Text(
+                                            text = "获取当前位置以展示实时天气",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                        Text(
+                                            text = state.errorMessage ?: "请授予位置权限进行精确定位，或手动搜索添加城市。",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                            modifier = Modifier.padding(top = 4.dp)
+                                        ) {
+                                            Button(
+                                                onClick = {
+                                                    locationPermissionLauncher.launch(
+                                                        arrayOf(
+                                                            Manifest.permission.ACCESS_COARSE_LOCATION,
+                                                            Manifest.permission.ACCESS_FINE_LOCATION
+                                                        )
+                                                    )
+                                                }
+                                            ) {
+                                                Icon(Icons.Rounded.MyLocation, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                Spacer(Modifier.width(6.dp))
+                                                Text("重新定位")
+                                            }
+                                            OutlinedButton(onClick = { showCitySheet = true }) {
+                                                Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                Spacer(Modifier.width(6.dp))
+                                                Text("手动搜索城市")
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        } else if (state.errorMessage != null && weather == null) {
                             item {
                                 Card(
                                     modifier = Modifier.fillMaxWidth(),
@@ -376,7 +451,7 @@ fun WeatherScreen(
                                 }
                             }
 
-                            // 4. 未来 24 小时逐小时预报（含温度趋势折线图）
+                            // 4. 逐小时预报（支持 24h / 72h 切换）
                             if (weather.hourly.isNotEmpty()) {
                                 item {
                                     HourlyForecastCard(
@@ -386,7 +461,7 @@ fun WeatherScreen(
                                 }
                             }
 
-                            // 5. 未来 7 天预报（带精准比例温度渐变条）
+                            // 5. 多日预报（默认 7 天，支持展开 15 天）
                             if (weather.daily.isNotEmpty()) {
                                 item {
                                     DailyForecastCard(
@@ -396,7 +471,7 @@ fun WeatherScreen(
                                 }
                             }
 
-                            // 6. 空气质量 AQI 详情卡片
+                            // 6. 空气质量 AQI 详情卡片（含健康建议与未来 3 天预报）
                             weather.airQuality?.let { air ->
                                 item {
                                     AirQualityDetailCard(air = air)
@@ -422,7 +497,61 @@ fun WeatherScreen(
                                 }
                             }
 
-                            // 10. 未配置和风 Key 时的可选升级提示
+                            // 10. 天气时光机入口卡片（和风天气支持近 10 天历史回顾）
+                            if (state.isQWeatherConfigured) {
+                                item {
+                                    Card(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable(onClick = viewModel::openTimeMachine),
+                                        shape = RoundedCornerShape(22.dp),
+                                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(16.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(40.dp)
+                                                    .clip(CircleShape)
+                                                    .background(MaterialTheme.colorScheme.primaryContainer),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(
+                                                    Icons.Rounded.History,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.size(22.dp)
+                                                )
+                                            }
+                                            Spacer(Modifier.width(12.dp))
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    "天气时光机",
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    fontWeight = FontWeight.SemiBold
+                                                )
+                                                Text(
+                                                    "回溯过去 10 天逐小时气温、降水、月相与历史空气质量",
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                            Text(
+                                                "查看 ›",
+                                                style = MaterialTheme.typography.labelLarge,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            // 11. 未配置和风 Key 时的可选升级提示
                             if (!state.isQWeatherConfigured) {
                                 item {
                                     Card(
@@ -440,7 +569,7 @@ fun WeatherScreen(
                                                 Text("当前使用 Open-Meteo 免费数据源", style = MaterialTheme.typography.titleSmall)
                                                 Spacer(Modifier.height(2.dp))
                                                 Text(
-                                                    "在设置页填入和风天气 Key 后，可解锁分钟级降水、官方天气预警与月相数据。",
+                                                    "在设置页填入和风天气 Key 后，可解锁分钟级降水、72 小时/15 天预报、空气质量健康建议与天气时光机。",
                                                     style = MaterialTheme.typography.labelMedium,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
@@ -478,6 +607,19 @@ fun WeatherScreen(
             onMoveCity = viewModel::moveCity,
             onDeleteCity = viewModel::deleteCity,
             onDismiss = { showCitySheet = false }
+        )
+    }
+
+    if (state.showTimeMachine) {
+        WeatherTimeMachineSheet(
+            cityName = state.selectedCity?.name.orEmpty(),
+            selectedDate = state.selectedHistoryDate,
+            data = state.historicalWeather,
+            isLoading = state.isLoadingHistory,
+            error = state.historyError,
+            unit = state.temperatureUnit,
+            onSelectDate = viewModel::selectHistoryDate,
+            onDismiss = viewModel::closeTimeMachine
         )
     }
 }
@@ -794,11 +936,15 @@ private fun HourlyForecastCard(
     hourly: List<HourlyWeather>,
     unit: TemperatureUnit
 ) {
+    var show72h by remember { mutableStateOf(false) }
+    val hasExtended = hourly.size > 24
+    val displayHourly = if (show72h && hasExtended) hourly else hourly.take(24)
     val lineColor = MaterialTheme.colorScheme.primary
-    val temps = hourly.take(12).map { it.tempC }
+    val temps = displayHourly.take(12).map { it.tempC }
     val minT = temps.minOrNull() ?: 0.0
     val maxT = temps.maxOrNull() ?: 1.0
     val spanT = (maxT - minT).coerceAtLeast(1.0)
+    val todayIso = remember { LocalDate.now().toString() }
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -812,12 +958,31 @@ private fun HourlyForecastCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("24 小时逐小时预报", style = MaterialTheme.typography.titleMedium)
                 Text(
-                    text = "${formatTemperature(minT, unit)} ~ ${formatTemperature(maxT, unit)}",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary
+                    text = if (show72h && hasExtended) "${hourly.size} 小时逐小时预报" else "24 小时逐小时预报",
+                    style = MaterialTheme.typography.titleMedium
                 )
+                if (hasExtended) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.75f),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.clickable { show72h = !show72h }
+                    ) {
+                        Text(
+                            text = if (show72h) "切回 24h" else "展开 ${hourly.size}h",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                        )
+                    }
+                } else {
+                    Text(
+                        text = "${formatTemperature(minT, unit)} ~ ${formatTemperature(maxT, unit)}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
             }
 
             // 12 小时温度趋势折线图
@@ -859,7 +1024,12 @@ private fun HourlyForecastCard(
 
             Spacer(Modifier.height(12.dp))
             LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(hourly) { item ->
+                items(displayHourly) { item ->
+                    val itemDate = item.timeIso.take(10)
+                    val dayTag = if (show72h && itemDate.length == 10 && itemDate != todayIso && item.displayHour == "00:00") {
+                        itemDate.substring(5).replace('-', '/')
+                    } else null
+
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
                         shape = RoundedCornerShape(16.dp)
@@ -871,9 +1041,10 @@ private fun HourlyForecastCard(
                                 .padding(vertical = 10.dp, horizontal = 6.dp)
                         ) {
                             Text(
-                                text = item.displayHour,
+                                text = dayTag ?: item.displayHour,
                                 style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = if (dayTag != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontWeight = if (dayTag != null) FontWeight.SemiBold else FontWeight.Normal
                             )
                             Spacer(Modifier.height(8.dp))
                             Icon(
@@ -908,8 +1079,11 @@ private fun DailyForecastCard(
     daily: List<DailyWeather>,
     unit: TemperatureUnit
 ) {
-    val globalMin = daily.minOfOrNull { it.tempMinC } ?: 0.0
-    val globalMax = daily.maxOfOrNull { it.tempMaxC } ?: 30.0
+    var expanded by remember { mutableStateOf(false) }
+    val hasMoreThan7 = daily.size > 7
+    val visibleDays = if (expanded && hasMoreThan7) daily else daily.take(7)
+    val globalMin = visibleDays.minOfOrNull { it.tempMinC } ?: 0.0
+    val globalMax = visibleDays.maxOfOrNull { it.tempMaxC } ?: 30.0
     val span = (globalMax - globalMin).coerceAtLeast(1.0)
 
     Card(
@@ -919,9 +1093,26 @@ private fun DailyForecastCard(
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
-            Text("未来 7 天预报", style = MaterialTheme.typography.titleMedium)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (expanded && hasMoreThan7) "未来 ${daily.size} 天预报" else "未来 7 天预报",
+                    style = MaterialTheme.typography.titleMedium
+                )
+                if (hasMoreThan7) {
+                    Text(
+                        text = if (expanded) "收起" else "共 ${daily.size} 天",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.clickable { expanded = !expanded }
+                    )
+                }
+            }
             Spacer(Modifier.height(10.dp))
-            daily.forEachIndexed { index, item ->
+            visibleDays.forEachIndexed { index, item ->
                 val startFrac = ((item.tempMinC - globalMin) / span).toFloat().coerceIn(0f, 0.85f)
                 val widthFrac = ((item.tempMaxC - item.tempMinC) / span).toFloat().coerceIn(0.15f, 1f - startFrac)
 
@@ -988,8 +1179,19 @@ private fun DailyForecastCard(
                         fontWeight = FontWeight.SemiBold
                     )
                 }
-                if (index < daily.lastIndex) {
+                if (index < visibleDays.lastIndex) {
                     HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+                }
+            }
+            if (hasMoreThan7) {
+                Spacer(Modifier.height(6.dp))
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    TextButton(onClick = { expanded = !expanded }) {
+                        Text(if (expanded) "收起至 7 天" else "展开查看未来 ${daily.size} 天")
+                    }
                 }
             }
         }
@@ -1097,6 +1299,64 @@ private fun AirQualityDetailCard(air: AirQuality) {
                             ) {
                                 Text(value, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                                 Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 健康影响与人群建议（和风 v1 AirQuality）
+            val adviceText = listOfNotNull(
+                air.healthEffect,
+                air.generalAdvice?.let { "一般人群：$it" },
+                air.sensitiveAdvice?.let { "敏感人群：$it" }
+            ).joinToString("\n")
+            if (adviceText.isNotBlank()) {
+                Surface(
+                    color = color.copy(alpha = 0.08f),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = adviceText,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
+                    )
+                }
+            }
+
+            // 未来 3 天空气质量预报（和风 v1 AirQuality Daily）
+            if (air.dailyForecast.isNotEmpty()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    air.dailyForecast.take(3).forEachIndexed { idx, day ->
+                        val dayColor = aqiColor(day.aqi)
+                        Surface(
+                            modifier = Modifier.weight(1f),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.48f),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(vertical = 8.dp, horizontal = 6.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(
+                                    text = formatDailyDateLabel(day.dateIso, idx),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    text = "${day.aqi} · ${day.category}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = dayColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                         }
                     }
@@ -1664,6 +1924,245 @@ private fun CityManagementBottomSheet(
                                 contentDescription = "删除城市",
                                 tint = MaterialTheme.colorScheme.error
                             )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun WeatherTimeMachineSheet(
+    cityName: String,
+    selectedDate: LocalDate,
+    data: HistoricalDayWeather?,
+    isLoading: Boolean,
+    error: String?,
+    unit: TemperatureUnit,
+    onSelectDate: (LocalDate) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val past10Days = remember { (1L..10L).map { LocalDate.now().minusDays(it) } }
+    val dateFormatter = remember { DateTimeFormatter.ofPattern("MM/dd") }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        Icons.Rounded.History,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = if (cityName.isNotBlank()) "天气时光机 · $cityName" else "天气时光机",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                IconButton(onClick = onDismiss) {
+                    Icon(Icons.Rounded.Close, contentDescription = "关闭")
+                }
+            }
+
+            // 过去 10 天日期选择条
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(past10Days.size) { index ->
+                    val date = past10Days[index]
+                    val label = when (index) {
+                        0 -> "昨天 ${date.format(dateFormatter)}"
+                        1 -> "前天 ${date.format(dateFormatter)}"
+                        else -> date.format(dateFormatter)
+                    }
+                    FilterChip(
+                        selected = date == selectedDate,
+                        onClick = { onSelectDate(date) },
+                        label = { Text(label) }
+                    )
+                }
+            }
+
+            when {
+                isLoading -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(180.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            CircularProgressIndicator()
+                            Spacer(Modifier.height(10.dp))
+                            Text(
+                                "正在回溯 ${selectedDate.format(dateFormatter)} 历史气象...",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+                error != null -> {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Text(error, color = MaterialTheme.colorScheme.onErrorContainer)
+                            Spacer(Modifier.height(8.dp))
+                            TextButton(onClick = { onSelectDate(selectedDate) }) {
+                                Text("重试")
+                            }
+                        }
+                    }
+                }
+                data != null -> {
+                    // 1. 当日核心气温与指标摘要
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column {
+                                    Text(
+                                        text = data.dateIso,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        text = "${formatTemperature(data.tempMinC, unit)} ~ ${formatTemperature(data.tempMaxC, unit)}",
+                                        style = MaterialTheme.typography.headlineSmall,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                data.airQuality?.let { air ->
+                                    val c = aqiColor(air.aqi)
+                                    Surface(
+                                        color = c.copy(alpha = 0.18f),
+                                        shape = RoundedCornerShape(10.dp)
+                                    ) {
+                                        Text(
+                                            text = "AQI ${air.aqi} · ${air.category}",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = c,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                        )
+                                    }
+                                }
+                            }
+
+                            val metaItems = buildList {
+                                data.humidityPercent?.let { add("湿度" to "$it%") }
+                                data.precipMm?.let { add("降水" to "${it}mm") }
+                                data.pressureHpa?.let { add("气压" to "${it.toInt()}hPa") }
+                                if (!data.sunrise.isNullOrBlank() && !data.sunset.isNullOrBlank()) {
+                                    add("日出/落" to "${data.sunrise}/${data.sunset}")
+                                }
+                                data.moonPhase?.let { add("月相" to it) }
+                            }
+                            if (metaItems.isNotEmpty()) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    metaItems.take(4).forEach { (k, v) ->
+                                        Surface(
+                                            modifier = Modifier.weight(1f),
+                                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+                                            shape = RoundedCornerShape(10.dp)
+                                        ) {
+                                            Column(
+                                                modifier = Modifier.padding(vertical = 6.dp, horizontal = 4.dp),
+                                                horizontalAlignment = Alignment.CenterHorizontally
+                                            ) {
+                                                Text(
+                                                    v,
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Text(
+                                                    k,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // 2. 历史 24 小时逐小时记录
+                    if (data.hourly.isNotEmpty()) {
+                        Text(
+                            text = "当日逐小时气温记录",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(data.hourly) { h ->
+                                Surface(
+                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                                    shape = RoundedCornerShape(14.dp)
+                                ) {
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        modifier = Modifier
+                                            .width(60.dp)
+                                            .padding(vertical = 8.dp, horizontal = 4.dp)
+                                    ) {
+                                        Text(
+                                            text = h.displayHour,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Spacer(Modifier.height(6.dp))
+                                        Icon(
+                                            imageVector = h.condition.toIcon(true),
+                                            contentDescription = h.conditionText,
+                                            tint = h.condition.toIconTint(true),
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                        Spacer(Modifier.height(6.dp))
+                                        Text(
+                                            text = formatTemperature(h.tempC, unit),
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }

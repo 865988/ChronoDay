@@ -10,13 +10,17 @@ import android.location.Location
 import android.location.LocationManager
 import android.os.CancellationSignal
 import androidx.core.content.ContextCompat
+import com.baidu.location.BDAbstractLocationListener
+import com.baidu.location.BDLocation
+import com.baidu.location.LocationClient
+import com.baidu.location.LocationClientOption
 import com.chronoday.app.data.remote.qweather.QWeatherRemoteSource
 import com.chronoday.app.domain.model.City
 import com.chronoday.app.domain.model.UserPreferences
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -26,31 +30,35 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.util.Locale
 import kotlin.coroutines.resume
-
-@Serializable
-private data class BigDataCloudGeoResponse(
-    val city: String = "",
-    val locality: String = "",
-    val principalSubdivision: String = "",
-    val countryName: String = ""
-)
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.math.sqrt
 
 @Serializable
 private data class IpWhoIsResponse(
     val success: Boolean = false,
     val city: String = "",
     val region: String = "",
-    val country: String = "",
+    val country: String = "中国",
     val latitude: Double = 0.0,
     val longitude: Double = 0.0
 )
 
+@Serializable
+private data class BigDataCloudGeoResponse(
+    val city: String = "",
+    val locality: String = "",
+    val principalSubdivision: String = "",
+    val countryName: String = "中国"
+)
+
 /**
- * 纯原生三层高可靠定位提供器（免第三方 SDK，适配国内外安卓设备）：
- * 1. 优先秒读 PASSIVE / NETWORK / GPS / FUSED 的新鲜缓存位置（复用微信/地图等 App 刚获取的精准定位）；
- * 2. 并发竞争请求 NETWORK / FUSED / GPS 实时定位，室内不轻易超时漂移到 IP；
- * 3. 逆地理强制简体中文并精准到「市·区」（如「杭州·西湖」）：和风 GeoAPI → 系统 Geocoder → BigDataCloud(zh-Hans) + 繁转简兜底；
- * 4. 仅在完全无任何硬件定位时才回退公网 IP 定位。
+ * 基于百度定位 SDK（优先）+ Android 原生兜底的高精度定位器：
+ * 1. 优先使用百度定位 SDK（融合 Wi-Fi / 基站 / GPS），室内秒定并直出「市·区 + 街道·社区/小区 POI」；
+ * 2. 自动将百度 GCJ-02 坐标转为标准 WGS-84 经纬度供和风天气 / Open-Meteo 精准查询；
+ * 3. 若百度 SDK 超时或异常，平滑回退至 Android 原生定位与 IP 定位。
  */
 class DeviceLocationProvider(
     private val context: Context,
@@ -60,28 +68,30 @@ class DeviceLocationProvider(
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
     fun hasLocationPermission(): Boolean {
-        val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION)
-        val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION)
-        return fine == PackageManager.PERMISSION_GRANTED || coarse == PackageManager.PERMISSION_GRANTED
+        val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        return fine || coarse
     }
 
-    @SuppressLint("MissingPermission")
     suspend fun getCurrentCity(
-        prefs: UserPreferences = UserPreferences(),
+        prefs: UserPreferences,
         allowIpFallback: Boolean = true
     ): Result<City> {
+        // 1. 优先使用百度定位 SDK（室内/室外高精度 + 社区/小区 POI 直出）
         if (hasLocationPermission()) {
-            val hwLocation = acquireHardwareLocation()
-            if (hwLocation != null) {
-                val city = resolveCityFromCoordinates(
-                    lat = hwLocation.latitude,
-                    lon = hwLocation.longitude,
-                    prefs = prefs
-                )
-                return Result.success(city)
+            val baiduLoc = locateViaBaiduSdk()
+            if (baiduLoc != null) {
+                return Result.success(buildCityFromBaiduLocation(baiduLoc, prefs))
+            }
+
+            // 2. 百度 SDK 异常或超时时回退 Android 原生定位
+            val nativeLoc = fetchBestNativeLocation()
+            if (nativeLoc != null) {
+                return Result.success(resolveCityFromCoordinates(nativeLoc.latitude, nativeLoc.longitude, prefs))
             }
         }
 
+        // 3. 兜底 IP 定位
         if (allowIpFallback) {
             val ipCity = resolveCityByIp(prefs)
             if (ipCity != null) {
@@ -89,94 +99,195 @@ class DeviceLocationProvider(
             }
         }
 
-        val reason = if (!hasLocationPermission()) {
-            "未授予位置权限，且网络 IP 定位不可用"
-        } else {
-            "无法获取当前位置，请检查定位开关与网络后重试"
+        return Result.failure(
+            IllegalStateException(
+                if (!hasLocationPermission()) {
+                    "未授予位置权限，请允许定位权限或手动搜索城市"
+                } else {
+                    "定位超时，请检查手机定位开关与网络连接"
+                }
+            )
+        )
+    }
+
+    /**
+     * 调用百度定位 SDK 单次高精度定位（自动融合 GPS + Wi-Fi + 基站，返回街道、社区/小区 POI 与语义位置）。
+     */
+    private suspend fun locateViaBaiduSdk(): BDLocation? = withContext(Dispatchers.Main) {
+        withTimeoutOrNull(BAIDU_TIMEOUT_MS) {
+            suspendCancellableCoroutine { cont ->
+                var client: LocationClient? = null
+                runCatching {
+                    LocationClient.setAgreePrivacy(true)
+                    val lc = LocationClient(context.applicationContext)
+                    client = lc
+                    val option = LocationClientOption().apply {
+                        locationMode = LocationClientOption.LocationMode.Hight_Accuracy
+                        setCoorType("gcj02")
+                        setScanSpan(0)
+                        setOpenGps(true)
+                        setIsNeedAddress(true)
+                        setIsNeedLocationDescribe(true)
+                        setIsNeedLocationPoiList(true)
+                        setNeedNewVersionRgc(true)
+                        setTimeOut(BAIDU_TIMEOUT_MS.toInt())
+                    }
+                    lc.locOption = option
+
+                    val listener = object : BDAbstractLocationListener() {
+                        override fun onReceiveLocation(location: BDLocation?) {
+                            lc.unRegisterLocationListener(this)
+                            runCatching { lc.stop() }
+                            val valid = location != null &&
+                                (location.locType == BDLocation.TypeGpsLocation ||
+                                    location.locType == BDLocation.TypeNetWorkLocation ||
+                                    location.locType == BDLocation.TypeOffLineLocation) &&
+                                location.latitude != 0.0 &&
+                                location.longitude != 0.0 &&
+                                location.latitude != 4.9E-324
+                            if (cont.isActive) {
+                                cont.resume(if (valid) location else null)
+                            }
+                        }
+                    }
+                    lc.registerLocationListener(listener)
+                    lc.start()
+
+                    cont.invokeOnCancellation {
+                        runCatching {
+                            lc.unRegisterLocationListener(listener)
+                            lc.stop()
+                        }
+                    }
+                }.onFailure {
+                    runCatching { client?.stop() }
+                    if (cont.isActive) cont.resume(null)
+                }
+            }
         }
-        return Result.failure(IllegalStateException(reason))
+    }
+
+    private suspend fun buildCityFromBaiduLocation(
+        bd: BDLocation,
+        prefs: UserPreferences
+    ): City {
+        // 将百度 GCJ-02 转为标准 WGS-84，确保和风天气与 Open-Meteo 坐标零偏移
+        val (wgsLat, wgsLon) = gcj02ToWgs84(bd.latitude, bd.longitude)
+
+        val cityRaw = bd.city.orEmpty().ifBlank { bd.province.orEmpty() }
+        val districtRaw = bd.district.orEmpty()
+        val displayName = formatCityDistrict(cityRaw, districtRaw).ifBlank { "当前位置" }
+        val topPoi = bd.poiList?.firstOrNull { !it.name.isNullOrBlank() }?.name.orEmpty()
+        val detail = formatCommunityDetail(
+            townRaw = bd.town.orEmpty(),
+            poiRaw = topPoi,
+            streetRaw = bd.street.orEmpty(),
+            locationDescribeRaw = bd.locationDescribe.orEmpty(),
+            cityRaw = cityRaw,
+            districtRaw = districtRaw
+        )
+
+        // 若用户配置了和风天气，顺手查一下官方 LocationID（时光机/天文接口更精准）
+        var qLocationId: String? = null
+        if (prefs.isQWeatherConfigured) {
+            val coordQuery = String.format(Locale.US, "%.2f,%.2f", wgsLon, wgsLat)
+            qLocationId = runCatching {
+                qWeatherSource.searchCities(coordQuery, prefs.qweatherApiKey, prefs.qweatherApiHost)
+                    .firstOrNull()?.qweatherLocationId
+            }.getOrNull()
+        }
+
+        return City(
+            name = displayName,
+            adminArea = toSimplifiedChinese(bd.province.orEmpty()),
+            country = toSimplifiedChinese(bd.country.orEmpty().ifBlank { "中国" }),
+            latitude = wgsLat,
+            longitude = wgsLon,
+            qweatherLocationId = qLocationId,
+            isCurrentLocation = true,
+            isDefault = true,
+            locationDetail = detail
+        )
     }
 
     @SuppressLint("MissingPermission")
-    private suspend fun acquireHardwareLocation(): Location? {
-        val locationManager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
-        val allProviders = listOf(
-            LocationManager.PASSIVE_PROVIDER,
-            LocationManager.NETWORK_PROVIDER,
+    private suspend fun fetchBestNativeLocation(): Location? {
+        val manager = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return null
+        val now = System.currentTimeMillis()
+
+        val cachedCandidates = listOf(
             LocationManager.FUSED_PROVIDER,
-            LocationManager.GPS_PROVIDER
-        )
-        val activeProviders = listOf(
             LocationManager.NETWORK_PROVIDER,
-            LocationManager.FUSED_PROVIDER,
-            LocationManager.GPS_PROVIDER
-        ).filter { runCatching { locationManager.isProviderEnabled(it) }.getOrDefault(false) }
-
-        val nowMs = System.currentTimeMillis()
-        val lastKnownList = allProviders
-            .mapNotNull { runCatching { locationManager.getLastKnownLocation(it) }.getOrNull() }
-
-        // 1. 20 分钟内且精度 <= 1500m 的新鲜定位（含 PASSIVE_PROVIDER 共享定位），直接 0ms 秒用
-        val freshAccurate = lastKnownList
-            .filter { (nowMs - it.time) in 0L..FRESH_MAX_AGE_MS && (!it.hasAccuracy() || it.accuracy <= 1500f) }
-            .sortedWith(compareBy<Location> { if (it.hasAccuracy()) it.accuracy else 999f }.thenByDescending { it.time })
-            .firstOrNull()
-        if (freshAccurate != null) return freshAccurate
-
-        // 2. 并发请求 NETWORK / FUSED / GPS 实时定位（10 秒超时，室内基站/Wi-Fi 通常 1~3 秒返回）
-        if (activeProviders.isNotEmpty()) {
-            val liveLocation = withTimeoutOrNull(HARDWARE_TIMEOUT_MS) {
-                raceProviders(locationManager, activeProviders)
-            }
-            if (liveLocation != null) return liveLocation
+            LocationManager.GPS_PROVIDER,
+            LocationManager.PASSIVE_PROVIDER
+        ).mapNotNull { provider ->
+            runCatching { manager.getLastKnownLocation(provider) }.getOrNull()
         }
 
-        // 3. 若实时定位超时，优先复用 24 小时内的历史硬件定位，避免室内轻易漂移到运营商 IP 城市
-        return lastKnownList
-            .filter { (nowMs - it.time) in 0L..STALE_FALLBACK_MAX_AGE_MS }
+        val fresh = cachedCandidates
+            .filter { loc ->
+                val age = now - loc.time
+                age in 0..FRESH_MAX_AGE_MS && (!loc.hasAccuracy() || loc.accuracy <= 1500f)
+            }
+            .minByOrNull { loc ->
+                val acc = if (loc.hasAccuracy()) loc.accuracy else 800f
+                acc + ((now - loc.time) / 10_000f)
+            }
+        if (fresh != null) return fresh
+
+        val live = raceNativeLiveProviders(manager)
+        if (live != null) return live
+
+        return cachedCandidates
+            .filter { loc -> (now - loc.time) in 0..STALE_FALLBACK_MAX_AGE_MS }
             .maxByOrNull { it.time }
     }
 
     @SuppressLint("MissingPermission")
-    private suspend fun raceProviders(
-        locationManager: LocationManager,
-        providers: List<String>
-    ): Location? = coroutineScope {
-        val resultChannel = Channel<Location?>(capacity = providers.size)
-        val signals = providers.map { CancellationSignal() }
+    private suspend fun raceNativeLiveProviders(manager: LocationManager): Location? = coroutineScope {
+        val enabledProviders = listOf(
+            LocationManager.FUSED_PROVIDER,
+            LocationManager.NETWORK_PROVIDER,
+            LocationManager.GPS_PROVIDER
+        ).filter { provider ->
+            runCatching { manager.isProviderEnabled(provider) }.getOrDefault(false)
+        }
+        if (enabledProviders.isEmpty()) return@coroutineScope null
 
-        providers.forEachIndexed { index, provider ->
-            launch {
-                val loc = suspendCancellableCoroutine { cont ->
-                    val signal = signals[index]
-                    cont.invokeOnCancellation { signal.cancel() }
-                    runCatching {
-                        locationManager.getCurrentLocation(
-                            provider,
-                            signal,
-                            context.mainExecutor
-                        ) { location ->
-                            if (cont.isActive) cont.resume(location)
+        val tasks = enabledProviders.map { provider ->
+            async {
+                withTimeoutOrNull(NATIVE_TIMEOUT_MS) {
+                    suspendCancellableCoroutine<Location?> { cont ->
+                        val signal = CancellationSignal()
+                        cont.invokeOnCancellation { signal.cancel() }
+                        runCatching {
+                            manager.getCurrentLocation(
+                                provider,
+                                signal,
+                                context.mainExecutor
+                            ) { loc ->
+                                if (cont.isActive) cont.resume(loc)
+                            }
+                        }.onFailure {
+                            if (cont.isActive) cont.resume(null)
                         }
-                    }.onFailure {
-                        if (cont.isActive) cont.resume(null)
                     }
                 }
-                resultChannel.trySend(loc)
             }
         }
 
-        var received = 0
+        val remaining = tasks.toMutableList()
         var winner: Location? = null
-        while (received < providers.size && winner == null) {
-            val candidate = resultChannel.receive()
-            received++
-            if (candidate != null) {
-                winner = candidate
+        while (remaining.isNotEmpty() && winner == null) {
+            val (finishedTask, loc) = select {
+                remaining.forEach { task ->
+                    task.onAwait { result -> task to result }
+                }
             }
+            remaining.remove(finishedTask)
+            if (loc != null) winner = loc
         }
-        signals.forEach { runCatching { it.cancel() } }
-        resultChannel.close()
+        remaining.forEach { it.cancel() }
         winner
     }
 
@@ -193,10 +304,8 @@ class DeviceLocationProvider(
         prefs: UserPreferences,
         includeStreetDetail: Boolean = true
     ): City {
-        // 先尝试获取系统 Geocoder（可提取具体路名/街道，如「文三路附近」）
         val systemGeo = if (includeStreetDetail) reverseGeocodeViaSystem(lat, lon) else null
 
-        // 1. 若已配置和风天气，优先用和风天气 GeoAPI 逆地理（原生简体中文 + 精确到区县 + locationId）
         if (prefs.isQWeatherConfigured) {
             val coordQuery = String.format(Locale.US, "%.2f,%.2f", lon, lat)
             val qCity = runCatching {
@@ -219,7 +328,6 @@ class DeviceLocationProvider(
             }
         }
 
-        // 2. 系统 Geocoder（Locale.SIMPLIFIED_CHINESE，精准到 市·区 + 街道/路名）
         if (systemGeo != null) {
             return City(
                 name = systemGeo.displayName,
@@ -233,7 +341,6 @@ class DeviceLocationProvider(
             )
         }
 
-        // 3. 在线简体中文逆地理回退（BigDataCloud 强制 zh-Hans，避免返回繁体中文）
         val onlineTriple = reverseGeocodeViaBigDataCloud(lat, lon)
         if (onlineTriple != null) {
             return City(
@@ -356,9 +463,10 @@ class DeviceLocationProvider(
     }
 
     companion object {
-        private const val FRESH_MAX_AGE_MS = 20 * 60 * 1000L          // 20 分钟内直接复用
-        private const val STALE_FALLBACK_MAX_AGE_MS = 24 * 60 * 60 * 1000L // 24 小时内历史硬件定位优于 IP
-        private const val HARDWARE_TIMEOUT_MS = 10_000L               // 室内基站/Wi-Fi 10 秒超时
+        private const val BAIDU_TIMEOUT_MS = 10_000L
+        private const val FRESH_MAX_AGE_MS = 20 * 60 * 1000L
+        private const val STALE_FALLBACK_MAX_AGE_MS = 24 * 60 * 60 * 1000L
+        private const val NATIVE_TIMEOUT_MS = 8_000L
 
         private val TRADITIONAL_TO_SIMPLIFIED = mapOf(
             '紹' to '绍', '興' to '兴', '廣' to '广', '臺' to '台', '廈' to '厦', '門' to '门',
@@ -382,9 +490,6 @@ class DeviceLocationProvider(
             return sb.toString()
         }
 
-        /**
-         * 格式化为「市·区」（例如「杭州·西湖」）；若区县缺失或与城市同名，则仅返回城市名（如「杭州」）。
-         */
         fun formatCityDistrict(cityRaw: String, districtRaw: String): String {
             val city = cleanUnitName(cityRaw)
             val district = cleanDistrictName(districtRaw)
@@ -396,8 +501,42 @@ class DeviceLocationProvider(
         }
 
         /**
-         * 提取「路名/地标附近」（例如「文三路附近」），过滤纯门牌号或与市/区重复的冗余文案。
+         * 格式化百度定位的「街道 · 社区/小区 POI」副标题（例如「西溪街道 · 西溪花园附近」）。
          */
+        fun formatCommunityDetail(
+            townRaw: String,
+            poiRaw: String,
+            streetRaw: String,
+            locationDescribeRaw: String,
+            cityRaw: String,
+            districtRaw: String
+        ): String {
+            val town = toSimplifiedChinese(townRaw.trim())
+            val poi = toSimplifiedChinese(poiRaw.trim())
+            val street = toSimplifiedChinese(streetRaw.trim())
+            val desc = toSimplifiedChinese(locationDescribeRaw.trim())
+                .removePrefix("在")
+                .trim()
+
+            val spot = when {
+                poi.length >= 2 -> if (poi.endsWith("附近")) poi else "${poi}附近"
+                street.length >= 2 -> if (street.endsWith("附近")) street else "${street}附近"
+                desc.length >= 2 -> if (desc.endsWith("附近")) desc else "${desc}附近"
+                else -> ""
+            }
+
+            val cityClean = cleanUnitName(cityRaw)
+            val districtClean = cleanDistrictName(districtRaw)
+            val validTown = town.takeIf { it.length >= 2 && it != cityClean && it != districtClean } ?: ""
+
+            return when {
+                validTown.isNotBlank() && spot.isNotBlank() && !spot.contains(validTown) -> "$validTown · $spot"
+                spot.isNotBlank() -> spot
+                validTown.isNotBlank() -> validTown
+                else -> ""
+            }
+        }
+
         fun formatLocationDetail(
             roadRaw: String,
             featureRaw: String,
@@ -432,7 +571,6 @@ class DeviceLocationProvider(
 
         fun cleanDistrictName(raw: String): String {
             val simplified = toSimplifiedChinese(raw.trim())
-            // 仅去除末尾的“区/县”，保留2字以上专名（如“西湖区”→“西湖”）
             val stripped = when {
                 simplified.length > 2 && simplified.endsWith("区") -> simplified.removeSuffix("区")
                 simplified.length > 2 && simplified.endsWith("县") -> simplified.removeSuffix("县")
@@ -440,6 +578,42 @@ class DeviceLocationProvider(
                 else -> simplified
             }
             return stripped.ifBlank { simplified }
+        }
+
+        /**
+         * 将中国大陆 GCJ-02 火星坐标转换为 WGS-84 标准经纬度（精度约 1~2 米）。
+         */
+        fun gcj02ToWgs84(gcjLat: Double, gcjLon: Double): Pair<Double, Double> {
+            if (gcjLon < 72.004 || gcjLon > 137.8347 || gcjLat < 0.8293 || gcjLat > 55.8271) {
+                return gcjLat to gcjLon
+            }
+            val a = 6378245.0
+            val ee = 0.00669342162296594323
+            var dLat = transformLat(gcjLon - 105.0, gcjLat - 35.0)
+            var dLon = transformLon(gcjLon - 105.0, gcjLat - 35.0)
+            val radLat = gcjLat / 180.0 * PI
+            var magic = sin(radLat)
+            magic = 1 - ee * magic * magic
+            val sqrtMagic = sqrt(magic)
+            dLat = (dLat * 180.0) / ((a * (1 - ee)) / (magic * sqrtMagic) * PI)
+            dLon = (dLon * 180.0) / (a / sqrtMagic * cos(radLat) * PI)
+            return (gcjLat - dLat) to (gcjLon - dLon)
+        }
+
+        private fun transformLat(x: Double, y: Double): Double {
+            var ret = -100.0 + 2.0 * x + 3.0 * y + 0.2 * y * y + 0.1 * x * y + 0.2 * sqrt(abs(x))
+            ret += (20.0 * sin(6.0 * x * PI) + 20.0 * sin(2.0 * x * PI)) * 2.0 / 3.0
+            ret += (20.0 * sin(y * PI) + 40.0 * sin(y / 3.0 * PI)) * 2.0 / 3.0
+            ret += (160.0 * sin(y / 12.0 * PI) + 320 * sin(y * PI / 30.0)) * 2.0 / 3.0
+            return ret
+        }
+
+        private fun transformLon(x: Double, y: Double): Double {
+            var ret = 300.0 + x + 2.0 * y + 0.1 * x * x + 0.1 * x * y + 0.1 * sqrt(abs(x))
+            ret += (20.0 * sin(6.0 * x * PI) + 20.0 * sin(2.0 * x * PI)) * 2.0 / 3.0
+            ret += (20.0 * sin(x * PI) + 40.0 * sin(x / 3.0 * PI)) * 2.0 / 3.0
+            ret += (150.0 * sin(x / 12.0 * PI) + 300.0 * sin(x / 30.0 * PI)) * 2.0 / 3.0
+            return ret
         }
     }
 }

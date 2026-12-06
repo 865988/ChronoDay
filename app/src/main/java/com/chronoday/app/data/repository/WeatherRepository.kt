@@ -104,6 +104,17 @@ class WeatherRepository(
         return qWeatherSource.testConnection(apiKey, apiHost)
     }
 
+    suspend fun getHistoricalWeather(
+        city: City,
+        date: java.time.LocalDate,
+        prefs: UserPreferences
+    ): Result<com.chronoday.app.domain.model.HistoricalDayWeather> {
+        if (!prefs.isQWeatherConfigured) {
+            return Result.failure(IllegalStateException("配置和风天气 Key 与 Host 后即可使用天气时光机"))
+        }
+        return qWeatherSource.fetchHistoricalDay(city, date, prefs.qweatherApiKey, prefs.qweatherApiHost)
+    }
+
     private suspend fun fetchFromRemote(city: City, prefs: UserPreferences): Result<WeatherBundle> {
         if (prefs.isQWeatherConfigured) {
             val qResult = runCatching {
