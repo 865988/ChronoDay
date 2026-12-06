@@ -100,6 +100,7 @@ fun ChronoDayApp(
     com.chronoday.app.ui.theme.GlassBackdrop {
         Scaffold(
             containerColor = androidx.compose.ui.graphics.Color.Transparent,
+            contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
             bottomBar = {
                 if (showBottomBar) {
                     androidx.compose.foundation.layout.Column {
