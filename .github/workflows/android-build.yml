@@ -79,6 +79,14 @@ jobs:
           SHORT_SHA="${GITHUB_SHA::7}"
           APK_FILE="app/build/outputs/apk/release/${APK_NAME}"
           TAG="build-${{ github.run_number }}-${SHORT_SHA}"
+          NOTES_FILE="${{ runner.temp }}/release_notes.md"
+          if [ -s RELEASE_NOTES.md ]; then
+            cat RELEASE_NOTES.md > "$NOTES_FILE"
+            printf '\n---\n' >> "$NOTES_FILE"
+          else
+            printf '### 更新说明\n\n%s\n\n---\n' "$(git log -1 --pretty=%B)" > "$NOTES_FILE"
+          fi
+          printf '**安装包**：`%s`\n**Commit**：`%s`\n\n直接下载附件即可在 Android 13–16 设备上安装或覆盖升级。\n' "${APK_NAME}" "${SHORT_SHA}" >> "$NOTES_FILE"
           gh release create "$TAG" "$APK_FILE" \
             --title "时光天气 v${VERSION_NAME}" \
-            --notes "自动构建的已签名 Release APK（\`${APK_NAME}\`，Commit: \`${GITHUB_SHA}\`）。直接下载附件即可在 Android 13–16 设备上安装或覆盖升级。"
+            --notes-file "$NOTES_FILE"
