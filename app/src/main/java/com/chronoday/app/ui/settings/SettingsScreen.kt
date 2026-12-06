@@ -315,26 +315,6 @@ fun SettingsScreen(
                             onCheckedChange = viewModel::setWeatherAnimationEnabled
                         )
                     }
-
-                    Spacer(Modifier.height(6.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("桌面图标随天气变化", style = MaterialTheme.typography.bodyLarge)
-                            Text(
-                                "根据今日天气自动切换晴、夜、云、雨、雷、雪、雾图标（关闭时固定为默认雨过天晴图标）",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        androidx.compose.material3.Switch(
-                            checked = state.preferences.dynamicWeatherIconEnabled,
-                            onCheckedChange = viewModel::setDynamicWeatherIconEnabled
-                        )
-                    }
                 }
             }
 

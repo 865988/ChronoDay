@@ -101,30 +101,6 @@ class SettingsViewModel(
         }
     }
 
-    fun setDynamicWeatherIconEnabled(enabled: Boolean) {
-        viewModelScope.launch {
-            container.preferencesRepository.setDynamicWeatherIconEnabled(enabled)
-            if (!enabled) {
-                com.chronoday.app.domain.weather.DynamicAppIconManager.resetToDefaultNow(container.appContext)
-                _uiState.update { it.copy(statusMessage = "已恢复默认「雨过天晴」桌面图标") }
-            } else {
-                val defaultCity = container.cityRepository.getDefaultCityOrNull()
-                val prefs = container.preferencesRepository.getPreferencesOnce()
-                val weather = defaultCity?.let {
-                    container.weatherRepository.getWeather(it, prefs, forceRefresh = false).getOrNull()
-                }
-                if (weather != null) {
-                    com.chronoday.app.domain.weather.DynamicAppIconManager.scheduleIconForWeather(
-                        condition = weather.current.condition,
-                        isDay = weather.current.isDay,
-                        enabled = true
-                    )
-                }
-                _uiState.update { it.copy(statusMessage = "已开启桌面动态天气图标，返回桌面后自动生效") }
-            }
-        }
-    }
-
     fun saveQWeatherConfig(apiKey: String, apiHost: String) {
         viewModelScope.launch {
             container.preferencesRepository.updateQWeatherConfig(apiKey, apiHost)

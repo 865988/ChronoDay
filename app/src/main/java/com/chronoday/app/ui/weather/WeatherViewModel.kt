@@ -10,7 +10,6 @@ import com.chronoday.app.domain.model.City
 import com.chronoday.app.domain.model.HistoricalDayWeather
 import com.chronoday.app.domain.model.TemperatureUnit
 import com.chronoday.app.domain.model.WeatherBundle
-import com.chronoday.app.domain.weather.DynamicAppIconManager
 import com.chronoday.app.worker.WorkScheduler
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -349,13 +348,6 @@ class WeatherViewModel(
             val result = container.weatherRepository.getWeather(city, prefs, forceRefresh)
             result.fold(
                 onSuccess = { bundle ->
-                    if (city.isDefault || _uiState.value.cities.size <= 1) {
-                        DynamicAppIconManager.scheduleIconForWeather(
-                            condition = bundle.current.condition,
-                            isDay = bundle.current.isDay,
-                            enabled = prefs.dynamicWeatherIconEnabled
-                        )
-                    }
                     _uiState.update { state ->
                         val updatedMap = state.weatherByCityId + (city.id to bundle)
                         state.copy(
