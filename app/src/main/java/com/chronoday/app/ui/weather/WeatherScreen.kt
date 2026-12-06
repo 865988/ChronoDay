@@ -706,6 +706,27 @@ private fun WeatherHeroCard(
             }
         }
 
+        // 护眼暗角渐变遮罩：隔离天气粒子动效与前景文字，确保所有天气下白字清晰锐利
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            Color(0x360B1220),
+                            Color(0x180B1220),
+                            Color(0x4A0B1220)
+                        )
+                    )
+                )
+        )
+
+        val heroShadow = androidx.compose.ui.graphics.Shadow(
+            color = Color(0x52000000),
+            offset = Offset(0f, 2f),
+            blurRadius = 6f
+        )
+
         Column(modifier = Modifier.padding(22.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -715,7 +736,7 @@ private fun WeatherHeroCard(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = weather.cityName,
-                        style = MaterialTheme.typography.headlineMedium,
+                        style = MaterialTheme.typography.headlineMedium.copy(shadow = heroShadow),
                         color = Color.White,
                         fontWeight = FontWeight.Bold
                     )
@@ -725,14 +746,14 @@ private fun WeatherHeroCard(
                             Icon(
                                 imageVector = Icons.Rounded.MyLocation,
                                 contentDescription = null,
-                                tint = Color.White.copy(alpha = 0.82f),
+                                tint = Color.White.copy(alpha = 0.90f),
                                 modifier = Modifier.size(12.dp)
                             )
                             Spacer(Modifier.width(4.dp))
                             Text(
                                 text = locationDetail,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = Color.White.copy(alpha = 0.86f),
+                                style = MaterialTheme.typography.labelMedium.copy(shadow = heroShadow),
+                                color = Color.White.copy(alpha = 0.92f),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -741,7 +762,7 @@ private fun WeatherHeroCard(
                 }
                 weather.airQuality?.let { aqi ->
                     Surface(
-                        color = aqiColor(aqi.aqi).copy(alpha = 0.88f),
+                        color = aqiColor(aqi.aqi).copy(alpha = 0.92f),
                         shape = RoundedCornerShape(12.dp)
                     ) {
                         Text(
@@ -765,7 +786,7 @@ private fun WeatherHeroCard(
                 Column {
                     Text(
                         text = formatTemperature(weather.current.tempC, unit),
-                        style = MaterialTheme.typography.displayLarge,
+                        style = MaterialTheme.typography.displayLarge.copy(shadow = heroShadow),
                         color = Color.White
                     )
                     val highLow = todayDaily?.let {
@@ -773,8 +794,8 @@ private fun WeatherHeroCard(
                     }.orEmpty()
                     Text(
                         text = "${weather.current.conditionText}$highLow",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = Color.White.copy(alpha = 0.94f)
+                        style = MaterialTheme.typography.titleMedium.copy(shadow = heroShadow),
+                        color = Color.White.copy(alpha = 0.96f)
                     )
                 }
                 Icon(
@@ -787,7 +808,7 @@ private fun WeatherHeroCard(
 
             Spacer(Modifier.height(16.dp))
 
-            // 玻璃态快捷摘要胶囊
+            // 深色微透明毛玻璃快捷摘要胶囊
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -808,7 +829,8 @@ private fun WeatherHeroCard(
             weather.yesterdayComparison?.let { cmp ->
                 Spacer(Modifier.height(10.dp))
                 Surface(
-                    color = Color.White.copy(alpha = 0.2f),
+                    color = Color(0x380F172A),
+                    border = BorderStroke(0.6.dp, Color.White.copy(alpha = 0.22f)),
                     shape = RoundedCornerShape(10.dp)
                 ) {
                     Text(
@@ -824,8 +846,8 @@ private fun WeatherHeroCard(
             val cacheText = if (weather.isFromCache) "（离线缓存）" else " · 左右滑切城市 / 下拉刷新"
             Text(
                 text = "更新于 ${formatUpdateTime(weather.updatedAtEpochMs)}$cacheText",
-                style = MaterialTheme.typography.labelSmall,
-                color = Color.White.copy(alpha = 0.78f)
+                style = MaterialTheme.typography.labelSmall.copy(shadow = heroShadow),
+                color = Color.White.copy(alpha = 0.88f)
             )
         }
     }
@@ -835,7 +857,8 @@ private fun WeatherHeroCard(
 private fun HeroGlassPill(text: String, modifier: Modifier = Modifier) {
     Surface(
         modifier = modifier,
-        color = Color.White.copy(alpha = 0.18f),
+        color = Color(0x380F172A),
+        border = BorderStroke(0.6.dp, Color.White.copy(alpha = 0.22f)),
         shape = RoundedCornerShape(12.dp)
     ) {
         Text(

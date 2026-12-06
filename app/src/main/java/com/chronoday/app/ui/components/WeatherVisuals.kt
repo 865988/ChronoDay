@@ -54,18 +54,18 @@ fun WeatherCondition.toIconTint(isDay: Boolean = true): Color = when (this) {
 
 fun WeatherCondition.toGradientBrush(isDay: Boolean = true): Brush {
     val colors = if (!isDay) {
-        listOf(Color(0xFF222A3A), Color(0xFF33415C), Color(0xFF4A5378))
+        listOf(Color(0xFF1E2636), Color(0xFF2D3B55), Color(0xFF424C70))
     } else {
         when (this) {
-            WeatherCondition.CLEAR -> listOf(Color(0xFF5C87AB), Color(0xFF7AA7C7), Color(0xFFA2C6DC))
-            WeatherCondition.PARTLY_CLOUDY -> listOf(Color(0xFF668BA8), Color(0xFF85AAC4), Color(0xFFAEC8DA))
-            WeatherCondition.CLOUDY -> listOf(Color(0xFF6D7B8D), Color(0xFF8896A8), Color(0xFFA8B5C4))
-            WeatherCondition.FOG -> listOf(Color(0xFF7E8C99), Color(0xFF9BA8B4), Color(0xFFBDC7D0))
+            WeatherCondition.CLEAR -> listOf(Color(0xFF3E6C96), Color(0xFF5586B2), Color(0xFF76A5CC))
+            WeatherCondition.PARTLY_CLOUDY -> listOf(Color(0xFF4A6E8E), Color(0xFF6085A6), Color(0xFF7FA1BF))
+            WeatherCondition.CLOUDY -> listOf(Color(0xFF4F5E70), Color(0xFF647488), Color(0xFF7E8EA1))
+            WeatherCondition.FOG -> listOf(Color(0xFF51606E), Color(0xFF667684), Color(0xFF7F8F9C))
             WeatherCondition.DRIZZLE, WeatherCondition.RAIN, WeatherCondition.HEAVY_RAIN ->
-                listOf(Color(0xFF465E75), Color(0xFF5C7B96), Color(0xFF7A99B3))
-            WeatherCondition.THUNDERSTORM -> listOf(Color(0xFF3D3B5E), Color(0xFF58537E), Color(0xFF74729B))
-            WeatherCondition.SNOW -> listOf(Color(0xFF6C8EAC), Color(0xFF8FAEC8), Color(0xFFB7CDE0))
-            WeatherCondition.WINDY, WeatherCondition.UNKNOWN -> listOf(Color(0xFF5B8388), Color(0xFF779EA3), Color(0xFF9EBDC1))
+                listOf(Color(0xFF3A5167), Color(0xFF4E6B86), Color(0xFF6988A3))
+            WeatherCondition.THUNDERSTORM -> listOf(Color(0xFF353354), Color(0xFF4D4873), Color(0xFF686590))
+            WeatherCondition.SNOW -> listOf(Color(0xFF4C6D8E), Color(0xFF6384A5), Color(0xFF80A0BF))
+            WeatherCondition.WINDY, WeatherCondition.UNKNOWN -> listOf(Color(0xFF446B70), Color(0xFF5C8489), Color(0xFF78A0A5))
         }
     }
     return Brush.linearGradient(colors)

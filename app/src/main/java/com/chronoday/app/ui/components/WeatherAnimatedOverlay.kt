@@ -232,7 +232,7 @@ private fun DrawScope.drawSnowAnimation(slowPhase: Float, fastPhase: Float) {
         val y = yProgress * size.height
         val radius = 3.5f + (i % 4) * 1.4f
         drawCircle(
-            color = Color.White.copy(alpha = 0.55f),
+            color = Color.White.copy(alpha = 0.40f),
             radius = radius,
             center = Offset(x, y)
         )
@@ -245,10 +245,10 @@ private fun DrawScope.drawFogLayers(slowPhase: Float) {
         val y = size.height * (0.22f + i * 0.22f)
         val dir = if (i % 2 == 0) shift else -shift
         drawLine(
-            color = Color.White.copy(alpha = 0.16f),
+            color = Color.White.copy(alpha = 0.09f),
             start = Offset(-40f + dir, y),
             end = Offset(size.width + 40f + dir, y),
-            strokeWidth = 24f,
+            strokeWidth = 20f,
             cap = StrokeCap.Round
         )
     }
