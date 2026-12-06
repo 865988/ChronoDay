@@ -35,9 +35,11 @@ class CalendarViewModel(
     val uiState: StateFlow<CalendarUiState> = _uiState.asStateFlow()
 
     private var allAnniversaries: List<Anniversary> = emptyList()
+    private var lastLoadedDate: LocalDate = LocalDate.now()
 
     init {
         val today = LocalDate.now()
+        lastLoadedDate = today
         rebuildMonth(today.year, today.monthValue, today)
         viewModelScope.launch {
             container.anniversaryRepository.anniversariesFlow.collect { list ->
@@ -45,6 +47,14 @@ class CalendarViewModel(
                 val current = _uiState.value
                 rebuildMonth(current.displayYear, current.displayMonth, current.selectedDate)
             }
+        }
+    }
+
+    fun refreshIfDateChanged() {
+        val today = LocalDate.now()
+        if (today != lastLoadedDate) {
+            lastLoadedDate = today
+            rebuildMonth(today.year, today.monthValue, today)
         }
     }
 

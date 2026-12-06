@@ -3,6 +3,7 @@ package com.chronoday.app.data.preferences
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -27,6 +28,8 @@ class UserPreferencesRepository(private val context: Context) {
         val QWEATHER_API_HOST = stringPreferencesKey("qweather_api_host")
         val REMINDER_HOUR = intPreferencesKey("reminder_hour")
         val REMINDER_MINUTE = intPreferencesKey("reminder_minute")
+        val MORNING_WEATHER_ENABLED = booleanPreferencesKey("morning_weather_enabled")
+        val MORNING_WEATHER_HOUR = intPreferencesKey("morning_weather_hour")
     }
 
     val preferencesFlow: Flow<UserPreferences> = context.dataStore.data.map { prefs ->
@@ -43,7 +46,9 @@ class UserPreferencesRepository(private val context: Context) {
             qweatherApiKey = prefs[Keys.QWEATHER_API_KEY] ?: "",
             qweatherApiHost = prefs[Keys.QWEATHER_API_HOST] ?: "devapi.qweather.com",
             reminderHour = prefs[Keys.REMINDER_HOUR] ?: 9,
-            reminderMinute = prefs[Keys.REMINDER_MINUTE] ?: 0
+            reminderMinute = prefs[Keys.REMINDER_MINUTE] ?: 0,
+            morningWeatherAlertEnabled = prefs[Keys.MORNING_WEATHER_ENABLED] ?: false,
+            morningWeatherHour = prefs[Keys.MORNING_WEATHER_HOUR] ?: 7
         )
     }
 
@@ -59,6 +64,13 @@ class UserPreferencesRepository(private val context: Context) {
 
     suspend fun setHomeCalendarRange(range: HomeCalendarRange) {
         context.dataStore.edit { it[Keys.HOME_CALENDAR_RANGE] = range.name }
+    }
+
+    suspend fun setMorningWeatherAlert(enabled: Boolean, hour: Int) {
+        context.dataStore.edit {
+            it[Keys.MORNING_WEATHER_ENABLED] = enabled
+            it[Keys.MORNING_WEATHER_HOUR] = hour.coerceIn(5, 22)
+        }
     }
 
     suspend fun updateQWeatherConfig(apiKey: String, apiHost: String) {
@@ -86,6 +98,8 @@ class UserPreferencesRepository(private val context: Context) {
             it[Keys.HOME_CALENDAR_RANGE] = prefs.homeCalendarRange.name
             it[Keys.REMINDER_HOUR] = prefs.reminderHour.coerceIn(0, 23)
             it[Keys.REMINDER_MINUTE] = prefs.reminderMinute.coerceIn(0, 59)
+            it[Keys.MORNING_WEATHER_ENABLED] = prefs.morningWeatherAlertEnabled
+            it[Keys.MORNING_WEATHER_HOUR] = prefs.morningWeatherHour.coerceIn(5, 22)
             if (prefs.qweatherApiKey.isNotBlank()) {
                 it[Keys.QWEATHER_API_KEY] = prefs.qweatherApiKey.trim()
             }

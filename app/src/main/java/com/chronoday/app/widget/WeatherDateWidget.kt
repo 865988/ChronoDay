@@ -9,9 +9,13 @@ import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.GlanceTheme
+import androidx.glance.ImageProvider
+import androidx.glance.action.ActionParameters
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
+import androidx.glance.appwidget.action.ActionCallback
+import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
@@ -30,11 +34,19 @@ import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import com.chronoday.app.ChronoDayApplication
 import com.chronoday.app.MainActivity
+import com.chronoday.app.R
 import com.chronoday.app.domain.model.CalendarDayInfo
 import com.chronoday.app.domain.model.TemperatureUnit
 import com.chronoday.app.domain.model.WeatherBundle
+import com.chronoday.app.worker.WorkScheduler
 import java.time.LocalDate
 import kotlin.math.roundToInt
+
+class RefreshWeatherWidgetAction : ActionCallback {
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        WorkScheduler.triggerImmediateWidgetRefresh(context)
+    }
+}
 
 class WeatherDateWidget : GlanceAppWidget() {
 
@@ -72,17 +84,16 @@ private fun WeatherDateWidgetContent(
         flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
         putExtra(MainActivity.EXTRA_START_TAB, "home")
     }
+    val todayDaily = weather?.daily?.firstOrNull()
 
     Row(
         modifier = GlanceModifier
             .fillMaxSize()
-            .cornerRadius(20.dp)
-            .background(ColorProvider(Color(0xFF1E3A8A)))
+            .background(ImageProvider(R.drawable.widget_sky_gradient))
             .clickable(actionStartActivity(openIntent))
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // 左侧：今日公历 + 农历 + 节气/节日
         Column(
             modifier = GlanceModifier.defaultWeight(),
             verticalAlignment = Alignment.CenterVertically
@@ -99,7 +110,7 @@ private fun WeatherDateWidgetContent(
             Text(
                 text = "农历 ${dayInfo.lunarMonthDayText}",
                 style = TextStyle(
-                    color = ColorProvider(Color.White.copy(alpha = 0.88f)),
+                    color = ColorProvider(Color.White.copy(alpha = 0.9f)),
                     fontSize = 13.sp
                 )
             )
@@ -109,43 +120,63 @@ private fun WeatherDateWidgetContent(
                 text = extra,
                 maxLines = 1,
                 style = TextStyle(
-                    color = ColorProvider(Color(0xFF93C5FD)),
-                    fontSize = 12.sp
+                    color = ColorProvider(Color(0xFFFEF08A)),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium
                 )
             )
         }
 
-        Spacer(modifier = GlanceModifier.width(12.dp))
+        Spacer(modifier = GlanceModifier.width(10.dp))
 
-        // 右侧：当前城市实时天气
         Column(
             horizontalAlignment = Alignment.End,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = weather?.cityName ?: cityName,
-                maxLines = 1,
-                style = TextStyle(
-                    color = ColorProvider(Color.White.copy(alpha = 0.85f)),
-                    fontSize = 12.sp
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = weather?.cityName ?: cityName,
+                    maxLines = 1,
+                    style = TextStyle(
+                        color = ColorProvider(Color.White.copy(alpha = 0.9f)),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium
+                    )
                 )
-            )
+                Spacer(modifier = GlanceModifier.width(6.dp))
+                Text(
+                    text = "↻",
+                    style = TextStyle(
+                        color = ColorProvider(Color.White),
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    modifier = GlanceModifier
+                        .cornerRadius(8.dp)
+                        .background(ColorProvider(Color.White.copy(alpha = 0.2f)))
+                        .clickable(actionRunCallback<RefreshWeatherWidgetAction>())
+                        .padding(horizontal = 6.dp, vertical = 1.dp)
+                )
+            }
             Spacer(modifier = GlanceModifier.height(2.dp))
             val tempText = weather?.let { formatTempShort(it.current.tempC, unit) } ?: "--°"
             Text(
                 text = tempText,
                 style = TextStyle(
                     color = ColorProvider(Color.White),
-                    fontSize = 26.sp,
+                    fontSize = 28.sp,
                     fontWeight = FontWeight.Bold
                 )
             )
+            val rangeStr = todayDaily?.let {
+                " ${formatTempShort(it.tempMinC, unit)}~${formatTempShort(it.tempMaxC, unit)}"
+            }.orEmpty()
             Text(
-                text = weather?.current?.conditionText ?: "点击刷新天气",
+                text = (weather?.current?.conditionText ?: "点击刷新") + rangeStr,
                 maxLines = 1,
                 style = TextStyle(
-                    color = ColorProvider(Color.White.copy(alpha = 0.85f)),
-                    fontSize = 12.sp
+                    color = ColorProvider(Color.White.copy(alpha = 0.88f)),
+                    fontSize = 11.sp
                 )
             )
         }

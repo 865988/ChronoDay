@@ -85,6 +85,15 @@ interface QWeatherApi {
     ): QWeatherWarningResponse
 
     @GET
+    suspend fun getHistoricalWeather(
+        @Url url: String,
+        @Header("X-QW-Api-Key") apiKey: String,
+        @Query("location") location: String,
+        @Query("date") dateYyyyMmDd: String,
+        @Query("lang") lang: String = "zh"
+    ): QWeatherHistoricalResponse
+
+    @GET
     suspend fun lookupCity(
         @Url url: String,
         @Header("X-QW-Api-Key") apiKey: String,

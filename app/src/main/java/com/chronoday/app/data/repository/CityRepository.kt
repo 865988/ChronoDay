@@ -82,6 +82,19 @@ class CityRepository(
         }
     }
 
+    suspend fun moveCity(cityId: Long, moveUp: Boolean) {
+        val list = dao.getAllOnce().toMutableList()
+        val idx = list.indexOfFirst { it.id == cityId }
+        if (idx < 0) return
+        val targetIdx = if (moveUp) idx - 1 else idx + 1
+        if (targetIdx !in list.indices) return
+        val item = list.removeAt(idx)
+        list.add(targetIdx, item)
+        list.forEachIndexed { order, entity ->
+            dao.update(entity.copy(sortOrder = order))
+        }
+    }
+
     suspend fun restore(cities: List<City>, mode: RestoreMode) {
         if (cities.isEmpty()) return
         if (mode == RestoreMode.OVERWRITE) {

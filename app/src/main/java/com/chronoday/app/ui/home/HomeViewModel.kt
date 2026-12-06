@@ -59,6 +59,8 @@ class HomeViewModel(
 
     private var autoLocateAttempted = false
     private var initialRefreshDone = false
+    private var lastLoadedDate: LocalDate = LocalDate.now()
+    private var lastQWeatherSignature: String? = null
 
     init {
         refreshCalendarData()
@@ -66,8 +68,18 @@ class HomeViewModel(
         checkUpdateSilently()
     }
 
+    fun refreshIfDateChanged() {
+        val today = LocalDate.now()
+        if (today != lastLoadedDate) {
+            lastLoadedDate = today
+            refreshCalendarData()
+            _uiState.value.defaultCity?.let { loadWeather(it, forceRefresh = true) }
+        }
+    }
+
     private fun refreshCalendarData() {
         val today = LocalDate.now()
+        lastLoadedDate = today
         val info = container.lunarCalendarEngine.getDayInfo(today, true, today)
         val weekDays = container.lunarCalendarEngine.getWeekDays(today, today)
         val monthDays = container.lunarCalendarEngine.getMonthGrid(today.year, today.monthValue, today).days
@@ -133,7 +145,6 @@ class HomeViewModel(
                 val homePinned = homeVisible.filter { it.anniversary.isPinned }
                 val homeOthers = homeVisible.filterNot { it.anniversary.isPinned }
 
-                // 映射当月及本周涉及的所有月份的纪念日
                 val monthYearPairs = (_uiState.value.monthDays + _uiState.value.weekDays)
                     .map { it.date.year to it.date.monthValue }
                     .distinct()
@@ -145,6 +156,9 @@ class HomeViewModel(
 
                 val defaultCity = cities.firstOrNull { it.isDefault } ?: cities.firstOrNull()
                 val cityChanged = defaultCity?.id != _uiState.value.defaultCity?.id
+                val qSig = "${prefs.qweatherApiKey}|${prefs.qweatherApiHost}"
+                val configChanged = lastQWeatherSignature != null && lastQWeatherSignature != qSig
+                lastQWeatherSignature = qSig
 
                 _uiState.update {
                     it.copy(
@@ -158,13 +172,12 @@ class HomeViewModel(
                     )
                 }
 
-                // 首次启动若从未定位过，自动定位；否则每次打开 App 默认强制刷新最新天气
                 if (!autoLocateAttempted && cities.none { it.isCurrentLocation }) {
                     autoLocateAttempted = true
                     initialRefreshDone = true
                     locateCurrentCity(silent = true)
-                } else if (defaultCity != null && (!initialRefreshDone || cityChanged || _uiState.value.weather == null)) {
-                    val shouldForce = !initialRefreshDone
+                } else if (defaultCity != null && (!initialRefreshDone || cityChanged || configChanged || _uiState.value.weather == null)) {
+                    val shouldForce = !initialRefreshDone || configChanged
                     initialRefreshDone = true
                     loadWeather(defaultCity, forceRefresh = shouldForce)
                 }

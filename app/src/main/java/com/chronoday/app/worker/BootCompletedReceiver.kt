@@ -21,6 +21,11 @@ class BootCompletedReceiver : BroadcastReceiver() {
                     hour = prefs.reminderHour,
                     minute = prefs.reminderMinute
                 )
+                WorkScheduler.scheduleMorningWeatherAlert(
+                    context = context,
+                    enabled = prefs.morningWeatherAlertEnabled,
+                    hour = prefs.morningWeatherHour
+                )
                 WorkScheduler.schedulePeriodicWidgetRefresh(context)
             } finally {
                 pendingResult.finish()

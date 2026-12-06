@@ -99,6 +99,11 @@ fun HomeScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
 
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+        viewModel.refreshIfDateChanged()
+        onPauseOrDispose {}
+    }
+
     LaunchedEffect(state.statusMessage) {
         state.statusMessage?.let { msg ->
             snackbarHostState.showSnackbar(msg)
@@ -951,9 +956,9 @@ private fun PinnedAnniversaryHeroCard(
 
             Spacer(Modifier.height(8.dp))
             Text(
-                text = computed.dateDescription,
+                text = computed.milestoneHint ?: computed.dateDescription,
                 style = MaterialTheme.typography.labelMedium,
-                color = Color.White.copy(alpha = 0.82f),
+                color = if (computed.milestoneHint != null) Color(0xFFFEF08A) else Color.White.copy(alpha = 0.82f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )

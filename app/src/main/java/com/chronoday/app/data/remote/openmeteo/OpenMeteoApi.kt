@@ -14,7 +14,8 @@ interface OpenMeteoApi {
         @Query("hourly") hourly: String = "temperature_2m,precipitation_probability,weather_code,visibility",
         @Query("daily") daily: String = "weather_code,temperature_2m_max,temperature_2m_min,uv_index_max,precipitation_probability_max,sunrise,sunset",
         @Query("timezone") timezone: String = "auto",
-        @Query("forecast_days") forecastDays: Int = 7
+        @Query("forecast_days") forecastDays: Int = 7,
+        @Query("past_days") pastDays: Int = 1
     ): OpenMeteoForecastResponse
 
     @GET

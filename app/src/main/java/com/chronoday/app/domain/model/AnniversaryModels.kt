@@ -73,5 +73,7 @@ data class AnniversaryComputed(
     val secondaryDisplayText: String,
     /** 日期描述（含农历标注） */
     val dateDescription: String,
-    val isToday: Boolean
+    val isToday: Boolean,
+    /** 正数日里程碑预告（如「再过 36 天满 1300 天」） */
+    val milestoneHint: String? = null
 )

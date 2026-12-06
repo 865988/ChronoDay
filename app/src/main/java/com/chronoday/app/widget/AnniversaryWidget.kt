@@ -130,10 +130,12 @@ private fun AnniversaryWidgetContent(
             )
             Spacer(modifier = GlanceModifier.height(4.dp))
             Text(
-                text = featured.dateDescription,
+                text = featured.milestoneHint ?: featured.dateDescription,
                 maxLines = 1,
                 style = TextStyle(
-                    color = ColorProvider(Color.White.copy(alpha = 0.82f)),
+                    color = ColorProvider(
+                        if (featured.milestoneHint != null) Color(0xFFFEF08A) else Color.White.copy(alpha = 0.82f)
+                    ),
                     fontSize = 11.sp
                 )
             )

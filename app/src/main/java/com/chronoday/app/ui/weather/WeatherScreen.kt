@@ -31,7 +31,10 @@ import androidx.compose.material.icons.rounded.Air
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Compress
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.LocationCity
+import kotlinx.coroutines.launch
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.NightlightRound
 import androidx.compose.material.icons.rounded.Search
@@ -167,184 +170,223 @@ fun WeatherScreen(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         containerColor = MaterialTheme.colorScheme.background
     ) { innerPadding ->
-        PullToRefreshBox(
-            isRefreshing = state.isLoading,
-            onRefresh = viewModel::refresh,
+        val selectedIndex = state.cities.indexOfFirst { it.id == state.selectedCity?.id }.coerceAtLeast(0)
+        val pagerState = androidx.compose.foundation.pager.rememberPagerState(
+            initialPage = selectedIndex,
+            pageCount = { state.cities.size.coerceAtLeast(1) }
+        )
+        val coroutineScope = androidx.compose.runtime.rememberCoroutineScope()
+
+        LaunchedEffect(selectedIndex, state.cities.size) {
+            if (state.cities.isNotEmpty() && pagerState.currentPage != selectedIndex) {
+                pagerState.animateScrollToPage(selectedIndex)
+            }
+        }
+        LaunchedEffect(pagerState.settledPage, state.cities.size) {
+            if (state.cities.isNotEmpty()) {
+                viewModel.selectCityByIndex(pagerState.settledPage)
+            }
+        }
+
+        Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                // 城市切换 Chips
-                if (state.cities.isNotEmpty()) {
-                    item {
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(state.cities, key = { it.id }) { city ->
-                                FilterChip(
-                                    selected = city.id == state.selectedCity?.id,
-                                    onClick = { viewModel.selectCity(city) },
-                                    label = {
-                                        Text(if (city.isCurrentLocation) "定位·${city.name}" else city.name)
-                                    }
-                                )
+            // 顶部城市切换 Chips（与下方左右滑动 Pager 双向联动）
+            if (state.cities.isNotEmpty()) {
+                LazyRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(state.cities.size) { index ->
+                        val city = state.cities[index]
+                        FilterChip(
+                            selected = index == pagerState.currentPage,
+                            onClick = {
+                                viewModel.selectCity(city)
+                                coroutineScope.launch { pagerState.animateScrollToPage(index) }
+                            },
+                            label = {
+                                Text(if (city.isCurrentLocation) "定位·${city.name}" else city.name)
                             }
-                        }
-                    }
-                }
-
-                if (state.isLocating) {
-                    item {
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(16.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(14.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                                Spacer(Modifier.width(10.dp))
-                                Text("正在定位当前城市...", style = MaterialTheme.typography.bodyMedium)
-                            }
-                        }
-                    }
-                }
-
-                if (state.errorMessage != null && state.weather == null) {
-                    item {
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(20.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
-                        ) {
-                            Column(modifier = Modifier.padding(16.dp)) {
-                                Text(
-                                    text = state.errorMessage ?: "加载失败",
-                                    color = MaterialTheme.colorScheme.onErrorContainer
-                                )
-                                Spacer(Modifier.height(8.dp))
-                                TextButton(onClick = viewModel::refresh) {
-                                    Text("点击重试")
-                                }
-                            }
-                        }
-                    }
-                }
-
-                val weather = state.weather
-                if (weather == null && state.isLoading) {
-                    item {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(220.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            CircularProgressIndicator()
-                        }
-                    }
-                } else if (weather != null) {
-                    // 1. 沉浸式渐变天气主卡片
-                    item {
-                        WeatherHeroCard(
-                            weather = weather,
-                            unit = state.temperatureUnit
                         )
                     }
+                }
+            }
 
-                    // 2. 天气预警横幅（和风天气）
-                    if (weather.alerts.isNotEmpty()) {
-                        items(weather.alerts) { alert ->
-                            WeatherAlertCard(alert)
-                        }
-                    }
+            PullToRefreshBox(
+                isRefreshing = state.isLoading,
+                onRefresh = viewModel::refresh,
+                modifier = Modifier.weight(1f)
+            ) {
+                androidx.compose.foundation.pager.HorizontalPager(
+                    state = pagerState,
+                    modifier = Modifier.fillMaxSize()
+                ) { page ->
+                    val pageCity = state.cities.getOrNull(page)
+                    val weather = pageCity?.let { state.weatherByCityId[it.id] }
+                        ?: if (pageCity?.id == state.selectedCity?.id) state.weather else null
 
-                    // 3. 分钟级降水卡片（和风天气 /v7/minutely/5m）
-                    weather.minutelyPrecip?.let { minutely ->
-                        item {
-                            MinutelyPrecipCard(minutely = minutely)
-                        }
-                    }
-
-                    // 4. 未来 24 小时逐小时预报
-                    if (weather.hourly.isNotEmpty()) {
-                        item {
-                            HourlyForecastCard(
-                                hourly = weather.hourly,
-                                unit = state.temperatureUnit
-                            )
-                        }
-                    }
-
-                    // 5. 未来 7 天预报（带温度渐变条）
-                    if (weather.daily.isNotEmpty()) {
-                        item {
-                            DailyForecastCard(
-                                daily = weather.daily,
-                                unit = state.temperatureUnit
-                            )
-                        }
-                    }
-
-                    // 6. 空气质量 AQI 详情卡片
-                    weather.airQuality?.let { air ->
-                        item {
-                            AirQualityDetailCard(air = air)
-                        }
-                    }
-
-                    // 7. 日出日落天文弧线 + 月相卡片
-                    weather.astronomy?.let { astro ->
-                        item {
-                            AstronomyCard(astronomy = astro)
-                        }
-                    }
-
-                    // 8. 详细气象指标宫格（湿度/风力/体感/紫外线/气压/能见度）
-                    item {
-                        WeatherMetricsGrid(weather = weather, unit = state.temperatureUnit)
-                    }
-
-                    // 9. 生活指数双列彩色卡片（和风天气）或配置提示
-                    if (weather.lifeIndices.isNotEmpty()) {
-                        item {
-                            LifeIndicesGridCard(indices = weather.lifeIndices)
-                        }
-                    } else if (!state.isQWeatherConfigured) {
-                        item {
-                            Card(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable(onClick = onOpenSettings),
-                                shape = RoundedCornerShape(20.dp),
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(16.dp),
-                                    verticalAlignment = Alignment.CenterVertically
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        if (state.isLocating) {
+                            item {
+                                Card(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(16.dp),
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                                 ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text("当前使用 Open-Meteo 免费数据源", style = MaterialTheme.typography.titleMedium)
-                                        Spacer(Modifier.height(4.dp))
-                                        Text(
-                                            "前往设置页配置和风天气 Key，可解锁分钟级降水、完整空气污染物、月相与 8 项生活指数。",
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
+                                    Row(
+                                        modifier = Modifier.padding(14.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                                        Spacer(Modifier.width(10.dp))
+                                        Text("正在定位当前城市...", style = MaterialTheme.typography.bodyMedium)
                                     }
-                                    Icon(Icons.Rounded.Settings, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                                 }
                             }
                         }
+
+                        if (state.errorMessage != null && weather == null) {
+                            item {
+                                Card(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(20.dp),
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
+                                ) {
+                                    Column(modifier = Modifier.padding(16.dp)) {
+                                        Text(
+                                            text = state.errorMessage ?: "加载失败",
+                                            color = MaterialTheme.colorScheme.onErrorContainer
+                                        )
+                                        Spacer(Modifier.height(8.dp))
+                                        TextButton(onClick = viewModel::refresh) {
+                                            Text("点击重试")
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        if (weather == null && state.isLoading) {
+                            item {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(220.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    CircularProgressIndicator()
+                                }
+                            }
+                        } else if (weather != null) {
+                            // 1. 沉浸式渐变天气主卡片
+                            item {
+                                WeatherHeroCard(
+                                    weather = weather,
+                                    unit = state.temperatureUnit
+                                )
+                            }
+
+                            // 2. 天气预警横幅（和风天气）
+                            if (weather.alerts.isNotEmpty()) {
+                                items(weather.alerts) { alert ->
+                                    WeatherAlertCard(alert)
+                                }
+                            }
+
+                            // 3. 分钟级降水卡片（和风天气 /v7/minutely/5m）
+                            weather.minutelyPrecip?.let { minutely ->
+                                item {
+                                    MinutelyPrecipCard(minutely = minutely)
+                                }
+                            }
+
+                            // 4. 未来 24 小时逐小时预报（含温度趋势折线图）
+                            if (weather.hourly.isNotEmpty()) {
+                                item {
+                                    HourlyForecastCard(
+                                        hourly = weather.hourly,
+                                        unit = state.temperatureUnit
+                                    )
+                                }
+                            }
+
+                            // 5. 未来 7 天预报（带精准比例温度渐变条）
+                            if (weather.daily.isNotEmpty()) {
+                                item {
+                                    DailyForecastCard(
+                                        daily = weather.daily,
+                                        unit = state.temperatureUnit
+                                    )
+                                }
+                            }
+
+                            // 6. 空气质量 AQI 详情卡片
+                            weather.airQuality?.let { air ->
+                                item {
+                                    AirQualityDetailCard(air = air)
+                                }
+                            }
+
+                            // 7. 日出日落天文弧线 + 月相卡片
+                            weather.astronomy?.let { astro ->
+                                item {
+                                    AstronomyCard(astronomy = astro)
+                                }
+                            }
+
+                            // 8. 详细气象指标宫格
+                            item {
+                                WeatherMetricsGrid(weather = weather, unit = state.temperatureUnit)
+                            }
+
+                            // 9. 生活指数双列彩色卡片
+                            if (weather.lifeIndices.isNotEmpty()) {
+                                item {
+                                    LifeIndicesGridCard(indices = weather.lifeIndices)
+                                }
+                            }
+
+                            // 10. 未配置和风 Key 时的可选升级提示
+                            if (!state.isQWeatherConfigured) {
+                                item {
+                                    Card(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable(onClick = onOpenSettings),
+                                        shape = RoundedCornerShape(20.dp),
+                                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f))
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(14.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text("当前使用 Open-Meteo 免费数据源", style = MaterialTheme.typography.titleSmall)
+                                                Spacer(Modifier.height(2.dp))
+                                                Text(
+                                                    "在设置页填入和风天气 Key 后，可解锁分钟级降水、官方天气预警与月相数据。",
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                            Icon(Icons.Rounded.Settings, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        item { Spacer(modifier = Modifier.height(20.dp)) }
                     }
                 }
-
-                item { Spacer(modifier = Modifier.height(20.dp)) }
             }
         }
     }
@@ -365,6 +407,7 @@ fun WeatherScreen(
                 showCitySheet = false
             },
             onSetDefault = viewModel::setDefaultCity,
+            onMoveCity = viewModel::moveCity,
             onDeleteCity = viewModel::deleteCity,
             onDismiss = { showCitySheet = false }
         )
@@ -489,8 +532,23 @@ private fun WeatherHeroCard(
                 HeroGlassPill(windText.ifBlank { "微风" }, Modifier.weight(1f))
             }
 
+            weather.yesterdayComparison?.let { cmp ->
+                Spacer(Modifier.height(10.dp))
+                Surface(
+                    color = Color.White.copy(alpha = 0.2f),
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Text(
+                        text = "⏱ ${cmp.summary}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color.White,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                    )
+                }
+            }
+
             Spacer(Modifier.height(10.dp))
-            val cacheText = if (weather.isFromCache) "（离线缓存）" else " · 下拉可刷新"
+            val cacheText = if (weather.isFromCache) "（离线缓存）" else " · 左右滑切城市 / 下拉刷新"
             Text(
                 text = "更新于 ${formatUpdateTime(weather.updatedAtEpochMs)}$cacheText",
                 style = MaterialTheme.typography.labelSmall,
@@ -636,6 +694,12 @@ private fun HourlyForecastCard(
     hourly: List<HourlyWeather>,
     unit: TemperatureUnit
 ) {
+    val lineColor = MaterialTheme.colorScheme.primary
+    val temps = hourly.take(12).map { it.tempC }
+    val minT = temps.minOrNull() ?: 0.0
+    val maxT = temps.maxOrNull() ?: 1.0
+    val spanT = (maxT - minT).coerceAtLeast(1.0)
+
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(22.dp),
@@ -643,8 +707,57 @@ private fun HourlyForecastCard(
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
-            Text("24 小时逐小时预报", style = MaterialTheme.typography.titleMedium)
-            Spacer(Modifier.height(14.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("24 小时逐小时预报", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    text = "${formatTemperature(minT, unit)} ~ ${formatTemperature(maxT, unit)}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+
+            // 12 小时温度趋势折线图
+            if (temps.size >= 2) {
+                Spacer(Modifier.height(12.dp))
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(54.dp)
+                        .padding(horizontal = 8.dp)
+                ) {
+                    val stepX = size.width / (temps.size - 1).coerceAtLeast(1)
+                    val path = androidx.compose.ui.graphics.Path()
+                    val points = temps.mapIndexed { idx, temp ->
+                        val normY = ((temp - minT) / spanT).toFloat()
+                        val x = idx * stepX
+                        val y = size.height - 8f - normY * (size.height - 16f)
+                        Offset(x, y)
+                    }
+                    points.forEachIndexed { idx, pt ->
+                        if (idx == 0) path.moveTo(pt.x, pt.y)
+                        else {
+                            val prev = points[idx - 1]
+                            val midX = (prev.x + pt.x) / 2f
+                            path.cubicTo(midX, prev.y, midX, pt.y, pt.x, pt.y)
+                        }
+                    }
+                    drawPath(
+                        path = path,
+                        brush = Brush.horizontalGradient(listOf(Color(0xFF38BDF8), lineColor, Color(0xFFF59E0B))),
+                        style = Stroke(width = 5f, cap = StrokeCap.Round)
+                    )
+                    points.forEach { pt ->
+                        drawCircle(color = Color.White, radius = 6f, center = pt)
+                        drawCircle(color = lineColor, radius = 3.5f, center = pt)
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
             LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(hourly) { item ->
                     Surface(
@@ -745,19 +858,21 @@ private fun DailyForecastCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.width(34.dp)
                     )
-                    // 温度区间渐变条
-                    Box(
+                    // 精准按容器实际宽度计算的温度区间渐变条
+                    androidx.compose.foundation.layout.BoxWithConstraints(
                         modifier = Modifier
                             .weight(1f)
                             .height(6.dp)
                             .clip(RoundedCornerShape(3.dp))
                             .background(MaterialTheme.colorScheme.surfaceVariant)
                     ) {
+                        val barStart = maxWidth * startFrac
+                        val barWidth = (maxWidth * widthFrac).coerceAtLeast(10.dp)
                         Box(
                             modifier = Modifier
-                                .fillMaxWidth(startFrac + widthFrac)
+                                .padding(start = barStart)
+                                .width(barWidth)
                                 .fillMaxHeight()
-                                .padding(start = (startFrac * 80).dp)
                                 .clip(RoundedCornerShape(3.dp))
                                 .background(
                                     Brush.horizontalGradient(
@@ -1209,6 +1324,7 @@ private fun CityManagementBottomSheet(
     onAddCity: (City) -> Unit,
     onSelectCity: (City) -> Unit,
     onSetDefault: (Long) -> Unit,
+    onMoveCity: (Long, Boolean) -> Unit,
     onDeleteCity: (Long) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -1322,8 +1438,8 @@ private fun CityManagementBottomSheet(
             }
 
             HorizontalDivider()
-            Text("已添加的城市", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            cities.forEach { city ->
+            Text("已添加的城市（支持调整顺序）", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            cities.forEachIndexed { index, city ->
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1346,7 +1462,31 @@ private fun CityManagementBottomSheet(
                             )
                         }
                     }
-                    IconButton(onClick = { onSetDefault(city.id) }) {
+                    if (cities.size > 1) {
+                        IconButton(
+                            onClick = { onMoveCity(city.id, true) },
+                            enabled = index > 0,
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Icon(
+                                androidx.compose.material.icons.Icons.Rounded.KeyboardArrowUp,
+                                contentDescription = "上移",
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        IconButton(
+                            onClick = { onMoveCity(city.id, false) },
+                            enabled = index < cities.lastIndex,
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Icon(
+                                androidx.compose.material.icons.Icons.Rounded.KeyboardArrowDown,
+                                contentDescription = "下移",
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                    IconButton(onClick = { onSetDefault(city.id) }, modifier = Modifier.size(34.dp)) {
                         Icon(
                             imageVector = if (city.isDefault) Icons.Rounded.Star else Icons.Rounded.StarBorder,
                             contentDescription = "设为默认城市",
@@ -1354,7 +1494,7 @@ private fun CityManagementBottomSheet(
                         )
                     }
                     if (cities.size > 1) {
-                        IconButton(onClick = { onDeleteCity(city.id) }) {
+                        IconButton(onClick = { onDeleteCity(city.id) }, modifier = Modifier.size(34.dp)) {
                             Icon(
                                 Icons.Rounded.DeleteOutline,
                                 contentDescription = "删除城市",

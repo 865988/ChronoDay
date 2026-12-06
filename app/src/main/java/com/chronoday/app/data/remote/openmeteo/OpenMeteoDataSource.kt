@@ -58,8 +58,9 @@ class OpenMeteoDataSource(
             }
         }.orEmpty()
 
-        val dailyItems = forecast.daily?.let { d ->
-            d.time.indices.take(7).map { i ->
+        val todayIso = java.time.LocalDate.now().toString()
+        val allDailyItems = forecast.daily?.let { d ->
+            d.time.indices.map { i ->
                 val code = d.weatherCode.getOrElse(i) { 0 }
                 val cond = mapWmoCode(code)
                 DailyWeather(
@@ -76,7 +77,26 @@ class OpenMeteoDataSource(
             }
         }.orEmpty()
 
+        val yesterdayDaily = allDailyItems.firstOrNull { it.dateIso < todayIso }
+        val dailyItems = allDailyItems.filter { it.dateIso >= todayIso }.ifEmpty { allDailyItems }.take(7)
         val firstDaily = dailyItems.firstOrNull()
+
+        val yesterdayComparison = if (yesterdayDaily != null && firstDaily != null) {
+            val diff = firstDaily.tempMaxC - yesterdayDaily.tempMaxC
+            val absDiff = kotlin.math.abs(diff).roundToInt()
+            val summary = when {
+                diff >= 2.0 -> "今日最高温比昨天升高 ${absDiff}°C"
+                diff <= -2.0 -> "今日最高温比昨天降低 ${absDiff}°C，注意保暖"
+                else -> "今日气温与昨天基本持平"
+            }
+            com.chronoday.app.domain.model.YesterdayComparison(
+                yesterdayMaxC = yesterdayDaily.tempMaxC,
+                yesterdayMinC = yesterdayDaily.tempMinC,
+                diffMaxC = diff,
+                summary = summary
+            )
+        } else null
+
         val astronomy = if (!firstDaily?.sunrise.isNullOrBlank() || !firstDaily?.sunset.isNullOrBlank()) {
             AstronomyInfo(
                 sunrise = firstDaily?.sunrise,
@@ -129,6 +149,7 @@ class OpenMeteoDataSource(
                 )
             },
             astronomy = astronomy,
+            yesterdayComparison = yesterdayComparison,
             lifeIndices = derivedIndices,
             alerts = emptyList(),
             isFromCache = false

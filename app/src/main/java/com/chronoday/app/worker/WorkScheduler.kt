@@ -12,6 +12,7 @@ import java.util.concurrent.TimeUnit
 
 object WorkScheduler {
     private const val WORK_DAILY_REMINDER = "chronoday_daily_anniversary_reminder"
+    private const val WORK_MORNING_WEATHER = "chronoday_morning_weather_briefing"
     private const val WORK_WIDGET_REFRESH = "chronoday_widget_periodic_refresh"
 
     fun scheduleDailyAnniversaryReminder(
@@ -36,6 +37,38 @@ object WorkScheduler {
 
         WorkManager.getInstance(context).enqueueUniqueWork(
             WORK_DAILY_REMINDER,
+            ExistingWorkPolicy.REPLACE,
+            request
+        )
+    }
+
+    fun scheduleMorningWeatherAlert(
+        context: Context,
+        enabled: Boolean,
+        hour: Int,
+        forceNextDay: Boolean = false
+    ) {
+        val wm = WorkManager.getInstance(context)
+        if (!enabled) {
+            wm.cancelUniqueWork(WORK_MORNING_WEATHER)
+            return
+        }
+        val now = LocalDateTime.now()
+        var target = now.withHour(hour.coerceIn(5, 22))
+            .withMinute(0)
+            .withSecond(0)
+            .withNano(0)
+        if (forceNextDay || !target.isAfter(now)) {
+            target = target.plusDays(1)
+        }
+        val delayMs = Duration.between(now, target).toMillis().coerceAtLeast(60_000L)
+
+        val request = OneTimeWorkRequestBuilder<MorningWeatherWorker>()
+            .setInitialDelay(delayMs, TimeUnit.MILLISECONDS)
+            .build()
+
+        wm.enqueueUniqueWork(
+            WORK_MORNING_WEATHER,
             ExistingWorkPolicy.REPLACE,
             request
         )

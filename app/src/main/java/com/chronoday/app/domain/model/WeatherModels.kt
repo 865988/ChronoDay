@@ -133,6 +133,14 @@ data class WeatherAlert(
 )
 
 @Serializable
+data class YesterdayComparison(
+    val yesterdayMaxC: Double,
+    val yesterdayMinC: Double,
+    val diffMaxC: Double,
+    val summary: String
+)
+
+@Serializable
 data class WeatherBundle(
     val cityName: String,
     val providerName: String, // "和风天气" 或 "Open-Meteo"
@@ -143,6 +151,7 @@ data class WeatherBundle(
     val airQuality: AirQuality? = null,
     val minutelyPrecip: MinutelyPrecip? = null,
     val astronomy: AstronomyInfo? = null,
+    val yesterdayComparison: YesterdayComparison? = null,
     val lifeIndices: List<LifeIndex> = emptyList(),
     val alerts: List<WeatherAlert> = emptyList(),
     val isFromCache: Boolean = false

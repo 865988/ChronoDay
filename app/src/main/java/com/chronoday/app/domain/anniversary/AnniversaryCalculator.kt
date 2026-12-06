@@ -72,6 +72,11 @@ class AnniversaryCalculator(
         }
 
         val dateDescription = buildDateDescription(anniversary, effectiveDate)
+        val milestoneHint = if (anniversary.mode == AnniversaryMode.COUNTUP && signedDays >= 0L) {
+            computeMilestoneHint(signedDays)
+        } else {
+            null
+        }
 
         return AnniversaryComputed(
             anniversary = anniversary,
@@ -82,8 +87,19 @@ class AnniversaryCalculator(
             primaryDisplayText = primaryText,
             secondaryDisplayText = secondaryText,
             dateDescription = dateDescription,
-            isToday = isToday
+            isToday = isToday,
+            milestoneHint = milestoneHint
         )
+    }
+
+    private fun computeMilestoneHint(elapsedDays: Long): String? {
+        if (elapsedDays <= 0L) return null
+        if (elapsedDays % 100L == 0L) {
+            return "今天正好满 $elapsedDays 天！"
+        }
+        val nextHundred = ((elapsedDays / 100L) + 1L) * 100L
+        val remaining = nextHundred - elapsedDays
+        return "再过 $remaining 天满 $nextHundred 天"
     }
 
     /**

@@ -160,3 +160,16 @@ data class QWeatherGeoItem(
     val adm2: String = "",
     val country: String = ""
 )
+
+@Serializable
+data class QWeatherHistoricalResponse(
+    val code: String = "",
+    val weatherDaily: QWeatherHistoricalDaily? = null
+)
+
+@Serializable
+data class QWeatherHistoricalDaily(
+    val date: String = "",
+    val tempMax: String = "0",
+    val tempMin: String = "0"
+)

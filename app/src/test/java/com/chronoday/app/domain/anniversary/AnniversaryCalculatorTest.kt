@@ -34,6 +34,7 @@ class AnniversaryCalculatorTest {
         assertEquals(1264L, computed.signedDays)
         assertEquals("1264 天", computed.primaryDisplayText)
         assertEquals("3 年 5 个月 15 天", computed.secondaryDisplayText)
+        assertEquals("再过 36 天满 1300 天", computed.milestoneHint)
         assertFalse(computed.isToday)
     }
 

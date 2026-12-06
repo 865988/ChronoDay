@@ -37,6 +37,7 @@ class QWeatherDataSource(
         val lonLat = String.format(Locale.US, "%.2f,%.2f", city.longitude, city.latitude)
         val locParam = city.qweatherLocationId?.takeIf { it.isNotBlank() } ?: lonLat
         val todayYmd = LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE)
+        val yesterdayYmd = LocalDate.now().minusDays(1).format(DateTimeFormatter.BASIC_ISO_DATE)
 
         val nowDeferred = async { api.getWeatherNow("$baseUrl/v7/weather/now", apiKey, locParam) }
         val hourlyDeferred = async { runCatching { api.getWeather24h("$baseUrl/v7/weather/24h", apiKey, locParam) }.getOrNull() }
@@ -45,6 +46,7 @@ class QWeatherDataSource(
         val airDeferred = async { runCatching { api.getAirNow("$baseUrl/v7/air/now", apiKey, locParam) }.getOrNull() }
         val sunDeferred = async { runCatching { api.getAstronomySun("$baseUrl/v7/astronomy/sun", apiKey, locParam, todayYmd) }.getOrNull() }
         val moonDeferred = async { runCatching { api.getAstronomyMoon("$baseUrl/v7/astronomy/moon", apiKey, locParam, todayYmd) }.getOrNull() }
+        val historyDeferred = async { runCatching { api.getHistoricalWeather("$baseUrl/v7/historical/weather", apiKey, locParam, yesterdayYmd) }.getOrNull() }
         val indicesDeferred = async { runCatching { api.getIndices1d("$baseUrl/v7/indices/1d", apiKey, locParam) }.getOrNull() }
         val warningDeferred = async { runCatching { api.getWarningNow("$baseUrl/v7/warning/now", apiKey, locParam) }.getOrNull() }
 
@@ -59,10 +61,31 @@ class QWeatherDataSource(
         val airNow = airDeferred.await()?.takeIf { it.code == "200" }?.now
         val sunResp = sunDeferred.await()?.takeIf { it.code == "200" }
         val moonResp = moonDeferred.await()?.takeIf { it.code == "200" }
+        val historyDaily = historyDeferred.await()?.takeIf { it.code == "200" }?.weatherDaily
         val indicesList = indicesDeferred.await()?.takeIf { it.code == "200" }?.daily.orEmpty()
         val warningsList = warningDeferred.await()?.takeIf { it.code == "200" }?.warning.orEmpty()
 
         val firstDaily = dailyList.firstOrNull()
+        val yesterdayComparison = if (historyDaily != null && firstDaily != null) {
+            val yMax = historyDaily.tempMax.toDoubleOrNull()
+            val yMin = historyDaily.tempMin.toDoubleOrNull()
+            val tMax = firstDaily.tempMax.toDoubleOrNull()
+            if (yMax != null && yMin != null && tMax != null) {
+                val diff = tMax - yMax
+                val absDiff = kotlin.math.abs(diff).toInt()
+                val summary = when {
+                    diff >= 2.0 -> "今日最高温比昨天升高 ${absDiff}°C"
+                    diff <= -2.0 -> "今日最高温比昨天降低 ${absDiff}°C，注意保暖"
+                    else -> "今日气温与昨天基本持平"
+                }
+                com.chronoday.app.domain.model.YesterdayComparison(
+                    yesterdayMaxC = yMax,
+                    yesterdayMinC = yMin,
+                    diffMaxC = diff,
+                    summary = summary
+                )
+            } else null
+        } else null
         val astronomy = AstronomyInfo(
             sunrise = extractHourMinute(sunResp?.sunrise) ?: firstDaily?.sunrise,
             sunset = extractHourMinute(sunResp?.sunset) ?: firstDaily?.sunset,
@@ -147,6 +170,7 @@ class QWeatherDataSource(
             },
             minutelyPrecip = minutely,
             astronomy = astronomy,
+            yesterdayComparison = yesterdayComparison,
             lifeIndices = indicesList.map {
                 LifeIndex(
                     type = it.type,

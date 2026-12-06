@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Settings
@@ -69,17 +70,30 @@ import kotlin.math.abs
 @Composable
 fun CalendarScreen(
     viewModel: CalendarViewModel,
+    lunarEngine: com.chronoday.app.domain.calendar.LunarCalendarEngine,
     onAddAnniversaryForDate: (LocalDate) -> Unit,
     onOpenSettings: () -> Unit
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var showJumpDialog by remember { mutableStateOf(false) }
+    var showCalculator by remember { mutableStateOf(false) }
+
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+        viewModel.refreshIfDateChanged()
+        onPauseOrDispose {}
+    }
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text("万年历", style = MaterialTheme.typography.titleLarge) },
                 actions = {
+                    IconButton(onClick = { showCalculator = true }) {
+                        Icon(
+                            androidx.compose.material.icons.Icons.Rounded.Calculate,
+                            contentDescription = "日期计算器"
+                        )
+                    }
                     TextButton(onClick = viewModel::jumpToToday) {
                         Text("今天", fontWeight = FontWeight.SemiBold)
                     }
@@ -202,6 +216,13 @@ fun CalendarScreen(
                 showJumpDialog = false
             },
             onDismiss = { showJumpDialog = false }
+        )
+    }
+
+    if (showCalculator) {
+        DateCalculatorSheet(
+            lunarEngine = lunarEngine,
+            onDismiss = { showCalculator = false }
         )
     }
 }

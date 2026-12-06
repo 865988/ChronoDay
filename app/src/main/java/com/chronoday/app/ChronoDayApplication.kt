@@ -28,6 +28,11 @@ class ChronoDayApplication : Application() {
                 hour = prefs.reminderHour,
                 minute = prefs.reminderMinute
             )
+            WorkScheduler.scheduleMorningWeatherAlert(
+                context = this@ChronoDayApplication,
+                enabled = prefs.morningWeatherAlertEnabled,
+                hour = prefs.morningWeatherHour
+            )
             WorkScheduler.schedulePeriodicWidgetRefresh(this@ChronoDayApplication)
         }
     }

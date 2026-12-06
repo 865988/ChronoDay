@@ -119,6 +119,22 @@ class SettingsViewModel(
         }
     }
 
+    fun setMorningWeatherAlert(enabled: Boolean, hour: Int) {
+        viewModelScope.launch {
+            container.preferencesRepository.setMorningWeatherAlert(enabled, hour)
+            WorkScheduler.scheduleMorningWeatherAlert(container.appContext, enabled, hour)
+            _uiState.update {
+                it.copy(
+                    statusMessage = if (enabled) {
+                        "已开启每日 ${hour.toString().padStart(2, '0')}:00 早安天气播报"
+                    } else {
+                        "已关闭早安天气播报"
+                    }
+                )
+            }
+        }
+    }
+
     fun checkForUpdates() {
         viewModelScope.launch {
             _uiState.update {

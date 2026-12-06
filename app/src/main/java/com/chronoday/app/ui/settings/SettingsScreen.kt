@@ -268,7 +268,47 @@ fun SettingsScreen(
                 }
             }
 
-            // 3. 纪念日通知提醒
+            // 3. 早安天气播报与降温提醒
+            item {
+                SettingsSectionCard(title = "早安天气播报与降温提醒") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("开启每日早安天气推送", style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                "推送今日温度、穿衣建议，遇降温/降雨/预警自动提示",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        androidx.compose.material3.Switch(
+                            checked = state.preferences.morningWeatherAlertEnabled,
+                            onCheckedChange = { enabled ->
+                                if (enabled) {
+                                    notificationPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                }
+                                viewModel.setMorningWeatherAlert(enabled, state.preferences.morningWeatherHour)
+                            }
+                        )
+                    }
+                    if (state.preferences.morningWeatherAlertEnabled) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(6 to "06:00", 7 to "07:00", 8 to "08:00", 9 to "09:00").forEach { (h, label) ->
+                                FilterChip(
+                                    selected = state.preferences.morningWeatherHour == h,
+                                    onClick = { viewModel.setMorningWeatherAlert(true, h) },
+                                    label = { Text(label) }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 4. 纪念日通知提醒
             item {
                 SettingsSectionCard(title = "纪念日每日提醒") {
                     val timeLabel = "${state.preferences.reminderHour.toString().padStart(2, '0')}:${state.preferences.reminderMinute.toString().padStart(2, '0')}"

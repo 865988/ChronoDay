@@ -19,6 +19,7 @@ data class WeatherUiState(
     val cities: List<City> = emptyList(),
     val selectedCity: City? = null,
     val weather: WeatherBundle? = null,
+    val weatherByCityId: Map<Long, WeatherBundle> = emptyMap(),
     val isLoading: Boolean = false,
     val isLocating: Boolean = false,
     val errorMessage: String? = null,
@@ -37,6 +38,8 @@ class WeatherViewModel(
     private val _uiState = MutableStateFlow(WeatherUiState())
     val uiState: StateFlow<WeatherUiState> = _uiState.asStateFlow()
 
+    private var lastQWeatherSignature: String? = null
+
     init {
         viewModelScope.launch {
             container.cityRepository.ensureDefaultCity()
@@ -49,9 +52,13 @@ class WeatherViewModel(
                         cities.firstOrNull { it.id == prev.id }
                     } ?: cities.firstOrNull { it.isDefault } ?: cities.firstOrNull()
 
+                    val qSig = "${prefs.qweatherApiKey}|${prefs.qweatherApiHost}"
+                    val configChanged = lastQWeatherSignature != null && lastQWeatherSignature != qSig
+                    lastQWeatherSignature = qSig
+
                     val shouldFetch = currentSelected != null &&
                         (currentSelected.id != _uiState.value.selectedCity?.id ||
-                            prefs.isQWeatherConfigured != _uiState.value.isQWeatherConfigured ||
+                            configChanged ||
                             _uiState.value.weather == null)
 
                     _uiState.update {
@@ -59,21 +66,30 @@ class WeatherViewModel(
                             cities = cities,
                             selectedCity = currentSelected,
                             temperatureUnit = prefs.temperatureUnit,
-                            isQWeatherConfigured = prefs.isQWeatherConfigured
+                            isQWeatherConfigured = prefs.isQWeatherConfigured,
+                            weather = currentSelected?.let { c -> it.weatherByCityId[c.id] } ?: it.weather
                         )
                     }
 
-                    if (shouldFetch) {
-                        val isFirstLoad = _uiState.value.weather == null
-                        loadWeather(currentSelected, forceRefresh = isFirstLoad)
+                    if (shouldFetch && currentSelected != null) {
+                        val isFirstLoad = _uiState.value.weatherByCityId[currentSelected.id] == null
+                        loadWeather(currentSelected, forceRefresh = isFirstLoad || configChanged)
                     }
                 }
         }
     }
 
     fun selectCity(city: City) {
-        _uiState.update { it.copy(selectedCity = city) }
-        loadWeather(city, forceRefresh = false)
+        val cachedInMem = _uiState.value.weatherByCityId[city.id]
+        _uiState.update { it.copy(selectedCity = city, weather = cachedInMem ?: it.weather) }
+        loadWeather(city, forceRefresh = cachedInMem == null)
+    }
+
+    fun selectCityByIndex(index: Int) {
+        val city = _uiState.value.cities.getOrNull(index) ?: return
+        if (city.id != _uiState.value.selectedCity?.id) {
+            selectCity(city)
+        }
     }
 
     fun refresh() {
@@ -157,6 +173,12 @@ class WeatherViewModel(
         }
     }
 
+    fun moveCity(cityId: Long, moveUp: Boolean) {
+        viewModelScope.launch {
+            container.cityRepository.moveCity(cityId, moveUp)
+        }
+    }
+
     fun deleteCity(cityId: Long) {
         viewModelScope.launch {
             if (_uiState.value.cities.size <= 1) return@launch
@@ -172,8 +194,14 @@ class WeatherViewModel(
             val result = container.weatherRepository.getWeather(city, prefs, forceRefresh)
             result.fold(
                 onSuccess = { bundle ->
-                    _uiState.update {
-                        it.copy(weather = bundle, isLoading = false, errorMessage = null)
+                    _uiState.update { state ->
+                        val updatedMap = state.weatherByCityId + (city.id to bundle)
+                        state.copy(
+                            weatherByCityId = updatedMap,
+                            weather = if (state.selectedCity?.id == city.id) bundle else state.weather,
+                            isLoading = false,
+                            errorMessage = null
+                        )
                     }
                     WorkScheduler.triggerImmediateWidgetRefresh(container.appContext)
                 },

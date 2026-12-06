@@ -32,7 +32,9 @@ import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -91,6 +93,7 @@ fun AnniversaryScreen(
     onOpenSettings: () -> Unit
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    var pendingDelete by remember { mutableStateOf<Anniversary?>(null) }
 
     Scaffold(
         topBar = {
@@ -168,13 +171,34 @@ fun AnniversaryScreen(
                         onTogglePin = { viewModel.togglePinned(computed.anniversary) },
                         onToggleFormat = { viewModel.toggleDisplayFormat(computed.anniversary) },
                         onEdit = { viewModel.openEditEditor(computed.anniversary) },
-                        onDelete = { viewModel.deleteAnniversary(computed.anniversary.id) }
+                        onDelete = { pendingDelete = computed.anniversary }
                     )
                 }
             }
 
             item { Spacer(modifier = Modifier.height(72.dp)) }
         }
+    }
+
+    pendingDelete?.let { target ->
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            title = { Text("确认删除纪念日？") },
+            text = { Text("确定要删除「${target.title}」吗？删除后无法恢复。") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.deleteAnniversary(target.id)
+                        pendingDelete = null
+                    }
+                ) {
+                    Text("删除", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDelete = null }) { Text("取消") }
+            }
+        )
     }
 
     if (state.isEditorOpen && state.editingAnniversary != null) {
@@ -251,50 +275,67 @@ private fun AnniversaryItemCard(
                     IconButton(
                         onClick = {
                             runCatching {
+                                val intent = com.chronoday.app.domain.anniversary.AnniversaryPosterHelper
+                                    .buildSharePosterIntent(context, computed)
+                                context.startActivity(intent)
+                            }
+                        },
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(
+                            Icons.Rounded.Share,
+                            contentDescription = "分享纪念日海报",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(17.dp)
+                        )
+                    }
+                    IconButton(
+                        onClick = {
+                            runCatching {
                                 val intent = com.chronoday.app.domain.anniversary.SystemCalendarHelper
                                     .buildInsertCalendarEventIntent(computed)
                                 context.startActivity(intent)
                             }
                         },
-                        modifier = Modifier.size(34.dp)
+                        modifier = Modifier.size(32.dp)
                     ) {
                         Icon(
                             Icons.Rounded.EventAvailable,
                             contentDescription = "写入系统日历提醒",
                             tint = MaterialTheme.colorScheme.secondary,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(17.dp)
                         )
                     }
-                    IconButton(onClick = onToggleShowOnHome, modifier = Modifier.size(34.dp)) {
+                    IconButton(onClick = onToggleShowOnHome, modifier = Modifier.size(32.dp)) {
                         Icon(
                             Icons.Rounded.Home,
                             contentDescription = if (item.showOnHome) "已在首页展示（点击隐藏）" else "未在首页展示（点击展示）",
                             tint = if (item.showOnHome) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(17.dp)
                         )
                     }
-                    IconButton(onClick = onTogglePin, modifier = Modifier.size(34.dp)) {
+                    IconButton(onClick = onTogglePin, modifier = Modifier.size(32.dp)) {
                         Icon(
                             Icons.Rounded.PushPin,
                             contentDescription = "置顶",
                             tint = if (item.isPinned) accent else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(17.dp)
                         )
                     }
-                    IconButton(onClick = onEdit, modifier = Modifier.size(34.dp)) {
+                    IconButton(onClick = onEdit, modifier = Modifier.size(32.dp)) {
                         Icon(
                             Icons.Rounded.Edit,
                             contentDescription = "编辑",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(17.dp)
                         )
                     }
-                    IconButton(onClick = onDelete, modifier = Modifier.size(34.dp)) {
+                    IconButton(onClick = onDelete, modifier = Modifier.size(32.dp)) {
                         Icon(
                             Icons.Rounded.DeleteOutline,
                             contentDescription = "删除",
                             tint = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(17.dp)
                         )
                     }
                 }
@@ -320,6 +361,21 @@ private fun AnniversaryItemCard(
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    computed.milestoneHint?.let { hint ->
+                        Spacer(Modifier.height(4.dp))
+                        Surface(
+                            color = Color(0xFFFEF3C7),
+                            shape = RoundedCornerShape(6.dp)
+                        ) {
+                            Text(
+                                text = "✦ $hint",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(0xFFB45309),
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
                     if (item.note.isNotBlank()) {
                         Spacer(Modifier.height(2.dp))
                         Text(
@@ -517,6 +573,14 @@ private fun AnniversaryEditorSheet(
                                 Text("${lunarDay}日")
                                 TextButton(onClick = { lunarDay = if (lunarDay >= 30) 1 else lunarDay + 1 }) { Text("+") }
                             }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("闰月（当年存在该闰月时生效）", style = MaterialTheme.typography.bodyMedium)
+                            Switch(checked = isLeapMonth, onCheckedChange = { isLeapMonth = it })
                         }
                     }
                 }

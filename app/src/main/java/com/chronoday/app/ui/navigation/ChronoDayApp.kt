@@ -123,6 +123,7 @@ fun ChronoDayApp(
             composable(MainTab.CALENDAR.route) {
                 CalendarScreen(
                     viewModel = calendarViewModel,
+                    lunarEngine = container.lunarCalendarEngine,
                     onAddAnniversaryForDate = { date ->
                         anniversaryViewModel.openNewEditor(prefillDate = date)
                         navigateToTab(MainTab.ANNIVERSARY)
