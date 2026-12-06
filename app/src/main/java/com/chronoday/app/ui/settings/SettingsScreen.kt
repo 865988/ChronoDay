@@ -57,7 +57,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.chronoday.app.BuildConfig
-import com.chronoday.app.data.update.ApkDownloadState
 import com.chronoday.app.data.update.AppReleaseInfo
 import com.chronoday.app.domain.backup.RestoreMode
 import com.chronoday.app.domain.model.TemperatureUnit
@@ -88,25 +87,6 @@ fun SettingsScreen(
         state.statusMessage?.let { msg ->
             snackbarHostState.showSnackbar(msg)
             viewModel.clearStatusMessage()
-        }
-    }
-
-    // APK 下载完成后自动拉起系统安装器
-    LaunchedEffect(state.downloadState) {
-        val dl = state.downloadState
-        if (dl is ApkDownloadState.Completed) {
-            if (viewModel.canInstallApk()) {
-                runCatching {
-                    context.startActivity(viewModel.buildInstallApkIntent(dl.apkFile))
-                }.onFailure {
-                    snackbarHostState.showSnackbar("拉起安装器失败：${it.message}")
-                }
-            } else {
-                snackbarHostState.showSnackbar("请先开启「允许安装未知应用」权限")
-                runCatching {
-                    context.startActivity(viewModel.buildInstallPermissionIntent())
-                }
-            }
         }
     }
 
@@ -405,20 +385,14 @@ fun SettingsScreen(
     state.availableUpdate?.let { release ->
         UpdateAvailableDialog(
             release = release,
-            downloadState = state.downloadState,
-            onDownload = { viewModel.startApkDownload(release) },
             onOpenBrowser = {
                 runCatching {
-                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(release.htmlUrl))
-                    context.startActivity(intent)
+                    val targetUrl = release.htmlUrl.ifBlank { release.apkDownloadUrl.orEmpty() }
+                    if (targetUrl.isNotBlank()) {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)))
+                    }
                 }
-            },
-            onInstallAgain = { file ->
-                if (viewModel.canInstallApk()) {
-                    runCatching { context.startActivity(viewModel.buildInstallApkIntent(file)) }
-                } else {
-                    runCatching { context.startActivity(viewModel.buildInstallPermissionIntent()) }
-                }
+                viewModel.dismissUpdateDialog()
             },
             onDismiss = viewModel::dismissUpdateDialog
         )
@@ -428,10 +402,7 @@ fun SettingsScreen(
 @Composable
 private fun UpdateAvailableDialog(
     release: AppReleaseInfo,
-    downloadState: ApkDownloadState,
-    onDownload: () -> Unit,
     onOpenBrowser: () -> Unit,
-    onInstallAgain: (java.io.File) -> Unit,
     onDismiss: () -> Unit
 ) {
     val sizeText = if (release.apkSizeBytes > 0L) {
@@ -441,9 +412,7 @@ private fun UpdateAvailableDialog(
     }
 
     AlertDialog(
-        onDismissRequest = {
-            if (downloadState !is ApkDownloadState.Downloading) onDismiss()
-        },
+        onDismissRequest = onDismiss,
         title = { Text("发现新版本 ${release.title}") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -458,60 +427,16 @@ private fun UpdateAvailableDialog(
                     text = release.releaseNotes,
                     style = MaterialTheme.typography.bodyMedium
                 )
-                when (downloadState) {
-                    is ApkDownloadState.Downloading -> {
-                        LinearProgressIndicator(
-                            progress = { downloadState.percent / 100f },
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        Text(
-                            text = "正在下载更新包... ${downloadState.percent}%",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    is ApkDownloadState.Completed -> {
-                        Text(
-                            text = "下载完成！如果未自动弹出安装界面，请点击下方「立即安装」。",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                    is ApkDownloadState.Failed -> {
-                        Text(
-                            text = downloadState.message,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.error
-                        )
-                    }
-                    ApkDownloadState.Idle -> Unit
-                }
             }
         },
         confirmButton = {
-            when (downloadState) {
-                is ApkDownloadState.Downloading -> {
-                    TextButton(onClick = {}, enabled = false) { Text("下载中...") }
-                }
-                is ApkDownloadState.Completed -> {
-                    Button(onClick = { onInstallAgain(downloadState.apkFile) }) {
-                        Text("立即安装")
-                    }
-                }
-                else -> {
-                    Button(
-                        onClick = onDownload,
-                        enabled = !release.apkDownloadUrl.isNullOrBlank()
-                    ) {
-                        Text("立即下载并安装")
-                    }
-                }
+            Button(onClick = onOpenBrowser) {
+                Text("浏览器打开")
             }
         },
         dismissButton = {
-            Row {
-                TextButton(onClick = onOpenBrowser) { Text("浏览器打开") }
-                TextButton(onClick = onDismiss) { Text("稍后") }
+            TextButton(onClick = onDismiss) {
+                Text("稍后")
             }
         }
     )

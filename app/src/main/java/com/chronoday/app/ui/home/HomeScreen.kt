@@ -281,7 +281,7 @@ private fun UpdateAvailableBanner(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "点击前往设置页一键下载并覆盖安装",
+                    text = "点击前往设置页查看，通过浏览器打开下载",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
                 )

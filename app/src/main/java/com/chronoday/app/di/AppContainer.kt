@@ -62,7 +62,7 @@ class AppContainer(context: Context) {
         qWeatherSource = qWeatherDataSource
     )
     val appUpdateRepository: com.chronoday.app.data.update.AppUpdateRepository =
-        com.chronoday.app.data.update.AppUpdateRepository(appContext, okHttpClient)
+        com.chronoday.app.data.update.AppUpdateRepository(okHttpClient)
 
     val lunarCalendarEngine: LunarCalendarEngine = run {
         val rawHolidays = runCatching {

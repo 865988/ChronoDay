@@ -1,22 +1,13 @@
 package com.chronoday.app.data.update
 
-import android.content.Context
-import android.content.Intent
-import android.net.Uri
-import android.provider.Settings
-import androidx.core.content.FileProvider
 import com.chronoday.app.BuildConfig
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import java.io.File
 
 @Serializable
 data class GitHubReleaseDto(
@@ -50,13 +41,6 @@ sealed interface UpdateCheckResult {
     data class UpdateAvailable(val release: AppReleaseInfo) : UpdateCheckResult
     data class UpToDate(val currentVersion: String) : UpdateCheckResult
     data class Error(val message: String) : UpdateCheckResult
-}
-
-sealed interface ApkDownloadState {
-    data object Idle : ApkDownloadState
-    data class Downloading(val percent: Int, val downloadedBytes: Long, val totalBytes: Long) : ApkDownloadState
-    data class Completed(val apkFile: File) : ApkDownloadState
-    data class Failed(val message: String) : ApkDownloadState
 }
 
 object UpdateVersionParser {
@@ -97,7 +81,6 @@ object UpdateVersionParser {
 }
 
 class AppUpdateRepository(
-    private val context: Context,
     private val okHttpClient: OkHttpClient
 ) {
     private val json = Json { ignoreUnknownKeys = true }
@@ -143,75 +126,6 @@ class AppUpdateRepository(
             }
         }.getOrElse { err ->
             UpdateCheckResult.Error("无法连接更新服务器：${err.message ?: "请检查网络"}")
-        }
-    }
-
-    fun downloadApk(downloadUrl: String, fileName: String): Flow<ApkDownloadState> = flow {
-        emit(ApkDownloadState.Downloading(0, 0L, 0L))
-        val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
-        // 清理旧安装包
-        updatesDir.listFiles()?.forEach { it.delete() }
-        val targetFile = File(updatesDir, fileName.ifBlank { "ChronoDay-update.apk" })
-
-        val request = Request.Builder()
-            .url(downloadUrl)
-            .header("User-Agent", "ChronoDay-Android/${BuildConfig.VERSION_NAME}")
-            .build()
-
-        try {
-            okHttpClient.newCall(request).execute().use { resp ->
-                if (!resp.isSuccessful) {
-                    emit(ApkDownloadState.Failed("下载失败（HTTP ${resp.code}）"))
-                    return@flow
-                }
-                val body = resp.body ?: run {
-                    emit(ApkDownloadState.Failed("下载响应为空"))
-                    return@flow
-                }
-                val total = body.contentLength()
-                var downloaded = 0L
-                var lastPercent = -1
-                body.byteStream().use { input ->
-                    targetFile.outputStream().use { output ->
-                        val buffer = ByteArray(16 * 1024)
-                        while (true) {
-                            val read = input.read(buffer)
-                            if (read == -1) break
-                            output.write(buffer, 0, read)
-                            downloaded += read
-                            val percent = if (total > 0L) ((downloaded * 100) / total).toInt().coerceIn(0, 100) else 0
-                            if (percent != lastPercent) {
-                                lastPercent = percent
-                                emit(ApkDownloadState.Downloading(percent, downloaded, total))
-                            }
-                        }
-                    }
-                }
-                emit(ApkDownloadState.Completed(targetFile))
-            }
-        } catch (e: Exception) {
-            targetFile.delete()
-            emit(ApkDownloadState.Failed("下载中断：${e.message ?: "网络异常"}"))
-        }
-    }.flowOn(Dispatchers.IO)
-
-    fun canRequestPackageInstalls(): Boolean = context.packageManager.canRequestPackageInstalls()
-
-    fun buildInstallPermissionIntent(): Intent = Intent(
-        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-        Uri.parse("package:${context.packageName}")
-    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-
-    fun buildInstallApkIntent(apkFile: File): Intent {
-        val uri = FileProvider.getUriForFile(
-            context,
-            "${context.packageName}.fileprovider",
-            apkFile
-        )
-        return Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(uri, "application/vnd.android.package-archive")
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
     }
 }
