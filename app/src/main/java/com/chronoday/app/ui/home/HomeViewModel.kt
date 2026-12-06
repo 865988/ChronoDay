@@ -275,6 +275,11 @@ class HomeViewModel(
             val result = container.weatherRepository.getWeather(city, prefs, forceRefresh)
             result.fold(
                 onSuccess = { bundle ->
+                    com.chronoday.app.domain.weather.DynamicAppIconManager.scheduleIconForWeather(
+                        condition = bundle.current.condition,
+                        isDay = bundle.current.isDay,
+                        enabled = prefs.dynamicWeatherIconEnabled
+                    )
                     _uiState.update {
                         it.copy(weather = bundle, isWeatherLoading = false, weatherError = null)
                     }

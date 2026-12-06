@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.chronoday.app.domain.model.UserPreferences
+import com.chronoday.app.domain.weather.DynamicAppIconManager
 import com.chronoday.app.ui.navigation.ChronoDayApp
 import com.chronoday.app.ui.theme.ChronoDayTheme
 
@@ -35,6 +36,11 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        DynamicAppIconManager.applyPendingIfNeeded(this)
     }
 
     override fun onNewIntent(intent: Intent) {

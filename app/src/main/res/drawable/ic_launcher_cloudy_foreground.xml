@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- 后层柔和云朵（偏右上，微蓝灰） -->
+    <path
+        android:fillColor="#B8CBD5E1"
+        android:pathData="M44,58 L75,58 C80.2,58 84.5,53.9 84.5,48.8 C84.5,44.1 80.9,40.3 76.3,39.8 C74.6,34.9 69.9,31.3 64.4,31.3 C58.1,31.3 53,35.9 52.1,41.9 C51.3,41.6 50.4,41.5 49.5,41.5 C44.5,41.5 40.5,45.3 40.5,50.1 C40.5,54.5 42.1,58 44,58 Z" />
+    <!-- 前层主云投影 -->
+    <path
+        android:fillColor="#261E293B"
+        android:pathData="M31,74 L70,74 C76.6,74 82,68.9 82,62.6 C82,56.8 77.5,52 71.7,51.4 C69.6,45.3 63.8,40.8 56.9,40.8 C49.1,40.8 42.7,46.5 41.6,54 C40.6,53.7 39.5,53.5 38.4,53.5 C32.1,53.5 27,58.3 27,64.2 C27,69.6 28.7,74 31,74 Z" />
+    <!-- 前层蓬松洁白云朵 -->
+    <path android:pathData="M30,72 L69,72 C75.6,72 81,66.9 81,60.6 C81,54.8 76.5,50 70.7,49.4 C68.6,43.3 62.8,38.8 55.9,38.8 C48.1,38.8 41.7,44.5 40.6,52 C39.6,51.7 38.5,51.5 37.4,51.5 C31.1,51.5 26,56.3 26,62.2 C26,67.6 27.7,72 30,72 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="53"
+                android:endY="72"
+                android:startX="53"
+                android:startY="39"
+                android:type="linear">
+                <item android:color="#FFFFFF" android:offset="0.0" />
+                <item android:color="#F1F5F9" android:offset="0.7" />
+                <item android:color="#E2E8F0" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>

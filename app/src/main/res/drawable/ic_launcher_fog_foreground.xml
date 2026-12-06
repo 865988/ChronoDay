@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- 柔和流动的三层晨雾/微风线条 -->
+    <path
+        android:pathData="M28,42 L72,42"
+        android:strokeColor="#F8FAFC"
+        android:strokeLineCap="round"
+        android:strokeWidth="6.5" />
+    <path
+        android:pathData="M34,55 L80,55"
+        android:strokeColor="#E2E8F0"
+        android:strokeLineCap="round"
+        android:strokeWidth="6.5" />
+    <path
+        android:pathData="M28,68 L68,68"
+        android:strokeColor="#F1F5F9"
+        android:strokeLineCap="round"
+        android:strokeWidth="6.5" />
+</vector>

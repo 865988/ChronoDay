@@ -1255,6 +1255,8 @@ private fun MetricTile(
 
 @Composable
 private fun LifeIndicesGridCard(indices: List<LifeIndex>) {
+    var selectedIndex by remember { mutableStateOf<LifeIndex?>(null) }
+
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(22.dp),
@@ -1262,7 +1264,18 @@ private fun LifeIndicesGridCard(indices: List<LifeIndex>) {
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("生活指数", style = MaterialTheme.typography.titleMedium)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("生活指数", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    text = "点击查看详情",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
             indices.chunked(2).forEach { row ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1271,7 +1284,10 @@ private fun LifeIndicesGridCard(indices: List<LifeIndex>) {
                     row.forEach { item ->
                         val (icon, tint) = lifeIndexVisual(item.type)
                         Surface(
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(16.dp))
+                                .clickable { selectedIndex = item },
                             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
                             shape = RoundedCornerShape(16.dp)
                         ) {
@@ -1322,6 +1338,54 @@ private fun LifeIndicesGridCard(indices: List<LifeIndex>) {
                 }
             }
         }
+    }
+
+    selectedIndex?.let { item ->
+        val (icon, tint) = lifeIndexVisual(item.type)
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { selectedIndex = null },
+            icon = {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .background(tint.copy(alpha = 0.16f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(24.dp))
+                }
+            },
+            title = {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(text = item.name, style = MaterialTheme.typography.titleLarge)
+                    Spacer(Modifier.height(4.dp))
+                    Surface(
+                        color = tint.copy(alpha = 0.15f),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Text(
+                            text = item.category,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = tint,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+            },
+            text = {
+                Text(
+                    text = item.description.ifBlank { "当前暂无更多详细建议。" },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { selectedIndex = null }) {
+                    Text("取消")
+                }
+            }
+        )
     }
 }
 

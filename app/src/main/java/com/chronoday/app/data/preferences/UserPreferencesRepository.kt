@@ -31,6 +31,7 @@ class UserPreferencesRepository(private val context: Context) {
         val MORNING_WEATHER_ENABLED = booleanPreferencesKey("morning_weather_enabled")
         val MORNING_WEATHER_HOUR = intPreferencesKey("morning_weather_hour")
         val WEATHER_ANIMATION_ENABLED = booleanPreferencesKey("weather_animation_enabled")
+        val DYNAMIC_WEATHER_ICON_ENABLED = booleanPreferencesKey("dynamic_weather_icon_enabled")
     }
 
     val preferencesFlow: Flow<UserPreferences> = context.dataStore.data.map { prefs ->
@@ -50,7 +51,8 @@ class UserPreferencesRepository(private val context: Context) {
             reminderMinute = prefs[Keys.REMINDER_MINUTE] ?: 0,
             morningWeatherAlertEnabled = prefs[Keys.MORNING_WEATHER_ENABLED] ?: false,
             morningWeatherHour = prefs[Keys.MORNING_WEATHER_HOUR] ?: 7,
-            weatherAnimationEnabled = prefs[Keys.WEATHER_ANIMATION_ENABLED] ?: true
+            weatherAnimationEnabled = prefs[Keys.WEATHER_ANIMATION_ENABLED] ?: true,
+            dynamicWeatherIconEnabled = prefs[Keys.DYNAMIC_WEATHER_ICON_ENABLED] ?: true
         )
     }
 
@@ -70,6 +72,10 @@ class UserPreferencesRepository(private val context: Context) {
 
     suspend fun setWeatherAnimationEnabled(enabled: Boolean) {
         context.dataStore.edit { it[Keys.WEATHER_ANIMATION_ENABLED] = enabled }
+    }
+
+    suspend fun setDynamicWeatherIconEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.DYNAMIC_WEATHER_ICON_ENABLED] = enabled }
     }
 
     suspend fun setMorningWeatherAlert(enabled: Boolean, hour: Int) {
@@ -107,6 +113,7 @@ class UserPreferencesRepository(private val context: Context) {
             it[Keys.MORNING_WEATHER_ENABLED] = prefs.morningWeatherAlertEnabled
             it[Keys.MORNING_WEATHER_HOUR] = prefs.morningWeatherHour.coerceIn(5, 22)
             it[Keys.WEATHER_ANIMATION_ENABLED] = prefs.weatherAnimationEnabled
+            it[Keys.DYNAMIC_WEATHER_ICON_ENABLED] = prefs.dynamicWeatherIconEnabled
             if (prefs.qweatherApiKey.isNotBlank()) {
                 it[Keys.QWEATHER_API_KEY] = prefs.qweatherApiKey.trim()
             }
