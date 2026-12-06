@@ -115,7 +115,15 @@ data class AirQuality(
 @Serializable
 data class HistoricalAirPoint(
     val displayHour: String,
-    val aqi: Int
+    val aqi: Int,
+    val category: String = "",
+    val primary: String? = null,
+    val pm25: Double? = null,
+    val pm10: Double? = null,
+    val o3: Double? = null,
+    val no2: Double? = null,
+    val so2: Double? = null,
+    val co: Double? = null
 )
 
 @Serializable

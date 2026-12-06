@@ -2312,14 +2312,16 @@ private fun WeatherTimeMachineSheet(
                                                 fontWeight = FontWeight.Bold
                                             )
                                         }
-                                        data.airQuality?.let { air ->
-                                            val c = aqiColor(air.aqi)
+                                        if (data.airHourly.isNotEmpty()) {
+                                            val minAqi = data.airHourly.minOf { it.aqi }
+                                            val maxAqi = data.airHourly.maxOf { it.aqi }
+                                            val c = aqiColor(maxAqi)
                                             Surface(
                                                 color = c.copy(alpha = 0.18f),
                                                 shape = RoundedCornerShape(10.dp)
                                             ) {
                                                 Text(
-                                                    text = "AQI ${air.aqi} · ${air.category}",
+                                                    text = if (minAqi == maxAqi) "AQI $minAqi" else "AQI $minAqi~$maxAqi",
                                                     style = MaterialTheme.typography.labelMedium,
                                                     fontWeight = FontWeight.Bold,
                                                     color = c,
@@ -2514,18 +2516,28 @@ private fun WeatherTimeMachineSheet(
                                 }
                             }
 
-                            // 3. 历史空气质量与 6 项日均污染物宫格
-                            data.airQuality?.let { air ->
-                                val airColor = aqiColor(air.aqi)
-                                val progress = (air.aqi / 300f).coerceIn(0.04f, 1f)
-                                val pollutants = buildList {
-                                    air.pm25?.let { add("PM2.5" to "${it.toInt()}") }
-                                    air.pm10?.let { add("PM10" to "${it.toInt()}") }
-                                    air.o3?.let { add("O₃" to "${it.toInt()}") }
-                                    air.no2?.let { add("NO₂" to "${it.toInt()}") }
-                                    air.so2?.let { add("SO₂" to "${it.toInt()}") }
-                                    air.co?.let { add("CO" to String.format(java.util.Locale.US, "%.1f", it)) }
+                            // 3. 原版全天 24 小时逐小时空气质量（变化曲线 + 点击任意小时查看该小时 6 项实测污染物）
+                            if (data.airHourly.isNotEmpty()) {
+                                var selectedAirIdx by remember(data.dateIso) {
+                                    mutableStateOf((data.airHourly.size / 2).coerceIn(0, data.airHourly.lastIndex))
                                 }
+                                val safeIdx = selectedAirIdx.coerceIn(0, data.airHourly.lastIndex)
+                                val selectedAir = data.airHourly[safeIdx]
+                                val selectedColor = aqiColor(selectedAir.aqi)
+                                val aqiVals = data.airHourly.map { it.aqi }
+                                val minAqi = aqiVals.minOrNull() ?: 0
+                                val maxAqi = aqiVals.maxOrNull() ?: 1
+                                val spanAqi = (maxAqi - minAqi).coerceAtLeast(10).toFloat()
+
+                                val pollutants = buildList {
+                                    selectedAir.pm25?.let { add("PM2.5" to "${it.toInt()}") }
+                                    selectedAir.pm10?.let { add("PM10" to "${it.toInt()}") }
+                                    selectedAir.o3?.let { add("O₃" to "${it.toInt()}") }
+                                    selectedAir.no2?.let { add("NO₂" to "${it.toInt()}") }
+                                    selectedAir.so2?.let { add("SO₂" to "${it.toInt()}") }
+                                    selectedAir.co?.let { add("CO" to String.format(java.util.Locale.US, "%.1f", it)) }
+                                }
+
                                 Card(
                                     modifier = Modifier.fillMaxWidth(),
                                     shape = RoundedCornerShape(18.dp),
@@ -2533,103 +2545,41 @@ private fun WeatherTimeMachineSheet(
                                 ) {
                                     Column(
                                         modifier = Modifier.padding(14.dp),
-                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        verticalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                Text(
-                                                    text = "当日空气质量（日均）",
-                                                    style = MaterialTheme.typography.titleSmall,
-                                                    fontWeight = FontWeight.SemiBold
-                                                )
-                                                air.primary?.let { p ->
-                                                    Spacer(Modifier.width(6.dp))
-                                                    Text(
-                                                        text = "首要 $p",
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                    )
-                                                }
-                                            }
                                             Text(
-                                                text = "${air.aqi} · ${air.category}",
-                                                style = MaterialTheme.typography.labelMedium,
-                                                fontWeight = FontWeight.Bold,
-                                                color = airColor
+                                                text = "当日 24 小时空气质量",
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                            Text(
+                                                text = "最低 $minAqi · 最高 $maxAqi",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = selectedColor,
+                                                fontWeight = FontWeight.Medium
                                             )
                                         }
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(6.dp)
-                                                .clip(RoundedCornerShape(3.dp))
-                                                .background(
-                                                    Brush.horizontalGradient(
-                                                        listOf(
-                                                            Color(0xFF16A34A),
-                                                            Color(0xFFEAB308),
-                                                            Color(0xFFF97316),
-                                                            Color(0xFFEF4444),
-                                                            Color(0xFF9333EA)
-                                                        )
-                                                    )
-                                                )
-                                        ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .fillMaxWidth(progress)
-                                                    .fillMaxHeight()
-                                            ) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .align(Alignment.CenterEnd)
-                                                        .size(8.dp)
-                                                        .clip(CircleShape)
-                                                        .background(Color.White)
-                                                )
-                                            }
-                                        }
+
                                         if (data.airHourly.size >= 2) {
-                                            val aqiVals = data.airHourly.map { it.aqi }
-                                            val minAqi = aqiVals.minOrNull() ?: 0
-                                            val maxAqi = aqiVals.maxOrNull() ?: 1
-                                            val spanAqi = (maxAqi - minAqi).coerceAtLeast(10).toFloat()
                                             val firstHour = data.airHourly.first().displayHour
                                             val midHour = data.airHourly[data.airHourly.size / 2].displayHour
                                             val lastHour = data.airHourly.last().displayHour
 
-                                            Spacer(Modifier.height(2.dp))
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Text(
-                                                    text = "24 小时 AQI 变化曲线",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
-                                                Text(
-                                                    text = "最低 $minAqi · 最高 $maxAqi",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = airColor,
-                                                    fontWeight = FontWeight.Medium
-                                                )
-                                            }
                                             Canvas(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
-                                                    .height(54.dp)
-                                                    .padding(horizontal = 4.dp)
+                                                    .height(58.dp)
+                                                    .padding(horizontal = 6.dp)
                                             ) {
                                                 val stepX = size.width / (aqiVals.size - 1).coerceAtLeast(1)
                                                 val pts = aqiVals.mapIndexed { idx, v ->
                                                     val normY = ((v - minAqi) / spanAqi).coerceIn(0f, 1f)
-                                                    Offset(idx * stepX, size.height - 6f - normY * (size.height - 12f))
+                                                    Offset(idx * stepX, size.height - 8f - normY * (size.height - 16f))
                                                 }
                                                 val linePath = androidx.compose.ui.graphics.Path()
                                                 val fillPath = androidx.compose.ui.graphics.Path()
@@ -2651,16 +2601,21 @@ private fun WeatherTimeMachineSheet(
                                                 drawPath(
                                                     path = fillPath,
                                                     brush = Brush.verticalGradient(
-                                                        colors = listOf(airColor.copy(alpha = 0.28f), airColor.copy(alpha = 0.02f))
+                                                        colors = listOf(selectedColor.copy(alpha = 0.28f), selectedColor.copy(alpha = 0.02f))
                                                     )
                                                 )
                                                 drawPath(
                                                     path = linePath,
                                                     brush = Brush.horizontalGradient(
-                                                        colors = listOf(aqiColor(minAqi), airColor, aqiColor(maxAqi))
+                                                        colors = listOf(aqiColor(minAqi), selectedColor, aqiColor(maxAqi))
                                                     ),
                                                     style = Stroke(width = 4f, cap = StrokeCap.Round)
                                                 )
+                                                // 高亮当前选中小时的曲线点
+                                                val activePt = pts[safeIdx]
+                                                drawCircle(color = selectedColor.copy(alpha = 0.25f), radius = 11f, center = activePt)
+                                                drawCircle(color = Color.White, radius = 6f, center = activePt)
+                                                drawCircle(color = selectedColor, radius = 4f, center = activePt)
                                             }
                                             Row(
                                                 modifier = Modifier.fillMaxWidth(),
@@ -2669,6 +2624,69 @@ private fun WeatherTimeMachineSheet(
                                                 Text(firstHour, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                                 Text(midHour, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                                 Text(lastHour, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            }
+                                        }
+
+                                        // 逐小时 AQI 列表（点击可切换查看该小时 6 项实测污染物）
+                                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            items(data.airHourly.size) { idx ->
+                                                val item = data.airHourly[idx]
+                                                val itemColor = aqiColor(item.aqi)
+                                                val isSelected = idx == safeIdx
+                                                Surface(
+                                                    color = if (isSelected) itemColor.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+                                                    shape = RoundedCornerShape(12.dp),
+                                                    border = if (isSelected) BorderStroke(1.2.dp, itemColor.copy(alpha = 0.7f)) else null,
+                                                    modifier = Modifier.clickable { selectedAirIdx = idx }
+                                                ) {
+                                                    Column(
+                                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                                        modifier = Modifier
+                                                            .width(62.dp)
+                                                            .padding(vertical = 7.dp, horizontal = 4.dp)
+                                                    ) {
+                                                        Text(
+                                                            text = item.displayHour,
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = if (isSelected) itemColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
+                                                        )
+                                                        Spacer(Modifier.height(2.dp))
+                                                        Text(
+                                                            text = "${item.aqi}",
+                                                            style = MaterialTheme.typography.titleSmall,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = itemColor
+                                                        )
+                                                        Text(
+                                                            text = item.category.ifBlank { "良" },
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        // 选中小时的 6 项原始实测污染物
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = "${selectedAir.displayHour} 实测污染物",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.Medium
+                                            )
+                                            selectedAir.primary?.let { p ->
+                                                Text(
+                                                    text = "首要污染物 $p",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = selectedColor
+                                                )
                                             }
                                         }
                                         if (pollutants.isNotEmpty()) {

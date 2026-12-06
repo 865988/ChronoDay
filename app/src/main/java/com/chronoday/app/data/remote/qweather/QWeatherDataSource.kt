@@ -279,7 +279,6 @@ class QWeatherDataSource(
             }
             val daily = weatherResp.weatherDaily
             val airHourly = airDeferred.await()?.takeIf { it.code == "200" }?.airHourly.orEmpty()
-            val historicalAir = summarizeHistoricalAir(airHourly)
 
             HistoricalDayWeather(
                 dateIso = daily.date.ifBlank { date.toString() },
@@ -306,12 +305,20 @@ class QWeatherDataSource(
                         precipMm = h.precip?.toDoubleOrNull()
                     )
                 },
-                airQuality = historicalAir,
+                airQuality = null,
                 airHourly = airHourly.mapNotNull { item ->
                     val aqiVal = item.aqi.toIntOrNull() ?: return@mapNotNull null
                     com.chronoday.app.domain.model.HistoricalAirPoint(
                         displayHour = extractHour(item.pubTime),
-                        aqi = aqiVal
+                        aqi = aqiVal,
+                        category = item.category.ifBlank { "良" },
+                        primary = item.primary?.takeIf { it.isNotBlank() && it != "NA" },
+                        pm25 = item.pm2p5?.toDoubleOrNull(),
+                        pm10 = item.pm10?.toDoubleOrNull(),
+                        o3 = item.o3?.toDoubleOrNull(),
+                        no2 = item.no2?.toDoubleOrNull(),
+                        so2 = item.so2?.toDoubleOrNull(),
+                        co = item.co?.toDoubleOrNull()
                     )
                 }
             )
@@ -367,26 +374,6 @@ class QWeatherDataSource(
         return indexes.firstOrNull { it.code.equals("cn-mee", ignoreCase = true) }
             ?: indexes.firstOrNull { it.code.equals("qaqi", ignoreCase = true) }
             ?: indexes.firstOrNull()
-    }
-
-    private fun summarizeHistoricalAir(hourly: List<QWeatherHistoricalAirItem>): AirQuality? {
-        if (hourly.isEmpty()) return null
-        val aqiValues = hourly.mapNotNull { it.aqi.toIntOrNull() }
-        if (aqiValues.isEmpty()) return null
-        val avgAqi = aqiValues.average().toInt()
-        val representative = hourly.minByOrNull { kotlin.math.abs((it.aqi.toIntOrNull() ?: avgAqi) - avgAqi) }
-            ?: hourly.first()
-        return AirQuality(
-            aqi = avgAqi,
-            category = representative.category.ifBlank { "良" },
-            primary = representative.primary?.takeIf { it.isNotBlank() && it != "NA" },
-            pm25 = hourly.mapNotNull { it.pm2p5?.toDoubleOrNull() }.takeIf { it.isNotEmpty() }?.average(),
-            pm10 = hourly.mapNotNull { it.pm10?.toDoubleOrNull() }.takeIf { it.isNotEmpty() }?.average(),
-            no2 = hourly.mapNotNull { it.no2?.toDoubleOrNull() }.takeIf { it.isNotEmpty() }?.average(),
-            so2 = hourly.mapNotNull { it.so2?.toDoubleOrNull() }.takeIf { it.isNotEmpty() }?.average(),
-            co = hourly.mapNotNull { it.co?.toDoubleOrNull() }.takeIf { it.isNotEmpty() }?.average(),
-            o3 = hourly.mapNotNull { it.o3?.toDoubleOrNull() }.takeIf { it.isNotEmpty() }?.average()
-        )
     }
 
     override suspend fun searchCities(keyword: String, apiKey: String, apiHost: String): List<City> {
