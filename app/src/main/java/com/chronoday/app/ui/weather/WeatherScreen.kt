@@ -1232,49 +1232,91 @@ private fun CityManagementBottomSheet(
                 modifier = Modifier.fillMaxWidth(),
                 placeholder = { Text("搜索城市名称（如：杭州、成都、Tokyo）") },
                 leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (isSearching) {
+                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                    }
+                },
                 singleLine = true,
                 shape = RoundedCornerShape(14.dp)
             )
 
-            if (isSearching) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                    Spacer(Modifier.width(8.dp))
-                    Text("搜索中...", style = MaterialTheme.typography.bodyMedium)
-                }
-            } else if (searchResults.isNotEmpty()) {
-                Text("搜索结果", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                LazyColumn(modifier = Modifier.height(160.dp)) {
-                    items(searchResults) { candidate ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onAddCity(candidate) }
-                                .padding(vertical = 10.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column {
-                                Text(candidate.name, style = MaterialTheme.typography.bodyLarge)
-                                Text(
-                                    "${candidate.adminArea} ${candidate.country}".trim(),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+            // 固定高度容器，避免输入搜索关键词时弹窗高度反复跳动抽搐
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(172.dp)
+            ) {
+                when {
+                    searchQuery.isBlank() -> {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                "热门城市快捷添加",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                items(CityRepository.POPULAR_CITIES) { popular ->
+                                    FilterChip(
+                                        selected = false,
+                                        onClick = { onAddCity(popular) },
+                                        label = { Text("+ ${popular.name}") }
+                                    )
+                                }
                             }
-                            Icon(Icons.Rounded.Add, contentDescription = "添加", tint = MaterialTheme.colorScheme.primary)
                         }
                     }
-                }
-            } else if (searchQuery.isBlank()) {
-                Text("热门城市快捷添加", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(CityRepository.POPULAR_CITIES) { popular ->
-                        FilterChip(
-                            selected = false,
-                            onClick = { onAddCity(popular) },
-                            label = { Text("+ ${popular.name}") }
-                        )
+
+                    searchResults.isNotEmpty() -> {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                "搜索结果",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            LazyColumn(modifier = Modifier.fillMaxSize()) {
+                                items(searchResults) { candidate ->
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable { onAddCity(candidate) }
+                                            .padding(vertical = 10.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column {
+                                            Text(candidate.name, style = MaterialTheme.typography.bodyLarge)
+                                            Text(
+                                                "${candidate.adminArea} ${candidate.country}".trim(),
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        Icon(Icons.Rounded.Add, contentDescription = "添加", tint = MaterialTheme.colorScheme.primary)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    isSearching -> {
+                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Text(
+                                "正在搜索「$searchQuery」...",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    else -> {
+                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Text(
+                                "未找到匹配城市，请尝试输入完整城市名",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
             }

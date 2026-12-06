@@ -1,13 +1,13 @@
 package com.chronoday.app.ui.components
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.DirectionsRun
 import androidx.compose.material.icons.rounded.AcUnit
 import androidx.compose.material.icons.rounded.Air
 import androidx.compose.material.icons.rounded.BlurOn
 import androidx.compose.material.icons.rounded.Checkroom
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.DirectionsCar
-import androidx.compose.material.icons.rounded.DirectionsRun
 import androidx.compose.material.icons.rounded.FilterDrama
 import androidx.compose.material.icons.rounded.Grain
 import androidx.compose.material.icons.rounded.HealthAndSafety
@@ -81,7 +81,7 @@ fun aqiColor(aqi: Int): Color = when {
 }
 
 fun lifeIndexVisual(type: String): Pair<ImageVector, Color> = when (type) {
-    "1" -> Icons.Rounded.DirectionsRun to Color(0xFF0D9488)    // 运动
+    "1" -> Icons.AutoMirrored.Rounded.DirectionsRun to Color(0xFF0D9488)    // 运动
     "2" -> Icons.Rounded.DirectionsCar to Color(0xFF0284C7)    // 洗车
     "3" -> Icons.Rounded.Checkroom to Color(0xFF7C3AED)        // 穿衣
     "5", "16" -> Icons.Rounded.WbSunny to Color(0xFFF59E0B)    // 紫外线 / 防晒

@@ -106,7 +106,8 @@ fun CalendarScreen(
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(24.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
                 ) {
                     Column(modifier = Modifier.padding(14.dp)) {
                         // 年月导航头
@@ -122,6 +123,7 @@ fun CalendarScreen(
                                 Text(
                                     text = "${state.displayYear} 年 ${state.displayMonth} 月",
                                     style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                             }
@@ -215,7 +217,7 @@ private fun CalendarDayCell(
 ) {
     val bgColor = when {
         isSelected -> MaterialTheme.colorScheme.primary
-        info.isToday -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
+        info.isToday -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
         else -> Color.Transparent
     }
     val dayTextColor = when {
@@ -246,7 +248,6 @@ private fun CalendarDayCell(
             .clickable(onClick = onClick)
             .padding(2.dp)
     ) {
-        // 右上角法定节假日/调休角标
         if (info.holidayBadge != HolidayBadge.NONE) {
             val isRest = info.holidayBadge == HolidayBadge.REST
             Text(
@@ -279,7 +280,6 @@ private fun CalendarDayCell(
             )
         }
 
-        // 底部纪念日高亮小圆点
         if (hasAnniversary) {
             Box(
                 modifier = Modifier
@@ -302,48 +302,66 @@ private fun SelectedDateDetailCard(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
     ) {
-        Column(
-            modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+        Column(modifier = Modifier.fillMaxWidth()) {
+            // 晴空渐变日期头
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(
+                        androidx.compose.ui.graphics.Brush.linearGradient(
+                            listOf(Color(0xFF1D7AFC), Color(0xFF38BDF8))
+                        )
+                    )
+                    .padding(horizontal = 18.dp, vertical = 14.dp)
             ) {
-                Column {
-                    Text(
-                        text = "${info.date.year}年${info.date.monthValue}月${info.date.dayOfMonth}日 ${info.weekDayText}",
-                        style = MaterialTheme.typography.titleMedium
-                    )
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        text = "${info.lunarYearText} · 农历 ${info.lunarMonthDayText}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-
-                val relativeText = when {
-                    daysFromToday == 0L -> "今天"
-                    daysFromToday > 0L -> "${daysFromToday}天后"
-                    else -> "${abs(daysFromToday)}天前"
-                }
-                Surface(
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    shape = RoundedCornerShape(10.dp)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = relativeText,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                    )
+                    Column {
+                        Text(
+                            text = "${info.date.year}年${info.date.monthValue}月${info.date.dayOfMonth}日 ${info.weekDayText}",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = "${info.lunarYearText} · 农历 ${info.lunarMonthDayText}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Color.White.copy(alpha = 0.9f)
+                        )
+                    }
+
+                    val relativeText = when {
+                        daysFromToday == 0L -> "今天"
+                        daysFromToday > 0L -> "${daysFromToday}天后"
+                        else -> "${abs(daysFromToday)}天前"
+                    }
+                    Surface(
+                        color = Color.White.copy(alpha = 0.22f),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Text(
+                            text = relativeText,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
                 }
             }
+
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
 
             // 节日 / 节气 / 调休标签行
             val badges = buildList {
@@ -413,6 +431,7 @@ private fun SelectedDateDetailCard(
                 Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
                 Text("为这一天添加纪念日")
+            }
             }
         }
     }

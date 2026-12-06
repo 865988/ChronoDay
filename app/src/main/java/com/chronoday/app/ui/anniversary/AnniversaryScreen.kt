@@ -374,6 +374,7 @@ private fun AnniversaryEditorSheet(
     onSave: (Anniversary) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val initialDate = runCatching { LocalDate.parse(initial.targetDateIso) }.getOrElse { LocalDate.now() }
     val initialLunar = lunarEngine.solarToLunarParts(initialDate)
@@ -393,10 +394,12 @@ private fun AnniversaryEditorSheet(
     var isPinned by remember { mutableStateOf(initial.isPinned) }
     var showOnHome by remember { mutableStateOf(initial.showOnHome) }
     var colorHex by remember { mutableLongStateOf(initial.colorHex) }
+    var syncToSystemCalendar by remember { mutableStateOf(false) }
     var reminderEnabled by remember { mutableStateOf(initial.reminderEnabled) }
     var reminderDaysBefore by remember { mutableIntStateOf(initial.reminderDaysBefore) }
 
     var showSolarDatePicker by remember { mutableStateOf(false) }
+    val selectedSolarDayInfo = remember(solarDate) { lunarEngine.getDayInfo(solarDate) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -449,11 +452,21 @@ private fun AnniversaryEditorSheet(
             }
 
             if (!isLunar) {
+                val holidayHint = when (selectedSolarDayInfo.holidayBadge) {
+                    com.chronoday.app.domain.model.HolidayBadge.REST -> " · ${selectedSolarDayInfo.holidayName ?: ""}休"
+                    com.chronoday.app.domain.model.HolidayBadge.WORK -> " · 调休班"
+                    com.chronoday.app.domain.model.HolidayBadge.NONE -> ""
+                }
                 OutlinedButton(
                     onClick = { showSolarDatePicker = true },
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp)
                 ) {
-                    Text("公历日期：${solarDate.year} 年 ${solarDate.monthValue} 月 ${solarDate.dayOfMonth} 日（点击选择）")
+                    Text(
+                        text = "${solarDate.year}年${solarDate.monthValue}月${solarDate.dayOfMonth}日（农历${selectedSolarDayInfo.lunarMonthDayText}$holidayHint）",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             } else {
                 Card(
@@ -593,6 +606,22 @@ private fun AnniversaryEditorSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("写入系统日历提醒", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        "保存时同步到手机自带「日历」托管提醒，防后台查杀",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(checked = syncToSystemCalendar, onCheckedChange = { syncToSystemCalendar = it })
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Text("开启本地通知提醒", style = MaterialTheme.typography.bodyLarge)
                 Switch(checked = reminderEnabled, onCheckedChange = { reminderEnabled = it })
             }
@@ -622,27 +651,35 @@ private fun AnniversaryEditorSheet(
                 onClick = {
                     val trimmedTitle = title.trim()
                     if (trimmedTitle.isNotEmpty()) {
-                        onSave(
-                            initial.copy(
-                                title = trimmedTitle,
-                                note = note.trim(),
-                                targetDateIso = solarDate.toString(),
-                                isLunar = isLunar,
-                                lunarYear = if (isLunar) lunarYear else null,
-                                lunarMonth = if (isLunar) lunarMonth else null,
-                                lunarDay = if (isLunar) lunarDay else null,
-                                isLeapMonth = if (isLunar) isLeapMonth else false,
-                                mode = mode,
-                                repeatType = if (mode == AnniversaryMode.COUNTUP) RepeatType.NONE else repeatType,
-                                category = category,
-                                displayFormat = displayFormat,
-                                isPinned = isPinned,
-                                showOnHome = showOnHome,
-                                colorHex = colorHex,
-                                reminderEnabled = reminderEnabled,
-                                reminderDaysBefore = reminderDaysBefore
-                            )
+                        val savedItem = initial.copy(
+                            title = trimmedTitle,
+                            note = note.trim(),
+                            targetDateIso = solarDate.toString(),
+                            isLunar = isLunar,
+                            lunarYear = if (isLunar) lunarYear else null,
+                            lunarMonth = if (isLunar) lunarMonth else null,
+                            lunarDay = if (isLunar) lunarDay else null,
+                            isLeapMonth = if (isLunar) isLeapMonth else false,
+                            mode = mode,
+                            repeatType = if (mode == AnniversaryMode.COUNTUP) RepeatType.NONE else repeatType,
+                            category = category,
+                            displayFormat = displayFormat,
+                            isPinned = isPinned,
+                            showOnHome = showOnHome,
+                            colorHex = colorHex,
+                            reminderEnabled = reminderEnabled,
+                            reminderDaysBefore = reminderDaysBefore
                         )
+                        onSave(savedItem)
+                        if (syncToSystemCalendar) {
+                            runCatching {
+                                val computed = com.chronoday.app.domain.anniversary.AnniversaryCalculator(lunarEngine)
+                                    .compute(savedItem, LocalDate.now())
+                                val intent = com.chronoday.app.domain.anniversary.SystemCalendarHelper
+                                    .buildInsertCalendarEventIntent(computed)
+                                context.startActivity(intent)
+                            }
+                        }
                     }
                 },
                 enabled = title.isNotBlank(),
@@ -655,26 +692,19 @@ private fun AnniversaryEditorSheet(
     }
 
     if (showSolarDatePicker) {
-        val pickerState = rememberDatePickerState(
-            initialSelectedDateMillis = solarDate.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
-        )
-        DatePickerDialog(
-            onDismissRequest = { showSolarDatePicker = false },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        pickerState.selectedDateMillis?.let { ms ->
-                            solarDate = Instant.ofEpochMilli(ms).atZone(ZoneOffset.UTC).toLocalDate()
-                        }
-                        showSolarDatePicker = false
-                    }
-                ) { Text("确定") }
+        com.chronoday.app.ui.components.LunarDatePickerDialog(
+            initialDate = solarDate,
+            lunarEngine = lunarEngine,
+            onConfirm = { picked ->
+                solarDate = picked
+                val lp = lunarEngine.solarToLunarParts(picked)
+                lunarYear = lp.year
+                lunarMonth = lp.month
+                lunarDay = lp.day
+                isLeapMonth = lp.isLeapMonth
+                showSolarDatePicker = false
             },
-            dismissButton = {
-                TextButton(onClick = { showSolarDatePicker = false }) { Text("取消") }
-            }
-        ) {
-            DatePicker(state = pickerState)
-        }
+            onDismiss = { showSolarDatePicker = false }
+        )
     }
 }

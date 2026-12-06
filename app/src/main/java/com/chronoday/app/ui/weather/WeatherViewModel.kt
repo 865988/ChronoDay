@@ -116,16 +116,21 @@ class WeatherViewModel(
         _uiState.update { it.copy(statusMessage = null) }
     }
 
+    private var searchJob: kotlinx.coroutines.Job? = null
+
     fun onSearchQueryChange(query: String) {
         _uiState.update { it.copy(searchQuery = query) }
-        if (query.isBlank()) {
+        searchJob?.cancel()
+        val trimmed = query.trim()
+        if (trimmed.isBlank()) {
             _uiState.update { it.copy(searchResults = emptyList(), isSearching = false) }
             return
         }
-        viewModelScope.launch {
+        searchJob = viewModelScope.launch {
+            kotlinx.coroutines.delay(350L)
             _uiState.update { it.copy(isSearching = true) }
             val prefs = container.preferencesRepository.getPreferencesOnce()
-            val result = container.weatherRepository.searchCities(query, prefs)
+            val result = container.weatherRepository.searchCities(trimmed, prefs)
             _uiState.update {
                 it.copy(
                     isSearching = false,
