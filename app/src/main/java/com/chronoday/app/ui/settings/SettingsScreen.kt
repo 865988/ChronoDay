@@ -181,9 +181,9 @@ fun SettingsScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // 1. 外观与单位
+            // 1. 外观与显示
             item {
-                SettingsSectionCard(title = "外观与单位") {
+                SettingsSectionCard(title = "外观与显示") {
                     Text("主题模式", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ThemeMode.entries.forEach { mode ->
@@ -191,6 +191,18 @@ fun SettingsScreen(
                                 selected = state.preferences.themeMode == mode,
                                 onClick = { viewModel.setThemeMode(mode) },
                                 label = { Text(mode.label) }
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(6.dp))
+                    Text("首页日历显示范围", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        com.chronoday.app.domain.model.HomeCalendarRange.entries.forEach { range ->
+                            FilterChip(
+                                selected = state.preferences.homeCalendarRange == range,
+                                onClick = { viewModel.setHomeCalendarRange(range) },
+                                label = { Text(range.label) }
                             )
                         }
                     }
@@ -353,7 +365,7 @@ fun SettingsScreen(
                     ) {
                         Column {
                             Text(
-                                text = "拾光日历 v${BuildConfig.VERSION_NAME}",
+                                text = "时光天气 v${BuildConfig.VERSION_NAME}",
                                 style = MaterialTheme.typography.bodyLarge
                             )
                             Text(

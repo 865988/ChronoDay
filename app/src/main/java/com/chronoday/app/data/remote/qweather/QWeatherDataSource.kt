@@ -1,16 +1,21 @@
 package com.chronoday.app.data.remote.qweather
 
 import com.chronoday.app.domain.model.AirQuality
+import com.chronoday.app.domain.model.AstronomyInfo
 import com.chronoday.app.domain.model.City
 import com.chronoday.app.domain.model.CurrentWeather
 import com.chronoday.app.domain.model.DailyWeather
 import com.chronoday.app.domain.model.HourlyWeather
 import com.chronoday.app.domain.model.LifeIndex
+import com.chronoday.app.domain.model.MinutelyPoint
+import com.chronoday.app.domain.model.MinutelyPrecip
 import com.chronoday.app.domain.model.WeatherAlert
 import com.chronoday.app.domain.model.WeatherBundle
 import com.chronoday.app.domain.model.WeatherCondition
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 interface QWeatherRemoteSource {
@@ -29,13 +34,17 @@ class QWeatherDataSource(
         apiHost: String
     ): WeatherBundle = coroutineScope {
         val baseUrl = normalizeHost(apiHost)
-        val locParam = city.qweatherLocationId?.takeIf { it.isNotBlank() }
-            ?: String.format(Locale.US, "%.2f,%.2f", city.longitude, city.latitude)
+        val lonLat = String.format(Locale.US, "%.2f,%.2f", city.longitude, city.latitude)
+        val locParam = city.qweatherLocationId?.takeIf { it.isNotBlank() } ?: lonLat
+        val todayYmd = LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE)
 
         val nowDeferred = async { api.getWeatherNow("$baseUrl/v7/weather/now", apiKey, locParam) }
         val hourlyDeferred = async { runCatching { api.getWeather24h("$baseUrl/v7/weather/24h", apiKey, locParam) }.getOrNull() }
         val dailyDeferred = async { runCatching { api.getWeather7d("$baseUrl/v7/weather/7d", apiKey, locParam) }.getOrNull() }
+        val minutelyDeferred = async { runCatching { api.getMinutely5m("$baseUrl/v7/minutely/5m", apiKey, lonLat) }.getOrNull() }
         val airDeferred = async { runCatching { api.getAirNow("$baseUrl/v7/air/now", apiKey, locParam) }.getOrNull() }
+        val sunDeferred = async { runCatching { api.getAstronomySun("$baseUrl/v7/astronomy/sun", apiKey, locParam, todayYmd) }.getOrNull() }
+        val moonDeferred = async { runCatching { api.getAstronomyMoon("$baseUrl/v7/astronomy/moon", apiKey, locParam, todayYmd) }.getOrNull() }
         val indicesDeferred = async { runCatching { api.getIndices1d("$baseUrl/v7/indices/1d", apiKey, locParam) }.getOrNull() }
         val warningDeferred = async { runCatching { api.getWarningNow("$baseUrl/v7/warning/now", apiKey, locParam) }.getOrNull() }
 
@@ -46,9 +55,35 @@ class QWeatherDataSource(
         val now = nowResp.now
         val hourlyList = hourlyDeferred.await()?.takeIf { it.code == "200" }?.hourly.orEmpty()
         val dailyList = dailyDeferred.await()?.takeIf { it.code == "200" }?.daily.orEmpty()
+        val minutelyResp = minutelyDeferred.await()?.takeIf { it.code == "200" }
         val airNow = airDeferred.await()?.takeIf { it.code == "200" }?.now
+        val sunResp = sunDeferred.await()?.takeIf { it.code == "200" }
+        val moonResp = moonDeferred.await()?.takeIf { it.code == "200" }
         val indicesList = indicesDeferred.await()?.takeIf { it.code == "200" }?.daily.orEmpty()
         val warningsList = warningDeferred.await()?.takeIf { it.code == "200" }?.warning.orEmpty()
+
+        val firstDaily = dailyList.firstOrNull()
+        val astronomy = AstronomyInfo(
+            sunrise = extractHourMinute(sunResp?.sunrise) ?: firstDaily?.sunrise,
+            sunset = extractHourMinute(sunResp?.sunset) ?: firstDaily?.sunset,
+            moonrise = extractHourMinute(moonResp?.moonrise) ?: firstDaily?.moonrise,
+            moonset = extractHourMinute(moonResp?.moonset) ?: firstDaily?.moonset,
+            moonPhase = moonResp?.moonPhase?.firstOrNull()?.name?.takeIf { it.isNotBlank() }
+                ?: firstDaily?.moonPhase
+        ).takeIf { !it.sunrise.isNullOrBlank() || !it.sunset.isNullOrBlank() || !it.moonPhase.isNullOrBlank() }
+
+        val minutely = minutelyResp?.takeIf { it.summary.isNotBlank() || it.minutely.isNotEmpty() }?.let { m ->
+            MinutelyPrecip(
+                summary = m.summary,
+                points = m.minutely.map { pt ->
+                    MinutelyPoint(
+                        timeIso = pt.fxTime,
+                        displayTime = extractHour(pt.fxTime),
+                        precipMm = pt.precip.toDoubleOrNull() ?: 0.0
+                    )
+                }
+            )
+        }
 
         WeatherBundle(
             cityName = city.name,
@@ -62,9 +97,13 @@ class QWeatherDataSource(
                 humidityPercent = now.humidity.toIntOrNull() ?: 0,
                 windSpeedKmh = now.windSpeed.toDoubleOrNull() ?: 0.0,
                 windDir = now.windDir,
-                uvIndex = dailyList.firstOrNull()?.uvIndex?.toDoubleOrNull(),
+                windScale = now.windScale,
+                uvIndex = firstDaily?.uvIndex?.toDoubleOrNull(),
                 visibilityKm = now.vis.toDoubleOrNull(),
                 pressureHpa = now.pressure.toDoubleOrNull(),
+                precipMm = now.precip?.toDoubleOrNull(),
+                cloudPercent = now.cloud?.toIntOrNull(),
+                dewPointC = now.dew?.toDoubleOrNull(),
                 isDay = !now.icon.startsWith("15")
             ),
             hourly = hourlyList.take(24).map { item ->
@@ -84,17 +123,30 @@ class QWeatherDataSource(
                     tempMinC = item.tempMin.toDoubleOrNull() ?: 0.0,
                     condition = mapQWeatherIcon(item.iconDay),
                     conditionText = item.textDay,
-                    uvIndexMax = item.uvIndex?.toDoubleOrNull()
+                    uvIndexMax = item.uvIndex?.toDoubleOrNull(),
+                    sunrise = item.sunrise,
+                    sunset = item.sunset,
+                    moonPhase = item.moonPhase,
+                    windDirDay = item.windDirDay,
+                    windScaleDay = item.windScaleDay,
+                    humidityPercent = item.humidity?.toIntOrNull()
                 )
             },
             airQuality = airNow?.let {
                 AirQuality(
                     aqi = it.aqi.toIntOrNull() ?: 0,
                     category = it.category.ifBlank { "良" },
+                    primary = it.primary?.takeIf { p -> p.isNotBlank() && p != "NA" },
                     pm25 = it.pm2p5?.toDoubleOrNull(),
-                    pm10 = it.pm10?.toDoubleOrNull()
+                    pm10 = it.pm10?.toDoubleOrNull(),
+                    no2 = it.no2?.toDoubleOrNull(),
+                    so2 = it.so2?.toDoubleOrNull(),
+                    co = it.co?.toDoubleOrNull(),
+                    o3 = it.o3?.toDoubleOrNull()
                 )
             },
+            minutelyPrecip = minutely,
+            astronomy = astronomy,
             lifeIndices = indicesList.map {
                 LifeIndex(
                     type = it.type,
@@ -164,6 +216,18 @@ class QWeatherDataSource(
                 fxTime.substring(tIndex + 1, tIndex + 6)
             } else {
                 fxTime.takeLast(5)
+            }
+        }
+
+        private fun extractHourMinute(iso: String?): String? {
+            if (iso.isNullOrBlank()) return null
+            val tIndex = iso.indexOf('T')
+            return if (tIndex >= 0 && iso.length >= tIndex + 6) {
+                iso.substring(tIndex + 1, tIndex + 6)
+            } else if (iso.length >= 5 && iso.contains(':')) {
+                iso.take(5)
+            } else {
+                null
             }
         }
 

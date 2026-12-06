@@ -21,7 +21,7 @@ class AnniversaryReminderWorker(
         for (item in items) {
             if (!container.anniversaryCalculator.shouldRemindToday(item, today)) continue
             val computed = container.anniversaryCalculator.compute(item, today)
-            val title = "拾光日历 · ${item.title}"
+            val title = "时光天气 · ${item.title}"
             val body = when (item.mode) {
                 AnniversaryMode.COUNTDOWN -> {
                     if (computed.isToday) {

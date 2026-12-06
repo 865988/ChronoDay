@@ -2,28 +2,29 @@ package com.chronoday.app.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Brand & Accent palette — Clean, airy Material 3 modern tones
-val BrandBlue = Color(0xFF2563EB)
+// "雨过天晴" 品牌视觉色板
+val BrandBlue = Color(0xFF1D7AFC)
 val BrandBlueDark = Color(0xFF60A5FA)
+val BrandSky = Color(0xFF0EA5E9)
 val BrandTeal = Color(0xFF0D9488)
 val BrandAmber = Color(0xFFF59E0B)
 val BrandRose = Color(0xFFE11D48)
 
-// Light Surface hierarchy
-val LightBackground = Color(0xFFF6F8FC)
+// Light Surface hierarchy — 通透晴空感画布 + 洁白卡片
+val LightBackground = Color(0xFFF0F6FF)
 val LightSurface = Color(0xFFFFFFFF)
-val LightSurfaceVariant = Color(0xFFEEF2F9)
+val LightSurfaceVariant = Color(0xFFE5EFFD)
 val LightOnSurface = Color(0xFF0F172A)
 val LightOnSurfaceVariant = Color(0xFF475569)
-val LightOutline = Color(0xFFCBD5E1)
+val LightOutline = Color(0xFFD0E0F5)
 
-// Dark Surface hierarchy
-val DarkBackground = Color(0xFF0B1120)
-val DarkSurface = Color(0xFF131C31)
-val DarkSurfaceVariant = Color(0xFF1E293B)
+// Dark Surface hierarchy — 澄澈夜空画布 + 质感深蓝卡片
+val DarkBackground = Color(0xFF0A1224)
+val DarkSurface = Color(0xFF13203B)
+val DarkSurfaceVariant = Color(0xFF1C2E50)
 val DarkOnSurface = Color(0xFFF1F5F9)
 val DarkOnSurfaceVariant = Color(0xFF94A3B8)
-val DarkOutline = Color(0xFF334155)
+val DarkOutline = Color(0xFF2B3F66)
 
 // Calendar badge accents
 val HolidayRestColor = Color(0xFF16A34A)
@@ -32,12 +33,12 @@ val WeekendTextColor = Color(0xFFEF4444)
 
 // Anniversary card preset colors
 val AnniversaryColorPresets: List<Long> = listOf(
-    0xFF2563EB, // 钴蓝
+    0xFF1D7AFC, // 晴空蓝
     0xFFE11D48, // 玫瑰红
-    0xFFF59E0B, // 暖琥珀
-    0xFF0D9488, // 青碧
-    0xFF7C3AED, // 暮紫
-    0xFF0284C7, // 天蓝
-    0xFFEA580C, // 橘橙
-    0xFF334155  // 墨灰
+    0xFFF59E0B, // 暖阳琥珀
+    0xFF0D9488, // 翡翠青
+    0xFF7C3AED, // 暮云紫
+    0xFF0284C7, // 雨后天蓝
+    0xFFEA580C, // 晚霞橙
+    0xFF334155  // 深邃岩灰
 )

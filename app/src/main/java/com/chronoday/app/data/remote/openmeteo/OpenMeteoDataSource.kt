@@ -64,10 +64,22 @@ class OpenMeteoDataSource(
                     condition = cond,
                     conditionText = cond.displayName,
                     precipProbability = d.precipitationProbabilityMax.getOrNull(i),
-                    uvIndexMax = d.uvIndexMax.getOrNull(i)
+                    uvIndexMax = d.uvIndexMax.getOrNull(i),
+                    sunrise = d.sunrise.getOrNull(i)?.substringAfter('T', "")?.take(5)?.takeIf { it.isNotBlank() },
+                    sunset = d.sunset.getOrNull(i)?.substringAfter('T', "")?.take(5)?.takeIf { it.isNotBlank() }
                 )
             }
         }.orEmpty()
+
+        val firstDaily = dailyItems.firstOrNull()
+        val astronomy = if (!firstDaily?.sunrise.isNullOrBlank() || !firstDaily?.sunset.isNullOrBlank()) {
+            com.chronoday.app.domain.model.AstronomyInfo(
+                sunrise = firstDaily?.sunrise,
+                sunset = firstDaily?.sunset
+            )
+        } else {
+            null
+        }
 
         WeatherBundle(
             cityName = city.name,
@@ -80,7 +92,7 @@ class OpenMeteoDataSource(
                 conditionText = currentCond.displayName,
                 humidityPercent = current.relativeHumidity2m,
                 windSpeedKmh = current.windSpeed10m,
-                uvIndex = dailyItems.firstOrNull()?.uvIndexMax,
+                uvIndex = firstDaily?.uvIndexMax,
                 pressureHpa = current.surfacePressure,
                 isDay = current.isDay == 1
             ),
@@ -94,6 +106,7 @@ class OpenMeteoDataSource(
                     pm10 = air.pm10
                 )
             },
+            astronomy = astronomy,
             lifeIndices = emptyList(),
             alerts = emptyList(),
             isFromCache = false

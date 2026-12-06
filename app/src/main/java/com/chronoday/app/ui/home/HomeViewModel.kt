@@ -10,6 +10,7 @@ import com.chronoday.app.domain.model.Anniversary
 import com.chronoday.app.domain.model.AnniversaryComputed
 import com.chronoday.app.domain.model.CalendarDayInfo
 import com.chronoday.app.domain.model.City
+import com.chronoday.app.domain.model.HomeCalendarRange
 import com.chronoday.app.domain.model.TemperatureUnit
 import com.chronoday.app.domain.model.WeatherBundle
 import com.chronoday.app.worker.WorkScheduler
@@ -25,10 +26,12 @@ import java.time.LocalTime
 data class HomeUiState(
     val greeting: String = "你好",
     val todayInfo: CalendarDayInfo? = null,
+    val homeCalendarRange: HomeCalendarRange = HomeCalendarRange.WEEK,
     val weekDays: List<CalendarDayInfo> = emptyList(),
-    val selectedWeekDate: LocalDate = LocalDate.now(),
-    val selectedWeekDayInfo: CalendarDayInfo? = null,
-    val weekAnniversaries: Map<LocalDate, List<Anniversary>> = emptyMap(),
+    val monthDays: List<CalendarDayInfo> = emptyList(),
+    val selectedDate: LocalDate = LocalDate.now(),
+    val selectedDayInfo: CalendarDayInfo? = null,
+    val calendarAnniversaries: Map<LocalDate, List<Anniversary>> = emptyMap(),
     val nextHighlightHint: String? = null,
     val defaultCity: City? = null,
     val weather: WeatherBundle? = null,
@@ -55,17 +58,19 @@ class HomeViewModel(
     val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
 
     private var autoLocateAttempted = false
+    private var initialRefreshDone = false
 
     init {
-        refreshCalendarWeek()
+        refreshCalendarData()
         observeData()
         checkUpdateSilently()
     }
 
-    private fun refreshCalendarWeek() {
+    private fun refreshCalendarData() {
         val today = LocalDate.now()
         val info = container.lunarCalendarEngine.getDayInfo(today, true, today)
         val weekDays = container.lunarCalendarEngine.getWeekDays(today, today)
+        val monthDays = container.lunarCalendarEngine.getMonthGrid(today.year, today.monthValue, today).days
         val nextHighlight = container.lunarCalendarEngine.getNextHighlightDay(today, 60)?.let { (name, days) ->
             when (days) {
                 0L -> "今天是 $name"
@@ -86,21 +91,28 @@ class HomeViewModel(
                 greeting = greeting,
                 todayInfo = info,
                 weekDays = weekDays,
-                selectedWeekDate = today,
-                selectedWeekDayInfo = info,
+                monthDays = monthDays,
+                selectedDate = today,
+                selectedDayInfo = info,
                 nextHighlightHint = nextHighlight
             )
         }
     }
 
-    fun selectWeekDate(date: LocalDate) {
+    fun selectDate(date: LocalDate) {
         val today = LocalDate.now()
         val info = container.lunarCalendarEngine.getDayInfo(date, true, today)
         _uiState.update {
             it.copy(
-                selectedWeekDate = date,
-                selectedWeekDayInfo = info
+                selectedDate = date,
+                selectedDayInfo = info
             )
+        }
+    }
+
+    fun setHomeCalendarRange(range: HomeCalendarRange) {
+        viewModelScope.launch {
+            container.preferencesRepository.setHomeCalendarRange(range)
         }
     }
 
@@ -121,10 +133,12 @@ class HomeViewModel(
                 val homePinned = homeVisible.filter { it.anniversary.isPinned }
                 val homeOthers = homeVisible.filterNot { it.anniversary.isPinned }
 
-                // 将纪念日映射到本周 7 天（可能跨月，覆盖本周首尾月份）
-                val weekDays = _uiState.value.weekDays
-                val weekMapped = buildMap<LocalDate, List<Anniversary>> {
-                    weekDays.map { it.date.year to it.date.monthValue }.distinct().forEach { (y, m) ->
+                // 映射当月及本周涉及的所有月份的纪念日
+                val monthYearPairs = (_uiState.value.monthDays + _uiState.value.weekDays)
+                    .map { it.date.year to it.date.monthValue }
+                    .distinct()
+                val mapped = buildMap<LocalDate, List<Anniversary>> {
+                    monthYearPairs.forEach { (y, m) ->
                         putAll(container.anniversaryCalculator.mapAnniversariesToMonth(anniversaries, y, m))
                     }
                 }
@@ -136,19 +150,23 @@ class HomeViewModel(
                     it.copy(
                         defaultCity = defaultCity,
                         temperatureUnit = prefs.temperatureUnit,
+                        homeCalendarRange = prefs.homeCalendarRange,
                         homePinnedAnniversaries = homePinned,
                         homeOtherAnniversaries = homeOthers,
-                        weekAnniversaries = weekMapped,
+                        calendarAnniversaries = mapped,
                         totalAnniversaryCount = anniversaries.size
                     )
                 }
 
-                // 首次启动时若从未定位过（只有默认预置城市），自动尝试定位到当前城市
+                // 首次启动若从未定位过，自动定位；否则每次打开 App 默认强制刷新最新天气
                 if (!autoLocateAttempted && cities.none { it.isCurrentLocation }) {
                     autoLocateAttempted = true
+                    initialRefreshDone = true
                     locateCurrentCity(silent = true)
-                } else if (defaultCity != null && (cityChanged || _uiState.value.weather == null)) {
-                    loadWeather(defaultCity, forceRefresh = false)
+                } else if (defaultCity != null && (!initialRefreshDone || cityChanged || _uiState.value.weather == null)) {
+                    val shouldForce = !initialRefreshDone
+                    initialRefreshDone = true
+                    loadWeather(defaultCity, forceRefresh = shouldForce)
                 }
             }
         }
@@ -179,9 +197,8 @@ class HomeViewModel(
                             statusMessage = if (silent) null else (err.message ?: "定位失败，请检查定位开关")
                         )
                     }
-                    // 静默定位失败时仍然加载默认城市天气
                     if (silent) {
-                        _uiState.value.defaultCity?.let { loadWeather(it, forceRefresh = false) }
+                        _uiState.value.defaultCity?.let { loadWeather(it, forceRefresh = true) }
                     }
                 }
             )

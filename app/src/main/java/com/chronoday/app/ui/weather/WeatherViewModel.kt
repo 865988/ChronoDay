@@ -64,7 +64,8 @@ class WeatherViewModel(
                     }
 
                     if (shouldFetch) {
-                        loadWeather(currentSelected, forceRefresh = false)
+                        val isFirstLoad = _uiState.value.weather == null
+                        loadWeather(currentSelected, forceRefresh = isFirstLoad)
                     }
                 }
         }

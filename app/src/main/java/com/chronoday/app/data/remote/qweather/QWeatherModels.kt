@@ -15,10 +15,14 @@ data class QWeatherNow(
     val icon: String = "100",
     val text: String = "",
     val windDir: String = "",
+    val windScale: String = "",
     val windSpeed: String = "0",
     val humidity: String = "0",
+    val precip: String? = null,
     val pressure: String = "0",
-    val vis: String = "0"
+    val vis: String = "0",
+    val cloud: String? = null,
+    val dew: String? = null
 )
 
 @Serializable
@@ -45,10 +49,18 @@ data class QWeatherDailyResponse(
 @Serializable
 data class QWeatherDailyItem(
     val fxDate: String = "",
+    val sunrise: String? = null,
+    val sunset: String? = null,
+    val moonrise: String? = null,
+    val moonset: String? = null,
+    val moonPhase: String? = null,
     val tempMax: String = "0",
     val tempMin: String = "0",
     val iconDay: String = "100",
     val textDay: String = "",
+    val windDirDay: String? = null,
+    val windScaleDay: String? = null,
+    val humidity: String? = null,
     val uvIndex: String? = null
 )
 
@@ -62,8 +74,46 @@ data class QWeatherAirResponse(
 data class QWeatherAirNow(
     val aqi: String = "0",
     val category: String = "",
+    val primary: String? = null,
     val pm2p5: String? = null,
-    val pm10: String? = null
+    val pm10: String? = null,
+    val no2: String? = null,
+    val so2: String? = null,
+    val co: String? = null,
+    val o3: String? = null
+)
+
+@Serializable
+data class QWeatherMinutelyResponse(
+    val code: String = "",
+    val summary: String = "",
+    val minutely: List<QWeatherMinutelyItem> = emptyList()
+)
+
+@Serializable
+data class QWeatherMinutelyItem(
+    val fxTime: String = "",
+    val precip: String = "0.0"
+)
+
+@Serializable
+data class QWeatherSunResponse(
+    val code: String = "",
+    val sunrise: String? = null,
+    val sunset: String? = null
+)
+
+@Serializable
+data class QWeatherMoonResponse(
+    val code: String = "",
+    val moonrise: String? = null,
+    val moonset: String? = null,
+    val moonPhase: List<QWeatherMoonPhaseItem> = emptyList()
+)
+
+@Serializable
+data class QWeatherMoonPhaseItem(
+    val name: String = ""
 )
 
 @Serializable

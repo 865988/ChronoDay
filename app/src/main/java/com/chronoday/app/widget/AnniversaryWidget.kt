@@ -72,7 +72,7 @@ private fun AnniversaryWidgetContent(
     ) {
         if (featured == null) {
             Text(
-                text = "拾光日历",
+                text = "时光天气",
                 style = TextStyle(
                     color = ColorProvider(Color.White.copy(alpha = 0.85f)),
                     fontSize = 12.sp

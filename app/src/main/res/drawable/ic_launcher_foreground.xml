@@ -1,23 +1,57 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Sun -->
+
+    <!-- 太阳外圈柔和暖光晕 -->
     <path
-        android:fillColor="#FDE047"
-        android:pathData="M68,38m-10,0a10,10 0,1 1,20 0a10,10 0,1 1,-20 0" />
-    <!-- Calendar card -->
+        android:fillColor="#38FDE047"
+        android:pathData="M54,40m-23,0a23,23 0,1 1,46 0a23,23 0,1 1,-46 0" />
     <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M30,44 C30,40.7 32.7,38 36,38 L66,38 C69.3,38 72,40.7 72,44 L72,72 C72,75.3 69.3,78 66,78 L36,78 C32.7,78 30,75.3 30,72 Z" />
-    <!-- Calendar header bar -->
+        android:fillColor="#55FEF08A"
+        android:pathData="M54,40m-18.5,0a18.5,18.5 0,1 1,37 0a18.5,18.5 0,1 1,-37 0" />
+
+    <!-- 明亮温暖的太阳主体（位于两朵白云上方） -->
+    <path android:pathData="M54,40m-14.5,0a14.5,14.5 0,1 1,29 0a14.5,14.5 0,1 1,-29 0">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="66"
+                android:endY="54"
+                android:startX="42"
+                android:startY="26"
+                android:type="linear">
+                <item android:color="#FEF08A" android:offset="0.0" />
+                <item android:color="#FACC15" android:offset="0.5" />
+                <item android:color="#F59E0B" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- 右后方较柔和的第二朵白云（透出层次感） -->
     <path
-        android:fillColor="#1E40AF"
-        android:pathData="M30,44 C30,40.7 32.7,38 36,38 L66,38 C69.3,38 72,40.7 72,44 L72,49 L30,49 Z" />
-    <!-- Highlight dot -->
+        android:fillColor="#E0F2FE"
+        android:pathData="M48,66 L76,66 C81.5,66 86,61.8 86,56.5 C86,51.6 82.2,47.6 77.3,47.1 C75.7,42.3 71.1,39 65.8,39 C59.8,39 54.8,43.4 53.9,49.2 C50.1,49.9 47.2,53.2 47.2,57.2 C47.2,62.1 51.1,66 56,66 Z" />
+
+    <!-- 左侧前方主白云底部轻阴影 -->
     <path
-        android:fillColor="#F97316"
-        android:pathData="M51,63m-7,0a7,7 0,1 1,14 0a7,7 0,1 1,-14 0" />
+        android:fillColor="#260369A1"
+        android:pathData="M29,76 L67,76 C73.2,76 78,71.4 78,65.5 C78,60 73.8,55.5 68.4,55 C66.5,49.3 61.1,45.2 54.7,45.2 C47.5,45.2 41.6,50.5 40.5,57.4 C39.6,57.1 38.6,57 37.6,57 C31.7,57 27,61.6 27,67.2 C27,72.1 30.8,76 35.8,76 Z" />
+
+    <!-- 左侧前方洁白蓬松的主白云 -->
+    <path android:pathData="M28,74 L66,74 C72.2,74 77,69.4 77,63.5 C77,58 72.8,53.5 67.4,53 C65.5,47.3 60.1,43.2 53.7,43.2 C46.5,43.2 40.6,48.5 39.5,55.4 C38.6,55.1 37.6,55 36.6,55 C30.7,55 26,59.6 26,65.2 C26,70.1 29.8,74 34.8,74 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="52"
+                android:endY="74"
+                android:startX="52"
+                android:startY="43"
+                android:type="linear">
+                <item android:color="#FFFFFF" android:offset="0.0" />
+                <item android:color="#F0F9FF" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
 </vector>

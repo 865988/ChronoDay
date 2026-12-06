@@ -26,6 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.EventAvailable
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.PushPin
@@ -195,6 +196,7 @@ private fun AnniversaryItemCard(
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     val item = computed.anniversary
     val accent = Color(item.colorHex)
 
@@ -203,7 +205,8 @@ private fun AnniversaryItemCard(
             .fillMaxWidth()
             .clickable(onClick = onToggleFormat),
         shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(
@@ -245,6 +248,23 @@ private fun AnniversaryItemCard(
                 }
 
                 Row {
+                    IconButton(
+                        onClick = {
+                            runCatching {
+                                val intent = com.chronoday.app.domain.anniversary.SystemCalendarHelper
+                                    .buildInsertCalendarEventIntent(computed)
+                                context.startActivity(intent)
+                            }
+                        },
+                        modifier = Modifier.size(34.dp)
+                    ) {
+                        Icon(
+                            Icons.Rounded.EventAvailable,
+                            contentDescription = "写入系统日历提醒",
+                            tint = MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                     IconButton(onClick = onToggleShowOnHome, modifier = Modifier.size(34.dp)) {
                         Icon(
                             Icons.Rounded.Home,

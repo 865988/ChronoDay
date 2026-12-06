@@ -44,9 +44,13 @@ data class CurrentWeather(
     val humidityPercent: Int,
     val windSpeedKmh: Double,
     val windDir: String = "",
+    val windScale: String = "",
     val uvIndex: Double? = null,
     val visibilityKm: Double? = null,
     val pressureHpa: Double? = null,
+    val precipMm: Double? = null,
+    val cloudPercent: Int? = null,
+    val dewPointC: Double? = null,
     val isDay: Boolean = true
 )
 
@@ -68,15 +72,48 @@ data class DailyWeather(
     val condition: WeatherCondition,
     val conditionText: String,
     val precipProbability: Int? = null,
-    val uvIndexMax: Double? = null
+    val uvIndexMax: Double? = null,
+    val sunrise: String? = null,
+    val sunset: String? = null,
+    val moonPhase: String? = null,
+    val windDirDay: String? = null,
+    val windScaleDay: String? = null,
+    val humidityPercent: Int? = null
 )
 
 @Serializable
 data class AirQuality(
     val aqi: Int,
     val category: String,
+    val primary: String? = null,
     val pm25: Double? = null,
-    val pm10: Double? = null
+    val pm10: Double? = null,
+    val no2: Double? = null,
+    val so2: Double? = null,
+    val co: Double? = null,
+    val o3: Double? = null
+)
+
+@Serializable
+data class MinutelyPoint(
+    val timeIso: String,
+    val displayTime: String,
+    val precipMm: Double
+)
+
+@Serializable
+data class MinutelyPrecip(
+    val summary: String,
+    val points: List<MinutelyPoint> = emptyList()
+)
+
+@Serializable
+data class AstronomyInfo(
+    val sunrise: String? = null,
+    val sunset: String? = null,
+    val moonrise: String? = null,
+    val moonset: String? = null,
+    val moonPhase: String? = null
 )
 
 @Serializable
@@ -104,6 +141,8 @@ data class WeatherBundle(
     val hourly: List<HourlyWeather> = emptyList(),
     val daily: List<DailyWeather> = emptyList(),
     val airQuality: AirQuality? = null,
+    val minutelyPrecip: MinutelyPrecip? = null,
+    val astronomy: AstronomyInfo? = null,
     val lifeIndices: List<LifeIndex> = emptyList(),
     val alerts: List<WeatherAlert> = emptyList(),
     val isFromCache: Boolean = false

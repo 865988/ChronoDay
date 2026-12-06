@@ -3,6 +3,8 @@ package com.chronoday.app.ui.weather
 import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -11,6 +13,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -20,22 +23,28 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Air
+import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.Compress
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.LocationCity
 import androidx.compose.material.icons.rounded.MyLocation
-import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.NightlightRound
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.Thermostat
+import androidx.compose.material.icons.rounded.Umbrella
+import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material.icons.rounded.WbSunny
+import androidx.compose.material.icons.rounded.WbTwilight
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -55,6 +64,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -65,26 +75,42 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.chronoday.app.data.repository.CityRepository
+import com.chronoday.app.domain.model.AirQuality
+import com.chronoday.app.domain.model.AstronomyInfo
 import com.chronoday.app.domain.model.City
 import com.chronoday.app.domain.model.DailyWeather
 import com.chronoday.app.domain.model.HourlyWeather
 import com.chronoday.app.domain.model.LifeIndex
+import com.chronoday.app.domain.model.MinutelyPrecip
 import com.chronoday.app.domain.model.TemperatureUnit
 import com.chronoday.app.domain.model.WeatherAlert
 import com.chronoday.app.domain.model.WeatherBundle
+import com.chronoday.app.ui.components.aqiColor
 import com.chronoday.app.ui.components.formatTemperature
 import com.chronoday.app.ui.components.formatUpdateTime
+import com.chronoday.app.ui.components.lifeIndexVisual
 import com.chronoday.app.ui.components.toGradientBrush
 import com.chronoday.app.ui.components.toIcon
+import com.chronoday.app.ui.components.toIconTint
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.format.DateTimeFormatter
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -106,14 +132,13 @@ fun WeatherScreen(
     val locationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) { _ ->
-        // 即使未授予硬件定位权限，也通过 IP 兜底定位所在城市
         viewModel.locateCurrentCity()
     }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("天气", style = MaterialTheme.typography.titleLarge) },
+                title = { Text("时光天气", style = MaterialTheme.typography.titleLarge) },
                 actions = {
                     IconButton(
                         onClick = {
@@ -142,159 +167,185 @@ fun WeatherScreen(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         containerColor = MaterialTheme.colorScheme.background
     ) { innerPadding ->
-        LazyColumn(
+        PullToRefreshBox(
+            isRefreshing = state.isLoading,
+            onRefresh = viewModel::refresh,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .padding(innerPadding)
         ) {
-            // 城市切换 Chips
-            if (state.cities.isNotEmpty()) {
-                item {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(state.cities, key = { it.id }) { city ->
-                            FilterChip(
-                                selected = city.id == state.selectedCity?.id,
-                                onClick = { viewModel.selectCity(city) },
-                                label = {
-                                    Text(if (city.isCurrentLocation) "定位·${city.name}" else city.name)
-                                }
-                            )
-                        }
-                    }
-                }
-            }
-
-            if (state.isLocating) {
-                item {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                            Spacer(Modifier.width(10.dp))
-                            Text("正在获取当前定位...", style = MaterialTheme.typography.bodyMedium)
-                        }
-                    }
-                }
-            }
-
-            if (state.errorMessage != null && state.weather == null) {
-                item {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(20.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
-                    ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            Text(
-                                text = state.errorMessage ?: "加载失败",
-                                color = MaterialTheme.colorScheme.onErrorContainer
-                            )
-                            Spacer(Modifier.height(8.dp))
-                            TextButton(onClick = viewModel::refresh) {
-                                Text("点击重试")
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                // 城市切换 Chips
+                if (state.cities.isNotEmpty()) {
+                    item {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(state.cities, key = { it.id }) { city ->
+                                FilterChip(
+                                    selected = city.id == state.selectedCity?.id,
+                                    onClick = { viewModel.selectCity(city) },
+                                    label = {
+                                        Text(if (city.isCurrentLocation) "定位·${city.name}" else city.name)
+                                    }
+                                )
                             }
                         }
                     }
                 }
-            }
 
-            val weather = state.weather
-            if (weather == null && state.isLoading) {
-                item {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(220.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        CircularProgressIndicator()
-                    }
-                }
-            } else if (weather != null) {
-                // 1. 动态渐变天气主卡片
-                item {
-                    WeatherHeroCard(
-                        weather = weather,
-                        unit = state.temperatureUnit,
-                        isLoading = state.isLoading,
-                        onRefresh = viewModel::refresh
-                    )
-                }
-
-                // 2. 天气预警横幅（和风天气模式）
-                if (weather.alerts.isNotEmpty()) {
-                    items(weather.alerts) { alert ->
-                        WeatherAlertCard(alert)
-                    }
-                }
-
-                // 3. 未来 24 小时逐小时预报
-                if (weather.hourly.isNotEmpty()) {
-                    item {
-                        HourlyForecastCard(
-                            hourly = weather.hourly,
-                            unit = state.temperatureUnit
-                        )
-                    }
-                }
-
-                // 4. 未来 7 天预报
-                if (weather.daily.isNotEmpty()) {
-                    item {
-                        DailyForecastCard(
-                            daily = weather.daily,
-                            unit = state.temperatureUnit
-                        )
-                    }
-                }
-
-                // 5. 空气质量与详细指标宫格
-                item {
-                    WeatherMetricsGrid(weather = weather, unit = state.temperatureUnit)
-                }
-
-                // 6. 生活指数（和风天气模式）或引导配置提示
-                if (weather.lifeIndices.isNotEmpty()) {
-                    item {
-                        LifeIndicesCard(indices = weather.lifeIndices)
-                    }
-                } else if (!state.isQWeatherConfigured) {
+                if (state.isLocating) {
                     item {
                         Card(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable(onClick = onOpenSettings),
-                            shape = RoundedCornerShape(18.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(16.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                         ) {
                             Row(
-                                modifier = Modifier.padding(16.dp),
+                                modifier = Modifier.padding(14.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text("当前使用 Open-Meteo 免费数据源", style = MaterialTheme.typography.titleMedium)
-                                    Spacer(Modifier.height(4.dp))
-                                    Text(
-                                        "前往设置页配置和风天气 API Key，可解锁生活指数与天气预警。",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                Icon(Icons.Rounded.Settings, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                                Spacer(Modifier.width(10.dp))
+                                Text("正在定位当前城市...", style = MaterialTheme.typography.bodyMedium)
                             }
                         }
                     }
                 }
-            }
 
-            item { Spacer(modifier = Modifier.height(16.dp)) }
+                if (state.errorMessage != null && state.weather == null) {
+                    item {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(20.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
+                        ) {
+                            Column(modifier = Modifier.padding(16.dp)) {
+                                Text(
+                                    text = state.errorMessage ?: "加载失败",
+                                    color = MaterialTheme.colorScheme.onErrorContainer
+                                )
+                                Spacer(Modifier.height(8.dp))
+                                TextButton(onClick = viewModel::refresh) {
+                                    Text("点击重试")
+                                }
+                            }
+                        }
+                    }
+                }
+
+                val weather = state.weather
+                if (weather == null && state.isLoading) {
+                    item {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(220.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            CircularProgressIndicator()
+                        }
+                    }
+                } else if (weather != null) {
+                    // 1. 沉浸式渐变天气主卡片
+                    item {
+                        WeatherHeroCard(
+                            weather = weather,
+                            unit = state.temperatureUnit
+                        )
+                    }
+
+                    // 2. 天气预警横幅（和风天气）
+                    if (weather.alerts.isNotEmpty()) {
+                        items(weather.alerts) { alert ->
+                            WeatherAlertCard(alert)
+                        }
+                    }
+
+                    // 3. 分钟级降水卡片（和风天气 /v7/minutely/5m）
+                    weather.minutelyPrecip?.let { minutely ->
+                        item {
+                            MinutelyPrecipCard(minutely = minutely)
+                        }
+                    }
+
+                    // 4. 未来 24 小时逐小时预报
+                    if (weather.hourly.isNotEmpty()) {
+                        item {
+                            HourlyForecastCard(
+                                hourly = weather.hourly,
+                                unit = state.temperatureUnit
+                            )
+                        }
+                    }
+
+                    // 5. 未来 7 天预报（带温度渐变条）
+                    if (weather.daily.isNotEmpty()) {
+                        item {
+                            DailyForecastCard(
+                                daily = weather.daily,
+                                unit = state.temperatureUnit
+                            )
+                        }
+                    }
+
+                    // 6. 空气质量 AQI 详情卡片
+                    weather.airQuality?.let { air ->
+                        item {
+                            AirQualityDetailCard(air = air)
+                        }
+                    }
+
+                    // 7. 日出日落天文弧线 + 月相卡片
+                    weather.astronomy?.let { astro ->
+                        item {
+                            AstronomyCard(astronomy = astro)
+                        }
+                    }
+
+                    // 8. 详细气象指标宫格（湿度/风力/体感/紫外线/气压/能见度）
+                    item {
+                        WeatherMetricsGrid(weather = weather, unit = state.temperatureUnit)
+                    }
+
+                    // 9. 生活指数双列彩色卡片（和风天气）或配置提示
+                    if (weather.lifeIndices.isNotEmpty()) {
+                        item {
+                            LifeIndicesGridCard(indices = weather.lifeIndices)
+                        }
+                    } else if (!state.isQWeatherConfigured) {
+                        item {
+                            Card(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable(onClick = onOpenSettings),
+                                shape = RoundedCornerShape(20.dp),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(16.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text("当前使用 Open-Meteo 免费数据源", style = MaterialTheme.typography.titleMedium)
+                                        Spacer(Modifier.height(4.dp))
+                                        Text(
+                                            "前往设置页配置和风天气 Key，可解锁分钟级降水、完整空气污染物、月相与 8 项生活指数。",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    Icon(Icons.Rounded.Settings, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                item { Spacer(modifier = Modifier.height(20.dp)) }
+            }
         }
     }
 
@@ -323,18 +374,30 @@ fun WeatherScreen(
 @Composable
 private fun WeatherHeroCard(
     weather: WeatherBundle,
-    unit: TemperatureUnit,
-    isLoading: Boolean,
-    onRefresh: () -> Unit
+    unit: TemperatureUnit
 ) {
+    val todayDaily = weather.daily.firstOrNull()
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(28.dp))
             .background(weather.current.condition.toGradientBrush(weather.current.isDay))
-            .padding(22.dp)
     ) {
-        Column {
+        // 顶部柔和装饰光晕
+        Canvas(modifier = Modifier.matchParentSize()) {
+            drawCircle(
+                color = Color.White.copy(alpha = 0.14f),
+                radius = size.width * 0.36f,
+                center = Offset(size.width * 0.88f, size.height * 0.18f)
+            )
+            drawCircle(
+                color = Color.White.copy(alpha = 0.08f),
+                radius = size.width * 0.28f,
+                center = Offset(size.width * 0.12f, size.height * 0.92f)
+            )
+        }
+
+        Column(modifier = Modifier.padding(22.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -344,12 +407,13 @@ private fun WeatherHeroCard(
                     Text(
                         text = weather.cityName,
                         style = MaterialTheme.typography.headlineMedium,
-                        color = Color.White
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold
                     )
                     Spacer(Modifier.width(8.dp))
                     Surface(
-                        color = Color.White.copy(alpha = 0.2f),
-                        shape = RoundedCornerShape(8.dp)
+                        color = Color.White.copy(alpha = 0.22f),
+                        shape = RoundedCornerShape(10.dp)
                     ) {
                         Text(
                             text = weather.providerName,
@@ -359,15 +423,18 @@ private fun WeatherHeroCard(
                         )
                     }
                 }
-                IconButton(onClick = onRefresh) {
-                    if (isLoading) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
+                weather.airQuality?.let { aqi ->
+                    Surface(
+                        color = aqiColor(aqi.aqi).copy(alpha = 0.88f),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text(
+                            text = "空气${aqi.category} ${aqi.aqi}",
+                            style = MaterialTheme.typography.labelSmall,
                             color = Color.White,
-                            strokeWidth = 2.dp
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
                         )
-                    } else {
-                        Icon(Icons.Rounded.Refresh, contentDescription = "刷新", tint = Color.White)
                     }
                 }
             }
@@ -385,27 +452,143 @@ private fun WeatherHeroCard(
                         style = MaterialTheme.typography.displayLarge,
                         color = Color.White
                     )
+                    val highLow = todayDaily?.let {
+                        " · ${formatTemperature(it.tempMinC, unit)} ~ ${formatTemperature(it.tempMaxC, unit)}"
+                    }.orEmpty()
                     Text(
-                        text = "${weather.current.conditionText} · 体感 ${formatTemperature(weather.current.feelsLikeC, unit)}",
+                        text = "${weather.current.conditionText}$highLow",
                         style = MaterialTheme.typography.titleMedium,
-                        color = Color.White.copy(alpha = 0.92f)
+                        color = Color.White.copy(alpha = 0.94f)
                     )
                 }
                 Icon(
                     imageVector = weather.current.condition.toIcon(weather.current.isDay),
                     contentDescription = weather.current.conditionText,
                     tint = Color.White,
-                    modifier = Modifier.size(68.dp)
+                    modifier = Modifier.size(72.dp)
                 )
             }
 
-            Spacer(Modifier.height(14.dp))
-            val cacheText = if (weather.isFromCache) "（离线缓存）" else ""
+            Spacer(Modifier.height(16.dp))
+
+            // 玻璃态快捷摘要胶囊
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                val windText = buildString {
+                    if (weather.current.windDir.isNotBlank()) append(weather.current.windDir)
+                    if (weather.current.windScale.isNotBlank()) {
+                        append("${weather.current.windScale}级")
+                    } else {
+                        append("${weather.current.windSpeedKmh.toInt()}km/h")
+                    }
+                }
+                HeroGlassPill("体感 ${formatTemperature(weather.current.feelsLikeC, unit)}", Modifier.weight(1f))
+                HeroGlassPill("湿度 ${weather.current.humidityPercent}%", Modifier.weight(1f))
+                HeroGlassPill(windText.ifBlank { "微风" }, Modifier.weight(1f))
+            }
+
+            Spacer(Modifier.height(10.dp))
+            val cacheText = if (weather.isFromCache) "（离线缓存）" else " · 下拉可刷新"
             Text(
                 text = "更新于 ${formatUpdateTime(weather.updatedAtEpochMs)}$cacheText",
-                style = MaterialTheme.typography.labelMedium,
-                color = Color.White.copy(alpha = 0.8f)
+                style = MaterialTheme.typography.labelSmall,
+                color = Color.White.copy(alpha = 0.78f)
             )
+        }
+    }
+}
+
+@Composable
+private fun HeroGlassPill(text: String, modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier,
+        color = Color.White.copy(alpha = 0.18f),
+        shape = RoundedCornerShape(12.dp)
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelMedium,
+            color = Color.White,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+        )
+    }
+}
+
+@Composable
+private fun MinutelyPrecipCard(minutely: MinutelyPrecip) {
+    val maxPrecip = (minutely.points.maxOfOrNull { it.precipMm } ?: 0.0).coerceAtLeast(0.1)
+    val hasRain = minutely.points.any { it.precipMm > 0.0 }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFF0284C7).copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Rounded.Umbrella,
+                        contentDescription = null,
+                        tint = Color(0xFF0284C7),
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                Spacer(Modifier.width(10.dp))
+                Column {
+                    Text("未来 2 小时分钟级降水", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        text = minutely.summary.ifBlank { if (hasRain) "未来两小时预计有降水" else "未来两小时无降水" },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            if (hasRain && minutely.points.isNotEmpty()) {
+                Spacer(Modifier.height(14.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(54.dp),
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    verticalAlignment = Alignment.Bottom
+                ) {
+                    minutely.points.take(24).forEach { pt ->
+                        val ratio = (pt.precipMm / maxPrecip).toFloat().coerceIn(0.06f, 1f)
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight(if (pt.precipMm > 0.0) ratio else 0.08f)
+                                .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
+                                .background(
+                                    if (pt.precipMm > 0.0) Color(0xFF0EA5E9)
+                                    else MaterialTheme.colorScheme.surfaceVariant
+                                )
+                        )
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("现在", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("1 小时后", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("2 小时后", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
         }
     }
 }
@@ -415,7 +598,8 @@ private fun WeatherAlertCard(alert: WeatherAlert) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFFFEF3C7))
+        colors = CardDefaults.cardColors(containerColor = Color(0xFFFEF3C7)),
+        border = BorderStroke(1.dp, Color(0xFFF59E0B).copy(alpha = 0.5f))
     ) {
         Row(
             modifier = Modifier.padding(14.dp),
@@ -439,7 +623,7 @@ private fun WeatherAlertCard(alert: WeatherAlert) {
                     text = alert.text,
                     style = MaterialTheme.typography.bodyMedium,
                     color = Color(0xFF78350F),
-                    maxLines = 3,
+                    maxLines = 4,
                     overflow = TextOverflow.Ellipsis
                 )
             }
@@ -455,41 +639,49 @@ private fun HourlyForecastCard(
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
-            Text("24 小时预报", style = MaterialTheme.typography.titleMedium)
+            Text("24 小时逐小时预报", style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(14.dp))
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(hourly) { item ->
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.width(54.dp)
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                        shape = RoundedCornerShape(16.dp)
                     ) {
-                        Text(
-                            text = item.displayHour,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Icon(
-                            imageVector = item.condition.toIcon(true),
-                            contentDescription = item.conditionText,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(24.dp)
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            text = formatTemperature(item.tempC, unit),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        item.precipProbability?.takeIf { it > 0 }?.let { pop ->
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier
+                                .width(64.dp)
+                                .padding(vertical = 10.dp, horizontal = 6.dp)
+                        ) {
                             Text(
-                                text = "$pop%",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary
+                                text = item.displayHour,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                            Spacer(Modifier.height(8.dp))
+                            Icon(
+                                imageVector = item.condition.toIcon(true),
+                                contentDescription = item.conditionText,
+                                tint = item.condition.toIconTint(true),
+                                modifier = Modifier.size(24.dp)
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                text = formatTemperature(item.tempC, unit),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            item.precipProbability?.takeIf { it > 0 }?.let { pop ->
+                                Text(
+                                    text = "$pop%",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color(0xFF0284C7)
+                                )
+                            }
                         }
                     }
                 }
@@ -503,44 +695,82 @@ private fun DailyForecastCard(
     daily: List<DailyWeather>,
     unit: TemperatureUnit
 ) {
+    val globalMin = daily.minOfOrNull { it.tempMinC } ?: 0.0
+    val globalMax = daily.maxOfOrNull { it.tempMaxC } ?: 30.0
+    val span = (globalMax - globalMin).coerceAtLeast(1.0)
+
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Text("未来 7 天预报", style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(10.dp))
             daily.forEachIndexed { index, item ->
+                val startFrac = ((item.tempMinC - globalMin) / span).toFloat().coerceIn(0f, 0.85f)
+                val widthFrac = ((item.tempMaxC - item.tempMinC) / span).toFloat().coerceIn(0.15f, 1f - startFrac)
+
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 9.dp),
+                        .padding(vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
                         text = formatDailyDateLabel(item.dateIso, index),
                         style = MaterialTheme.typography.bodyLarge,
-                        modifier = Modifier.width(74.dp)
+                        fontWeight = if (index == 0) FontWeight.SemiBold else FontWeight.Normal,
+                        modifier = Modifier.width(56.dp)
                     )
                     Icon(
                         imageVector = item.condition.toIcon(true),
                         contentDescription = item.conditionText,
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = item.condition.toIconTint(true),
                         modifier = Modifier.size(22.dp)
                     )
-                    Spacer(Modifier.width(10.dp))
+                    Spacer(Modifier.width(8.dp))
                     Text(
                         text = item.conditionText,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.width(58.dp),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "${formatTemperature(item.tempMinC, unit)} / ${formatTemperature(item.tempMaxC, unit)}",
-                        style = MaterialTheme.typography.titleMedium
+                        text = formatTemperature(item.tempMinC, unit),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.width(34.dp)
+                    )
+                    // 温度区间渐变条
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(startFrac + widthFrac)
+                                .fillMaxHeight()
+                                .padding(start = (startFrac * 80).dp)
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(
+                                    Brush.horizontalGradient(
+                                        listOf(Color(0xFF38BDF8), Color(0xFFF59E0B), Color(0xFFFB7185))
+                                    )
+                                )
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = formatTemperature(item.tempMaxC, unit),
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.SemiBold
                     )
                 }
                 if (index < daily.lastIndex) {
@@ -552,48 +782,295 @@ private fun DailyForecastCard(
 }
 
 @Composable
+private fun AirQualityDetailCard(air: AirQuality) {
+    val color = aqiColor(air.aqi)
+    val progress = (air.aqi / 300f).coerceIn(0.04f, 1f)
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("空气质量", style = MaterialTheme.typography.titleMedium)
+                    air.primary?.let { primary ->
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = "首要污染物 $primary",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                Surface(
+                    color = color.copy(alpha = 0.16f),
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Text(
+                        text = "${air.aqi} · ${air.category}",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = color,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
+            }
+
+            // AQI 彩虹渐变进度条
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(8.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(
+                                Color(0xFF16A34A),
+                                Color(0xFFEAB308),
+                                Color(0xFFF97316),
+                                Color(0xFFEF4444),
+                                Color(0xFF9333EA)
+                            )
+                        )
+                    )
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(progress)
+                        .fillMaxHeight()
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .size(10.dp)
+                            .clip(CircleShape)
+                            .background(Color.White)
+                    )
+                }
+            }
+
+            // 细分污染物宫格
+            val pollutants = buildList {
+                air.pm25?.let { add("PM2.5" to "${it.toInt()}") }
+                air.pm10?.let { add("PM10" to "${it.toInt()}") }
+                air.o3?.let { add("O₃" to "${it.toInt()}") }
+                air.no2?.let { add("NO₂" to "${it.toInt()}") }
+                air.so2?.let { add("SO₂" to "${it.toInt()}") }
+                air.co?.let { add("CO" to "$it") }
+            }
+            if (pollutants.isNotEmpty()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    pollutants.take(6).forEach { (label, value) ->
+                        Surface(
+                            modifier = Modifier.weight(1f),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(vertical = 8.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(value, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AstronomyCard(astronomy: AstronomyInfo) {
+    val sunProgress = computeSunProgress(astronomy.sunrise, astronomy.sunset)
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("日出日落与天文", style = MaterialTheme.typography.titleMedium)
+                astronomy.moonPhase?.let { phase ->
+                    Surface(
+                        color = Color(0xFF6366F1).copy(alpha = 0.14f),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                Icons.Rounded.NightlightRound,
+                                contentDescription = null,
+                                tint = Color(0xFF6366F1),
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = phase,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(0xFF6366F1),
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 日出日落太阳轨迹弧线 Canvas
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(82.dp)
+                    .padding(horizontal = 16.dp)
+            ) {
+                val arcWidth = size.width
+                val arcHeight = size.height * 1.45f
+                val topLeft = Offset(0f, size.height - arcHeight / 2f)
+                val arcSize = Size(arcWidth, arcHeight)
+
+                // 地平线
+                drawLine(
+                    color = Color(0xFFCBD5E1),
+                    start = Offset(0f, size.height - 4f),
+                    end = Offset(size.width, size.height - 4f),
+                    strokeWidth = 2f
+                )
+                // 完整虚线轨迹
+                drawArc(
+                    color = Color(0xFFF59E0B).copy(alpha = 0.35f),
+                    startAngle = 180f,
+                    sweepAngle = 180f,
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = arcSize,
+                    style = Stroke(
+                        width = 4f,
+                        cap = StrokeCap.Round,
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 10f))
+                    )
+                )
+                // 已走过的金色实线轨迹
+                if (sunProgress > 0f) {
+                    drawArc(
+                        color = Color(0xFFF59E0B),
+                        startAngle = 180f,
+                        sweepAngle = 180f * sunProgress,
+                        useCenter = false,
+                        topLeft = topLeft,
+                        size = arcSize,
+                        style = Stroke(width = 5f, cap = StrokeCap.Round)
+                    )
+                    // 太阳当前位置光点
+                    val angleRad = PI * (1.0 - sunProgress)
+                    val cx = arcWidth / 2f + (arcWidth / 2f) * cos(angleRad).toFloat()
+                    val cy = (size.height) - (arcHeight / 2f) * sin(angleRad).toFloat()
+                    drawCircle(color = Color(0x44F59E0B), radius = 16f, center = Offset(cx, cy))
+                    drawCircle(color = Color(0xFFF59E0B), radius = 9f, center = Offset(cx, cy))
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.WbTwilight, contentDescription = null, tint = Color(0xFFF59E0B), modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("日出 ${astronomy.sunrise ?: "--:--"}", style = MaterialTheme.typography.bodyMedium)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("日落 ${astronomy.sunset ?: "--:--"}", style = MaterialTheme.typography.bodyMedium)
+                    Spacer(Modifier.width(6.dp))
+                    Icon(Icons.Rounded.WbTwilight, contentDescription = null, tint = Color(0xFFEA580C), modifier = Modifier.size(18.dp))
+                }
+            }
+
+            if (!astronomy.moonrise.isNullOrBlank() || !astronomy.moonset.isNullOrBlank()) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "月出 ${astronomy.moonrise ?: "--:--"}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = "月落 ${astronomy.moonset ?: "--:--"}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun WeatherMetricsGrid(
     weather: WeatherBundle,
     unit: TemperatureUnit
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            MetricTile(
-                modifier = Modifier.weight(1f),
-                icon = Icons.Rounded.WaterDrop,
-                label = "相对湿度",
-                value = "${weather.current.humidityPercent}%"
-            )
-            MetricTile(
-                modifier = Modifier.weight(1f),
-                icon = Icons.Rounded.Air,
-                label = if (weather.current.windDir.isNotBlank()) weather.current.windDir else "风速",
-                value = "${weather.current.windSpeedKmh.toInt()} km/h"
-            )
+    val c = weather.current
+    val tiles = buildList {
+        add(Triple(Icons.Rounded.WaterDrop to Color(0xFF0284C7), "相对湿度", "${c.humidityPercent}%"))
+        val windVal = if (c.windScale.isNotBlank()) "${c.windScale} 级 (${c.windSpeedKmh.toInt()} km/h)" else "${c.windSpeedKmh.toInt()} km/h"
+        add(Triple(Icons.Rounded.Air to Color(0xFF0D9488), c.windDir.ifBlank { "风速" }, windVal))
+        add(Triple(Icons.Rounded.Thermostat to Color(0xFFEA580C), "体感温度", formatTemperature(c.feelsLikeC, unit, withUnit = true)))
+        add(Triple(Icons.Rounded.WbSunny to Color(0xFFF59E0B), "紫外线指数", c.uvIndex?.let { "${it.toInt()} 级" } ?: "--"))
+        c.pressureHpa?.let {
+            add(Triple(Icons.Rounded.Compress to Color(0xFF7C3AED), "大气压强", "${it.toInt()} hPa"))
         }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            MetricTile(
-                modifier = Modifier.weight(1f),
-                icon = Icons.Rounded.Thermostat,
-                label = "体感温度",
-                value = formatTemperature(weather.current.feelsLikeC, unit, withUnit = true)
-            )
-            val aqiText = weather.airQuality?.let { "${it.aqi} · ${it.category}" }
-                ?: weather.current.uvIndex?.let { "UV ${it.toInt()}" }
-                ?: "--"
-            val aqiLabel = if (weather.airQuality != null) "空气质量 AQI" else "紫外线指数"
-            MetricTile(
-                modifier = Modifier.weight(1f),
-                icon = Icons.Rounded.WbSunny,
-                label = aqiLabel,
-                value = aqiText
-            )
+        c.visibilityKm?.let {
+            add(Triple(Icons.Rounded.Visibility to Color(0xFF2563EB), "能见度", "${it.toInt()} km"))
+        }
+        c.cloudPercent?.let {
+            add(Triple(Icons.Rounded.Cloud to Color(0xFF64748B), "云量", "$it%"))
+        }
+        c.dewPointC?.let {
+            add(Triple(Icons.Rounded.WaterDrop to Color(0xFF06B6D4), "露点温度", formatTemperature(it, unit, withUnit = true)))
+        }
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        tiles.chunked(2).forEach { rowItems ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                rowItems.forEach { (iconPair, label, value) ->
+                    MetricTile(
+                        modifier = Modifier.weight(1f),
+                        icon = iconPair.first,
+                        iconTint = iconPair.second,
+                        label = label,
+                        value = value
+                    )
+                }
+                if (rowItems.size == 1) {
+                    Spacer(Modifier.weight(1f))
+                }
+            }
         }
     }
 }
@@ -602,68 +1079,118 @@ private fun WeatherMetricsGrid(
 private fun MetricTile(
     modifier: Modifier = Modifier,
     icon: ImageVector,
+    iconTint: Color,
     label: String,
     value: String
 ) {
     Card(
         modifier = modifier,
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(Modifier.width(6.dp))
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(iconTint.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = iconTint,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
                 Text(
                     text = label,
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(10.dp))
             Text(
                 text = value,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
 }
 
 @Composable
-private fun LifeIndicesCard(indices: List<LifeIndex>) {
+private fun LifeIndicesGridCard(indices: List<LifeIndex>) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("生活指数", style = MaterialTheme.typography.titleMedium)
-            indices.forEach { item ->
-                Column {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(item.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                        Text(
-                            item.category,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary
-                        )
+            indices.chunked(2).forEach { row ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    row.forEach { item ->
+                        val (icon, tint) = lifeIndexVisual(item.type)
+                        Surface(
+                            modifier = Modifier.weight(1f),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                            shape = RoundedCornerShape(16.dp)
+                        ) {
+                            Column(modifier = Modifier.padding(12.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(26.dp)
+                                            .clip(CircleShape)
+                                            .background(tint.copy(alpha = 0.16f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(15.dp))
+                                    }
+                                    Spacer(Modifier.width(8.dp))
+                                    Column {
+                                        Text(
+                                            text = item.name.removeSuffix("指数"),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1
+                                        )
+                                        Text(
+                                            text = item.category,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = tint,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                                if (item.description.isNotBlank()) {
+                                    Spacer(Modifier.height(6.dp))
+                                    Text(
+                                        text = item.description,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
                     }
-                    if (item.description.isNotBlank()) {
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = item.description,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                    if (row.size == 1) {
+                        Spacer(Modifier.weight(1f))
                     }
                 }
             }
@@ -806,4 +1333,23 @@ private fun formatDailyDateLabel(dateIso: String, index: Int): String {
         val date = LocalDate.parse(dateIso)
         date.format(DateTimeFormatter.ofPattern("MM/dd"))
     }.getOrElse { dateIso.takeLast(5) }
+}
+
+private fun computeSunProgress(sunrise: String?, sunset: String?): Float {
+    val rise = parseHm(sunrise) ?: return 0.5f
+    val set = parseHm(sunset) ?: return 0.5f
+    val now = LocalTime.now().toSecondOfDay()
+    val riseSec = rise.toSecondOfDay()
+    val setSec = set.toSecondOfDay()
+    if (setSec <= riseSec) return 0.5f
+    return ((now - riseSec).toFloat() / (setSec - riseSec).toFloat()).coerceIn(0f, 1f)
+}
+
+private fun parseHm(hm: String?): LocalTime? {
+    if (hm.isNullOrBlank()) return null
+    val parts = hm.split(":")
+    if (parts.size < 2) return null
+    val h = parts[0].toIntOrNull() ?: return null
+    val m = parts[1].toIntOrNull() ?: return null
+    return runCatching { LocalTime.of(h, m) }.getOrNull()
 }

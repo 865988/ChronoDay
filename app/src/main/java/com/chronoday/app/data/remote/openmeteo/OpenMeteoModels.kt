@@ -36,7 +36,9 @@ data class OpenMeteoDaily(
     @SerialName("temperature_2m_max") val temperature2mMax: List<Double> = emptyList(),
     @SerialName("temperature_2m_min") val temperature2mMin: List<Double> = emptyList(),
     @SerialName("precipitation_probability_max") val precipitationProbabilityMax: List<Int?> = emptyList(),
-    @SerialName("uv_index_max") val uvIndexMax: List<Double?> = emptyList()
+    @SerialName("uv_index_max") val uvIndexMax: List<Double?> = emptyList(),
+    val sunrise: List<String?> = emptyList(),
+    val sunset: List<String?> = emptyList()
 )
 
 @Serializable

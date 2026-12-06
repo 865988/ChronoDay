@@ -61,6 +61,12 @@ class SettingsViewModel(
         }
     }
 
+    fun setHomeCalendarRange(range: com.chronoday.app.domain.model.HomeCalendarRange) {
+        viewModelScope.launch {
+            container.preferencesRepository.setHomeCalendarRange(range)
+        }
+    }
+
     fun saveQWeatherConfig(apiKey: String, apiHost: String) {
         viewModelScope.launch {
             container.preferencesRepository.updateQWeatherConfig(apiKey, apiHost)
@@ -109,7 +115,7 @@ class SettingsViewModel(
         val sent = NotificationHelper.sendAnniversaryNotification(
             context = container.appContext,
             notificationId = 9999,
-            title = "拾光日历 · 测试通知",
+            title = "时光天气 · 测试通知",
             body = "纪念日与倒计时本地通知运行正常！"
         )
         _uiState.update {

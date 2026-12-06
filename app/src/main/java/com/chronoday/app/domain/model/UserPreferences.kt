@@ -16,9 +16,17 @@ enum class TemperatureUnit(val label: String, val symbol: String) {
 }
 
 @Serializable
+enum class HomeCalendarRange(val label: String) {
+    DAY("一天"),
+    WEEK("一周"),
+    MONTH("一个月")
+}
+
+@Serializable
 data class UserPreferences(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val temperatureUnit: TemperatureUnit = TemperatureUnit.CELSIUS,
+    val homeCalendarRange: HomeCalendarRange = HomeCalendarRange.WEEK,
     val qweatherApiKey: String = "",
     val qweatherApiHost: String = "devapi.qweather.com",
     val reminderHour: Int = 9,
