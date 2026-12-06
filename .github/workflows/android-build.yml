@@ -57,14 +57,13 @@ jobs:
           test -f "$APK_PATH"
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)
           "$APKSIGNER" verify --print-certs "$APK_PATH"
-          SHORT_SHA="${GITHUB_SHA::7}"
-          cp "$APK_PATH" "app/build/outputs/apk/release/ChronoDay-release-${SHORT_SHA}.apk"
+          cp "$APK_PATH" "app/build/outputs/apk/release/时光天气.apk"
 
       - name: Upload Signed APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ChronoDay-signed-apk-${{ github.run_number }}
-          path: app/build/outputs/apk/release/ChronoDay-release-*.apk
+          name: 时光天气-${{ github.run_number }}
+          path: app/build/outputs/apk/release/时光天气.apk
           retention-days: 30
 
       - name: Publish Latest Release on main
@@ -73,8 +72,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           SHORT_SHA="${GITHUB_SHA::7}"
-          APK_FILE="app/build/outputs/apk/release/ChronoDay-release-${SHORT_SHA}.apk"
+          APK_FILE="app/build/outputs/apk/release/时光天气.apk"
           TAG="build-${{ github.run_number }}-${SHORT_SHA}"
           gh release create "$TAG" "$APK_FILE" \
-            --title "ChronoDay Build #${{ github.run_number }} (${SHORT_SHA})" \
+            --title "时光天气 Build #${{ github.run_number }} (${SHORT_SHA})" \
             --notes "自动构建的已签名 Release APK（Commit: \`${GITHUB_SHA}\`）。直接下载附件即可在 Android 13–16 设备上安装或覆盖升级。"
