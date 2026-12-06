@@ -239,10 +239,24 @@ fun WeatherScreen(
                     ) {
                         state.availableUpdate?.let { release ->
                             item {
+                                val context = androidx.compose.ui.platform.LocalContext.current
                                 Card(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clickable(onClick = onOpenSettings),
+                                        .clickable {
+                                            runCatching {
+                                                val targetUrl = release.apkDownloadUrl?.takeIf { it.isNotBlank() } ?: release.htmlUrl
+                                                if (targetUrl.isNotBlank()) {
+                                                    context.startActivity(
+                                                        android.content.Intent(
+                                                            android.content.Intent.ACTION_VIEW,
+                                                            android.net.Uri.parse(targetUrl)
+                                                        )
+                                                    )
+                                                }
+                                            }
+                                            viewModel.dismissUpdateBanner()
+                                        },
                                     shape = RoundedCornerShape(18.dp),
                                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
                                 ) {
@@ -268,7 +282,7 @@ fun WeatherScreen(
                                                 overflow = TextOverflow.Ellipsis
                                             )
                                             Text(
-                                                text = "点击前往设置页查看，通过浏览器打开下载",
+                                                text = "点击直接通过浏览器下载安装包",
                                                 style = MaterialTheme.typography.labelMedium,
                                                 color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
                                             )

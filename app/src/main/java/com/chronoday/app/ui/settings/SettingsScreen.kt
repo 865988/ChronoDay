@@ -689,7 +689,7 @@ fun SettingsScreen(
             release = release,
             onOpenBrowser = {
                 runCatching {
-                    val targetUrl = release.htmlUrl.ifBlank { release.apkDownloadUrl.orEmpty() }
+                    val targetUrl = release.apkDownloadUrl?.takeIf { it.isNotBlank() } ?: release.htmlUrl
                     if (targetUrl.isNotBlank()) {
                         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)))
                     }
@@ -733,7 +733,7 @@ private fun UpdateAvailableDialog(
         },
         confirmButton = {
             Button(onClick = onOpenBrowser) {
-                Text("浏览器打开")
+                Text("浏览器下载")
             }
         },
         dismissButton = {
