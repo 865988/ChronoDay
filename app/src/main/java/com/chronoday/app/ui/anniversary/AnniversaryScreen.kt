@@ -167,7 +167,6 @@ fun AnniversaryScreen(
                 items(state.filteredItems, key = { it.anniversary.id }) { computed ->
                     AnniversaryItemCard(
                         computed = computed,
-                        onToggleShowOnHome = { viewModel.toggleShowOnHome(computed.anniversary) },
                         onTogglePin = { viewModel.togglePinned(computed.anniversary) },
                         onToggleFormat = { viewModel.toggleDisplayFormat(computed.anniversary) },
                         onEdit = { viewModel.openEditEditor(computed.anniversary) },
@@ -214,7 +213,6 @@ fun AnniversaryScreen(
 @Composable
 private fun AnniversaryItemCard(
     computed: AnniversaryComputed,
-    onToggleShowOnHome: () -> Unit,
     onTogglePin: () -> Unit,
     onToggleFormat: () -> Unit,
     onEdit: () -> Unit,
@@ -440,7 +438,6 @@ private fun AnniversaryEditorSheet(
     var category by remember { mutableStateOf(initial.category) }
     var displayFormat by remember { mutableStateOf(initial.displayFormat) }
     var isPinned by remember { mutableStateOf(initial.isPinned) }
-    var showOnHome by remember { mutableStateOf(initial.showOnHome) }
     var colorHex by remember { mutableLongStateOf(initial.colorHex) }
     var syncToSystemCalendar by remember { mutableStateOf(false) }
     var reminderEnabled by remember { mutableStateOf(initial.reminderEnabled) }
@@ -712,7 +709,6 @@ private fun AnniversaryEditorSheet(
                             category = category,
                             displayFormat = displayFormat,
                             isPinned = isPinned,
-                            showOnHome = showOnHome,
                             colorHex = colorHex,
                             reminderEnabled = reminderEnabled,
                             reminderDaysBefore = reminderDaysBefore

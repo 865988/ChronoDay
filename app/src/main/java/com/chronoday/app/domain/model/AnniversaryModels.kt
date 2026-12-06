@@ -18,12 +18,12 @@ enum class RepeatType(val label: String) {
 
 @Serializable
 enum class AnniversaryCategory(val label: String, val defaultColorHex: Long) {
-    GRADUATION("毕业", 0xFF2563EB),
-    LOVE("恋爱婚姻", 0xFFE11D48),
-    BIRTHDAY("生日", 0xFFF59E0B),
-    WORK("工作学习", 0xFF0D9488),
-    LIFE("生活", 0xFF7C3AED),
-    CUSTOM("自定义", 0xFF475569)
+    GRADUATION("毕业", 0xFF6B8BA4),
+    LOVE("恋爱婚姻", 0xFFC48B9F),
+    BIRTHDAY("生日", 0xFFC49A76),
+    WORK("工作学习", 0xFF7A9E87),
+    LIFE("生活", 0xFF9A8EB8),
+    CUSTOM("自定义", 0xFF7E8794)
 }
 
 @Serializable
@@ -49,7 +49,6 @@ data class Anniversary(
     val category: AnniversaryCategory = AnniversaryCategory.LIFE,
     val displayFormat: DisplayFormat = DisplayFormat.DAYS_ONLY,
     val isPinned: Boolean = false,
-    val showOnHome: Boolean = true,
     val colorHex: Long = category.defaultColorHex,
     val reminderEnabled: Boolean = false,
     val reminderDaysBefore: Int = 0,

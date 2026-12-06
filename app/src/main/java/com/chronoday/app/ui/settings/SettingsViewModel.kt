@@ -7,7 +7,6 @@ import com.chronoday.app.data.update.AppReleaseInfo
 import com.chronoday.app.data.update.UpdateCheckResult
 import com.chronoday.app.di.AppContainer
 import com.chronoday.app.domain.backup.RestoreMode
-import com.chronoday.app.domain.model.HomeCalendarRange
 import com.chronoday.app.domain.model.TemperatureUnit
 import com.chronoday.app.domain.model.ThemeMode
 import com.chronoday.app.domain.model.UserPreferences
@@ -93,12 +92,6 @@ class SettingsViewModel(
         viewModelScope.launch {
             container.preferencesRepository.setTemperatureUnit(unit)
             WorkScheduler.triggerImmediateWidgetRefresh(container.appContext)
-        }
-    }
-
-    fun setHomeCalendarRange(range: HomeCalendarRange) {
-        viewModelScope.launch {
-            container.preferencesRepository.setHomeCalendarRange(range)
         }
     }
 
@@ -237,15 +230,45 @@ class SettingsViewModel(
         _uiState.update { it.copy(availableUpdate = null) }
     }
 
+    fun toggleOptionalTab(route: String, enabled: Boolean) {
+        viewModelScope.launch {
+            val prefs = container.preferencesRepository.getPreferencesOnce()
+            val updatedHidden = if (enabled) {
+                prefs.hiddenTabs - route
+            } else {
+                (prefs.hiddenTabs + route).distinct()
+            }
+            container.preferencesRepository.setOptionalTabConfig(prefs.optionalTabOrder, updatedHidden)
+        }
+    }
+
+    fun moveOptionalTab(route: String, moveUp: Boolean) {
+        viewModelScope.launch {
+            val prefs = container.preferencesRepository.getPreferencesOnce()
+            val list = prefs.optionalTabOrder.toMutableList()
+            val idx = list.indexOf(route)
+            if (idx < 0) return@launch
+            val targetIdx = if (moveUp) idx - 1 else idx + 1
+            if (targetIdx !in list.indices) return@launch
+            val item = list.removeAt(idx)
+            list.add(targetIdx, item)
+            container.preferencesRepository.setOptionalTabConfig(list, prefs.hiddenTabs)
+        }
+    }
+
     suspend fun buildBackupJson(includeApiKey: Boolean = true): String {
         val anniversaries = container.anniversaryRepository.getAllOnce()
         val cities = container.cityRepository.getAllOnce()
+        val notes = container.noteRepository.getAllNotesOnce()
+        val customTemplates = container.noteRepository.getAllCustomTemplatesOnce()
         val prefs = container.preferencesRepository.getPreferencesOnce()
         return container.backupManager.exportToJson(
             anniversaries = anniversaries,
             cities = cities,
             preferences = prefs,
-            includeApiKey = includeApiKey
+            includeApiKey = includeApiKey,
+            notes = notes,
+            customNoteTemplates = customTemplates
         )
     }
 
@@ -256,6 +279,8 @@ class SettingsViewModel(
                 onSuccess = { payload ->
                     container.anniversaryRepository.restore(payload.anniversaries, mode)
                     container.cityRepository.restore(payload.cities, mode)
+                    container.noteRepository.restoreNotes(payload.notes, mode)
+                    container.noteRepository.restoreCustomTemplates(payload.customNoteTemplates, mode)
                     payload.preferences?.let { restoredPrefs ->
                         container.preferencesRepository.applyRestoredPreferences(restoredPrefs)
                         WorkScheduler.scheduleDailyAnniversaryReminder(
@@ -273,7 +298,7 @@ class SettingsViewModel(
                     val modeLabel = if (mode == RestoreMode.OVERWRITE) "覆盖还原" else "合并导入"
                     _uiState.update {
                         it.copy(
-                            statusMessage = "${modeLabel}成功：恢复 ${payload.anniversaries.size} 条纪念日、${payload.cities.size} 个城市及全部关键设置"
+                            statusMessage = "${modeLabel}成功：恢复 ${payload.anniversaries.size} 条纪念日、${payload.notes.size} 条记事、${payload.cities.size} 个城市及全部设置"
                         )
                     }
                 },

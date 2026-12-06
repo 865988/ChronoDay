@@ -10,7 +10,6 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.chronoday.app.domain.model.AppThemePreset
-import com.chronoday.app.domain.model.HomeCalendarRange
 import com.chronoday.app.domain.model.TemperatureUnit
 import com.chronoday.app.domain.model.ThemeMode
 import com.chronoday.app.domain.model.UserPreferences
@@ -29,7 +28,6 @@ class UserPreferencesRepository(private val context: Context) {
         val GLASS_CARD_OPACITY = floatPreferencesKey("glass_card_opacity")
         val CUSTOM_WALLPAPER_PATH = stringPreferencesKey("custom_wallpaper_path")
         val TEMP_UNIT = stringPreferencesKey("temperature_unit")
-        val HOME_CALENDAR_RANGE = stringPreferencesKey("home_calendar_range")
         val QWEATHER_API_KEY = stringPreferencesKey("qweather_api_key")
         val QWEATHER_API_HOST = stringPreferencesKey("qweather_api_host")
         val REMINDER_HOUR = intPreferencesKey("reminder_hour")
@@ -38,9 +36,24 @@ class UserPreferencesRepository(private val context: Context) {
         val MORNING_WEATHER_HOUR = intPreferencesKey("morning_weather_hour")
         val WEATHER_ANIMATION_ENABLED = booleanPreferencesKey("weather_animation_enabled")
         val DYNAMIC_WEATHER_ICON_ENABLED = booleanPreferencesKey("dynamic_weather_icon_enabled")
+        val OPTIONAL_TAB_ORDER = stringPreferencesKey("optional_tab_order")
+        val HIDDEN_TABS = stringPreferencesKey("hidden_tabs")
     }
 
     val preferencesFlow: Flow<UserPreferences> = context.dataStore.data.map { prefs ->
+        val rawOrder = prefs[Keys.OPTIONAL_TAB_ORDER]
+            ?.split(",")
+            ?.map { it.trim() }
+            ?.filter { it in UserPreferences.DEFAULT_OPTIONAL_TABS }
+            .orEmpty()
+        val normalizedOrder = (rawOrder + UserPreferences.DEFAULT_OPTIONAL_TABS).distinct()
+        val normalizedHidden = prefs[Keys.HIDDEN_TABS]
+            ?.split(",")
+            ?.map { it.trim() }
+            ?.filter { it in UserPreferences.DEFAULT_OPTIONAL_TABS }
+            ?.distinct()
+            .orEmpty()
+
         UserPreferences(
             themeMode = runCatching {
                 ThemeMode.valueOf(prefs[Keys.THEME_MODE] ?: ThemeMode.SYSTEM.name)
@@ -54,9 +67,6 @@ class UserPreferencesRepository(private val context: Context) {
             temperatureUnit = runCatching {
                 TemperatureUnit.valueOf(prefs[Keys.TEMP_UNIT] ?: TemperatureUnit.CELSIUS.name)
             }.getOrDefault(TemperatureUnit.CELSIUS),
-            homeCalendarRange = runCatching {
-                HomeCalendarRange.valueOf(prefs[Keys.HOME_CALENDAR_RANGE] ?: HomeCalendarRange.WEEK.name)
-            }.getOrDefault(HomeCalendarRange.WEEK),
             qweatherApiKey = prefs[Keys.QWEATHER_API_KEY] ?: "",
             qweatherApiHost = prefs[Keys.QWEATHER_API_HOST] ?: "devapi.qweather.com",
             reminderHour = prefs[Keys.REMINDER_HOUR] ?: 9,
@@ -64,7 +74,9 @@ class UserPreferencesRepository(private val context: Context) {
             morningWeatherAlertEnabled = prefs[Keys.MORNING_WEATHER_ENABLED] ?: false,
             morningWeatherHour = prefs[Keys.MORNING_WEATHER_HOUR] ?: 7,
             weatherAnimationEnabled = prefs[Keys.WEATHER_ANIMATION_ENABLED] ?: true,
-            dynamicWeatherIconEnabled = prefs[Keys.DYNAMIC_WEATHER_ICON_ENABLED] ?: true
+            dynamicWeatherIconEnabled = prefs[Keys.DYNAMIC_WEATHER_ICON_ENABLED] ?: true,
+            optionalTabOrder = normalizedOrder,
+            hiddenTabs = normalizedHidden
         )
     }
 
@@ -94,16 +106,22 @@ class UserPreferencesRepository(private val context: Context) {
         context.dataStore.edit { it[Keys.TEMP_UNIT] = unit.name }
     }
 
-    suspend fun setHomeCalendarRange(range: HomeCalendarRange) {
-        context.dataStore.edit { it[Keys.HOME_CALENDAR_RANGE] = range.name }
-    }
-
     suspend fun setWeatherAnimationEnabled(enabled: Boolean) {
         context.dataStore.edit { it[Keys.WEATHER_ANIMATION_ENABLED] = enabled }
     }
 
     suspend fun setDynamicWeatherIconEnabled(enabled: Boolean) {
         context.dataStore.edit { it[Keys.DYNAMIC_WEATHER_ICON_ENABLED] = enabled }
+    }
+
+    suspend fun setOptionalTabConfig(order: List<String>, hidden: List<String>) {
+        val normalizedOrder = (order.filter { it in UserPreferences.DEFAULT_OPTIONAL_TABS } +
+            UserPreferences.DEFAULT_OPTIONAL_TABS).distinct()
+        val normalizedHidden = hidden.filter { it in UserPreferences.DEFAULT_OPTIONAL_TABS }.distinct()
+        context.dataStore.edit {
+            it[Keys.OPTIONAL_TAB_ORDER] = normalizedOrder.joinToString(",")
+            it[Keys.HIDDEN_TABS] = normalizedHidden.joinToString(",")
+        }
     }
 
     suspend fun setMorningWeatherAlert(enabled: Boolean, hour: Int) {
@@ -132,19 +150,23 @@ class UserPreferencesRepository(private val context: Context) {
     }
 
     suspend fun applyRestoredPreferences(prefs: UserPreferences) {
+        val normalizedOrder = (prefs.optionalTabOrder.filter { it in UserPreferences.DEFAULT_OPTIONAL_TABS } +
+            UserPreferences.DEFAULT_OPTIONAL_TABS).distinct()
+        val normalizedHidden = prefs.hiddenTabs.filter { it in UserPreferences.DEFAULT_OPTIONAL_TABS }.distinct()
         context.dataStore.edit {
             it[Keys.THEME_MODE] = prefs.themeMode.name
             it[Keys.THEME_PRESET] = prefs.themePreset.name
             it[Keys.GLASS_BLUR_DP] = prefs.glassBlurDp.coerceIn(0f, 36f)
             it[Keys.GLASS_CARD_OPACITY] = prefs.glassCardOpacity.coerceIn(0.45f, 0.95f)
             it[Keys.TEMP_UNIT] = prefs.temperatureUnit.name
-            it[Keys.HOME_CALENDAR_RANGE] = prefs.homeCalendarRange.name
             it[Keys.REMINDER_HOUR] = prefs.reminderHour.coerceIn(0, 23)
             it[Keys.REMINDER_MINUTE] = prefs.reminderMinute.coerceIn(0, 59)
             it[Keys.MORNING_WEATHER_ENABLED] = prefs.morningWeatherAlertEnabled
             it[Keys.MORNING_WEATHER_HOUR] = prefs.morningWeatherHour.coerceIn(5, 22)
             it[Keys.WEATHER_ANIMATION_ENABLED] = prefs.weatherAnimationEnabled
             it[Keys.DYNAMIC_WEATHER_ICON_ENABLED] = prefs.dynamicWeatherIconEnabled
+            it[Keys.OPTIONAL_TAB_ORDER] = normalizedOrder.joinToString(",")
+            it[Keys.HIDDEN_TABS] = normalizedHidden.joinToString(",")
             if (prefs.qweatherApiKey.isNotBlank()) {
                 it[Keys.QWEATHER_API_KEY] = prefs.qweatherApiKey.trim()
             }

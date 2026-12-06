@@ -2,6 +2,8 @@ package com.chronoday.app.domain.backup
 
 import com.chronoday.app.domain.model.Anniversary
 import com.chronoday.app.domain.model.City
+import com.chronoday.app.domain.model.NoteItem
+import com.chronoday.app.domain.model.NoteTemplate
 import com.chronoday.app.domain.model.UserPreferences
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -13,10 +15,12 @@ data class ChronoDayBackupPayload(
     val exportedAtEpochMs: Long = System.currentTimeMillis(),
     val anniversaries: List<Anniversary> = emptyList(),
     val cities: List<City> = emptyList(),
+    val notes: List<NoteItem> = emptyList(),
+    val customNoteTemplates: List<NoteTemplate> = emptyList(),
     val preferences: UserPreferences? = null
 ) {
     companion object {
-        const val CURRENT_SCHEMA_VERSION = 1
+        const val CURRENT_SCHEMA_VERSION = 2
     }
 }
 
@@ -36,7 +40,9 @@ class BackupManager {
         anniversaries: List<Anniversary>,
         cities: List<City>,
         preferences: UserPreferences,
-        includeApiKey: Boolean = false
+        includeApiKey: Boolean = false,
+        notes: List<NoteItem> = emptyList(),
+        customNoteTemplates: List<NoteTemplate> = emptyList()
     ): String {
         val sanitizedPrefs = if (includeApiKey) {
             preferences
@@ -48,6 +54,8 @@ class BackupManager {
             exportedAtEpochMs = System.currentTimeMillis(),
             anniversaries = anniversaries,
             cities = cities,
+            notes = notes,
+            customNoteTemplates = customNoteTemplates,
             preferences = sanitizedPrefs
         )
         return json.encodeToString(payload)
@@ -56,8 +64,8 @@ class BackupManager {
     fun parseBackupJson(rawJson: String): Result<ChronoDayBackupPayload> {
         return runCatching {
             val payload = json.decodeFromString<ChronoDayBackupPayload>(rawJson)
-            require(payload.schemaVersion in 1..ChronoDayBackupPayload.CURRENT_SCHEMA_VERSION) {
-                "不支持的备份文件版本: ${payload.schemaVersion}"
+            require(payload.schemaVersion == ChronoDayBackupPayload.CURRENT_SCHEMA_VERSION) {
+                "不支持的备份文件版本: ${payload.schemaVersion}（当前需要 v${ChronoDayBackupPayload.CURRENT_SCHEMA_VERSION}）"
             }
             payload
         }

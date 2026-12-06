@@ -16,13 +16,6 @@ enum class TemperatureUnit(val label: String, val symbol: String) {
 }
 
 @Serializable
-enum class HomeCalendarRange(val label: String) {
-    DAY("一天"),
-    WEEK("一周"),
-    MONTH("一个月")
-}
-
-@Serializable
 enum class AppThemePreset(val label: String) {
     MIST_BLUE("雾霭蓝"),
     SAGE_GREEN("鼠尾草"),
@@ -40,7 +33,6 @@ data class UserPreferences(
     val glassCardOpacity: Float = 0.74f,
     val customWallpaperPath: String = "",
     val temperatureUnit: TemperatureUnit = TemperatureUnit.CELSIUS,
-    val homeCalendarRange: HomeCalendarRange = HomeCalendarRange.WEEK,
     val qweatherApiKey: String = "",
     val qweatherApiHost: String = "devapi.qweather.com",
     val reminderHour: Int = 9,
@@ -48,8 +40,14 @@ data class UserPreferences(
     val morningWeatherAlertEnabled: Boolean = false,
     val morningWeatherHour: Int = 7,
     val weatherAnimationEnabled: Boolean = true,
-    val dynamicWeatherIconEnabled: Boolean = true
+    val dynamicWeatherIconEnabled: Boolean = true,
+    val optionalTabOrder: List<String> = DEFAULT_OPTIONAL_TABS,
+    val hiddenTabs: List<String> = emptyList()
 ) {
     val isQWeatherConfigured: Boolean
         get() = qweatherApiKey.isNotBlank() && qweatherApiHost.isNotBlank()
+
+    companion object {
+        val DEFAULT_OPTIONAL_TABS: List<String> = listOf("calendar", "anniversary", "notes")
+    }
 }

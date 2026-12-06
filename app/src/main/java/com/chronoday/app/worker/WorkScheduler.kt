@@ -90,4 +90,13 @@ object WorkScheduler {
             .build()
         WorkManager.getInstance(context).enqueue(request)
     }
+
+    fun schedulePeriodicNoteReminders(context: Context) {
+        val request = PeriodicWorkRequestBuilder<NoteReminderWorker>(15, TimeUnit.MINUTES).build()
+        WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+            "chronoday_note_periodic_reminders",
+            ExistingPeriodicWorkPolicy.KEEP,
+            request
+        )
+    }
 }

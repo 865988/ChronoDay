@@ -34,6 +34,7 @@ class ChronoDayApplication : Application() {
                 hour = prefs.morningWeatherHour
             )
             WorkScheduler.schedulePeriodicWidgetRefresh(this@ChronoDayApplication)
+            WorkScheduler.schedulePeriodicNoteReminders(this@ChronoDayApplication)
         }
     }
 }

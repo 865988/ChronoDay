@@ -342,6 +342,127 @@ fun SettingsScreen(
                 }
             }
 
+            // 1.2 底部导航栏管理（天气固定首位，其余模块自由开关与排序）
+            item {
+                val tabLabelMap = mapOf(
+                    "calendar" to "万年历",
+                    "anniversary" to "纪念日",
+                    "notes" to "记事本"
+                )
+                SettingsSectionCard(title = "底部导航栏管理") {
+                    Text(
+                        text = "「天气」固定为默认首页，其余页面可自由开启/隐藏并调整显示顺序。",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    // 固定首位：天气
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("1. 天气", style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            "默认首页 · 固定首位",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+
+                    val order = state.preferences.optionalTabOrder
+                    order.forEachIndexed { idx, route ->
+                        val label = tabLabelMap[route] ?: route
+                        val enabled = route !in state.preferences.hiddenTabs
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "${idx + 2}. $label",
+                                style = MaterialTheme.typography.bodyLarge,
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButton(
+                                onClick = { viewModel.moveOptionalTab(route, moveUp = true) },
+                                enabled = idx > 0,
+                                contentPadding = PaddingValues(horizontal = 6.dp)
+                            ) {
+                                Text("上移")
+                            }
+                            TextButton(
+                                onClick = { viewModel.moveOptionalTab(route, moveUp = false) },
+                                enabled = idx < order.lastIndex,
+                                contentPadding = PaddingValues(horizontal = 6.dp)
+                            ) {
+                                Text("下移")
+                            }
+                            androidx.compose.material3.Switch(
+                                checked = enabled,
+                                onCheckedChange = { checked -> viewModel.toggleOptionalTab(route, checked) }
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 1.5 桌面小组件一键添加
+            item {
+                val pinWidget: (Class<*>, String) -> Unit = { receiverClass, label ->
+                    val manager = android.appwidget.AppWidgetManager.getInstance(context)
+                    if (manager.isRequestPinAppWidgetSupported) {
+                        val provider = android.content.ComponentName(context, receiverClass)
+                        val ok = manager.requestPinAppWidget(provider, null, null)
+                        scope.launch {
+                            snackbarHostState.showSnackbar(
+                                if (ok) "请在系统弹窗中确认将「$label」添加到桌面"
+                                else "桌面暂未响应，请在桌面长按 → 安卓小部件/窗口小工具中添加"
+                            )
+                        }
+                    } else {
+                        scope.launch {
+                            snackbarHostState.showSnackbar("当前桌面不支持一键添加，请在桌面长按 → 安卓小部件/窗口小工具中添加「时光天气」")
+                        }
+                    }
+                }
+                SettingsSectionCard(title = "桌面小组件") {
+                    Text(
+                        text = "一键将小组件固定到手机桌面（也可在桌面长按 → 安卓小部件 / 窗口小工具中手动添加）。",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = {
+                                pinWidget(
+                                    com.chronoday.app.widget.WeatherDateWidgetReceiver::class.java,
+                                    "今日天气与日期"
+                                )
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("添加天气小组件")
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                pinWidget(
+                                    com.chronoday.app.widget.AnniversaryWidgetReceiver::class.java,
+                                    "置顶纪念日"
+                                )
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("添加纪念日小组件")
+                        }
+                    }
+                }
+            }
+
             // 2. 和风天气数据源配置
             item {
                 SettingsSectionCard(title = "天气数据源（和风天气 / Open-Meteo）") {

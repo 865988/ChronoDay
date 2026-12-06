@@ -50,6 +50,8 @@ class AppContainer(context: Context) {
     val database: ChronoDayDatabase = ChronoDayDatabase.getInstance(appContext)
     val preferencesRepository: UserPreferencesRepository = UserPreferencesRepository(appContext)
     val anniversaryRepository: AnniversaryRepository = AnniversaryRepository(database.anniversaryDao())
+    val noteRepository: com.chronoday.app.data.repository.NoteRepository =
+        com.chronoday.app.data.repository.NoteRepository(database.noteDao(), database.noteTemplateDao())
     val cityRepository: CityRepository = CityRepository(database.cityDao())
     val weatherRepository: WeatherRepository = WeatherRepository(
         qWeatherSource = qWeatherDataSource,
