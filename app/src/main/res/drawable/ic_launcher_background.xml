@@ -5,7 +5,7 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- 雨过天晴：澄澈天空蓝到通透青蓝的柔和渐变 -->
+    <!-- 雨过天晴：左上微凉雨后蓝，右下渐变为刚放晴的明亮暖晴蓝 -->
     <path android:pathData="M0,0h108v108h-108z">
         <aapt:attr name="android:fillColor">
             <gradient
@@ -14,14 +14,14 @@
                 android:startX="0"
                 android:startY="0"
                 android:type="linear">
-                <item android:color="#1D8FE1" android:offset="0.0" />
-                <item android:color="#38BDF8" android:offset="0.55" />
-                <item android:color="#7DD3FC" android:offset="1.0" />
+                <item android:color="#2563EB" android:offset="0.0" />
+                <item android:color="#38BDF8" android:offset="0.58" />
+                <item android:color="#93E5FF" android:offset="1.0" />
             </gradient>
         </aapt:attr>
     </path>
-    <!-- 顶部淡淡的晴空柔光 -->
+    <!-- 右上角太阳方向散开的微光 -->
     <path
-        android:fillColor="#26FFFFFF"
-        android:pathData="M54,34m-38,0a38,38 0,1 1,76 0a38,38 0,1 1,-76 0" />
+        android:fillColor="#2EFFFBEB"
+        android:pathData="M68,38m-34,0a34,34 0,1 1,68 0a34,34 0,1 1,-68 0" />
 </vector>

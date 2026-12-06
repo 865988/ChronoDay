@@ -6,51 +6,47 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- 太阳外圈柔和暖光晕 -->
+    <!-- 太阳外圈柔暖晨光晕（偏右上，正从云后探出） -->
     <path
         android:fillColor="#38FDE047"
-        android:pathData="M54,40m-23,0a23,23 0,1 1,46 0a23,23 0,1 1,-46 0" />
+        android:pathData="M64,43m-22,0a22,22 0,1 1,44 0a22,22 0,1 1,-44 0" />
     <path
-        android:fillColor="#55FEF08A"
-        android:pathData="M54,40m-18.5,0a18.5,18.5 0,1 1,37 0a18.5,18.5 0,1 1,-37 0" />
+        android:fillColor="#59FEF08A"
+        android:pathData="M64,43m-17.5,0a17.5,17.5 0,1 1,35 0a17.5,17.5 0,1 1,-35 0" />
 
-    <!-- 明亮温暖的太阳主体（位于两朵白云上方） -->
-    <path android:pathData="M54,40m-14.5,0a14.5,14.5 0,1 1,29 0a14.5,14.5 0,1 1,-29 0">
+    <!-- 明亮温暖的太阳主体 -->
+    <path android:pathData="M64,43m-14,0a14,14 0,1 1,28 0a14,14 0,1 1,-28 0">
         <aapt:attr name="android:fillColor">
             <gradient
-                android:endX="66"
-                android:endY="54"
-                android:startX="42"
-                android:startY="26"
+                android:endX="76"
+                android:endY="56"
+                android:startX="52"
+                android:startY="30"
                 android:type="linear">
-                <item android:color="#FEF08A" android:offset="0.0" />
-                <item android:color="#FACC15" android:offset="0.5" />
+                <item android:color="#FEF9C3" android:offset="0.0" />
+                <item android:color="#FACC15" android:offset="0.52" />
                 <item android:color="#F59E0B" android:offset="1.0" />
             </gradient>
         </aapt:attr>
     </path>
 
-    <!-- 右后方较柔和的第二朵白云（透出层次感） -->
-    <path
-        android:fillColor="#E0F2FE"
-        android:pathData="M48,66 L76,66 C81.5,66 86,61.8 86,56.5 C86,51.6 82.2,47.6 77.3,47.1 C75.7,42.3 71.1,39 65.8,39 C59.8,39 54.8,43.4 53.9,49.2 C50.1,49.9 47.2,53.2 47.2,57.2 C47.2,62.1 51.1,66 56,66 Z" />
-
-    <!-- 左侧前方主白云底部轻阴影 -->
+    <!-- 一朵蓬松洁白的云朵底部轻投影（稍微遮挡太阳左下方，雨过初晴感） -->
     <path
         android:fillColor="#260369A1"
-        android:pathData="M29,76 L67,76 C73.2,76 78,71.4 78,65.5 C78,60 73.8,55.5 68.4,55 C66.5,49.3 61.1,45.2 54.7,45.2 C47.5,45.2 41.6,50.5 40.5,57.4 C39.6,57.1 38.6,57 37.6,57 C31.7,57 27,61.6 27,67.2 C27,72.1 30.8,76 35.8,76 Z" />
+        android:pathData="M34,76 L71,76 C77.6,76 83,70.9 83,64.6 C83,58.8 78.5,54 72.7,53.4 C70.6,47.3 64.8,42.8 57.9,42.8 C50.1,42.8 43.7,48.5 42.6,56 C41.6,55.7 40.5,55.5 39.4,55.5 C33.1,55.5 28,60.3 28,66.2 C28,71.6 30.7,76 34,76 Z" />
 
-    <!-- 左侧前方洁白蓬松的主白云 -->
-    <path android:pathData="M28,74 L66,74 C72.2,74 77,69.4 77,63.5 C77,58 72.8,53.5 67.4,53 C65.5,47.3 60.1,43.2 53.7,43.2 C46.5,43.2 40.6,48.5 39.5,55.4 C38.6,55.1 37.6,55 36.6,55 C30.7,55 26,59.6 26,65.2 C26,70.1 29.8,74 34.8,74 Z">
+    <!-- 单朵蓬松洁白主白云（柔和顶部高光到底部微青白渐变） -->
+    <path android:pathData="M33,74 L70,74 C76.6,74 82,68.9 82,62.6 C82,56.8 77.5,52 71.7,51.4 C69.6,45.3 63.8,40.8 56.9,40.8 C49.1,40.8 42.7,46.5 41.6,54 C40.6,53.7 39.5,53.5 38.4,53.5 C32.1,53.5 27,58.3 27,64.2 C27,69.6 29.7,74 33,74 Z">
         <aapt:attr name="android:fillColor">
             <gradient
-                android:endX="52"
+                android:endX="54"
                 android:endY="74"
-                android:startX="52"
-                android:startY="43"
+                android:startX="54"
+                android:startY="41"
                 android:type="linear">
                 <item android:color="#FFFFFF" android:offset="0.0" />
-                <item android:color="#F0F9FF" android:offset="1.0" />
+                <item android:color="#F0F9FF" android:offset="0.72" />
+                <item android:color="#E0F2FE" android:offset="1.0" />
             </gradient>
         </aapt:attr>
     </path>

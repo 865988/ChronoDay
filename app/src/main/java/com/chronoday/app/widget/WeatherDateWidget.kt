@@ -44,7 +44,7 @@ import kotlin.math.roundToInt
 
 class RefreshWeatherWidgetAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
-        WorkScheduler.triggerImmediateWidgetRefresh(context)
+        WorkScheduler.triggerImmediateWidgetRefresh(context, forceRefresh = true)
     }
 }
 
@@ -56,7 +56,9 @@ class WeatherDateWidget : GlanceAppWidget() {
         val dayInfo = app.container.lunarCalendarEngine.getDayInfo(today, true, today)
         val defaultCity = app.container.cityRepository.ensureDefaultCity()
         val prefs = app.container.preferencesRepository.getPreferencesOnce()
-        val weather = app.container.weatherRepository.getCachedWeather(defaultCity.id)
+        val weather = kotlinx.coroutines.withTimeoutOrNull(8_000L) {
+            app.container.weatherRepository.getWeather(defaultCity, prefs, forceRefresh = false).getOrNull()
+        } ?: app.container.weatherRepository.getCachedWeather(defaultCity.id)
 
         provideContent {
             GlanceTheme {

@@ -102,10 +102,24 @@ private fun AnniversaryWidgetContent(
             ) {
                 Text(
                     text = featured.anniversary.category.label,
+                    modifier = GlanceModifier.defaultWeight(),
                     style = TextStyle(
                         color = ColorProvider(Color.White.copy(alpha = 0.85f)),
                         fontSize = 11.sp
                     )
+                )
+                Text(
+                    text = "↻",
+                    style = TextStyle(
+                        color = ColorProvider(Color.White),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    modifier = GlanceModifier
+                        .cornerRadius(8.dp)
+                        .background(ColorProvider(Color.White.copy(alpha = 0.2f)))
+                        .clickable(androidx.glance.appwidget.action.actionRunCallback<RefreshWeatherWidgetAction>())
+                        .padding(horizontal = 6.dp, vertical = 1.dp)
                 )
             }
             Spacer(modifier = GlanceModifier.height(4.dp))

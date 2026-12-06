@@ -168,7 +168,7 @@ class SettingsViewModel(
         _uiState.update { it.copy(availableUpdate = null) }
     }
 
-    suspend fun buildBackupJson(): String {
+    suspend fun buildBackupJson(includeApiKey: Boolean = true): String {
         val anniversaries = container.anniversaryRepository.getAllOnce()
         val cities = container.cityRepository.getAllOnce()
         val prefs = container.preferencesRepository.getPreferencesOnce()
@@ -176,24 +176,35 @@ class SettingsViewModel(
             anniversaries = anniversaries,
             cities = cities,
             preferences = prefs,
-            includeApiKey = false
+            includeApiKey = includeApiKey
         )
     }
 
-    fun importBackupJson(rawJson: String, mode: RestoreMode = RestoreMode.MERGE) {
+    fun importBackupJson(rawJson: String, mode: RestoreMode = RestoreMode.OVERWRITE) {
         viewModelScope.launch {
             val parsed = container.backupManager.parseBackupJson(rawJson)
             parsed.fold(
                 onSuccess = { payload ->
                     container.anniversaryRepository.restore(payload.anniversaries, mode)
                     container.cityRepository.restore(payload.cities, mode)
-                    payload.preferences?.let {
-                        container.preferencesRepository.applyRestoredPreferences(it)
+                    payload.preferences?.let { restoredPrefs ->
+                        container.preferencesRepository.applyRestoredPreferences(restoredPrefs)
+                        WorkScheduler.scheduleDailyAnniversaryReminder(
+                            context = container.appContext,
+                            hour = restoredPrefs.reminderHour,
+                            minute = restoredPrefs.reminderMinute
+                        )
+                        WorkScheduler.scheduleMorningWeatherAlert(
+                            context = container.appContext,
+                            enabled = restoredPrefs.morningWeatherAlertEnabled,
+                            hour = restoredPrefs.morningWeatherHour
+                        )
                     }
-                    WorkScheduler.triggerImmediateWidgetRefresh(container.appContext)
+                    WorkScheduler.triggerImmediateWidgetRefresh(container.appContext, forceRefresh = true)
+                    val modeLabel = if (mode == RestoreMode.OVERWRITE) "覆盖还原" else "合并导入"
                     _uiState.update {
                         it.copy(
-                            statusMessage = "恢复成功：导入 ${payload.anniversaries.size} 条纪念日与 ${payload.cities.size} 个城市"
+                            statusMessage = "${modeLabel}成功：恢复 ${payload.anniversaries.size} 条纪念日、${payload.cities.size} 个城市及全部关键设置"
                         )
                     }
                 },

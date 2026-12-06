@@ -82,6 +82,8 @@ fun SettingsScreen(
     var apiHostInput by remember(state.preferences.qweatherApiHost) {
         mutableStateOf(state.preferences.qweatherApiHost)
     }
+    var includeApiKeyInBackup by remember { mutableStateOf(true) }
+    var pendingRestoreJson by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(state.statusMessage) {
         state.statusMessage?.let { msg ->
@@ -107,11 +109,11 @@ fun SettingsScreen(
         if (uri != null) {
             scope.launch {
                 runCatching {
-                    val json = viewModel.buildBackupJson()
+                    val json = viewModel.buildBackupJson(includeApiKey = includeApiKeyInBackup)
                     context.contentResolver.openOutputStream(uri)?.use { out ->
                         out.write(json.toByteArray(Charsets.UTF_8))
                     }
-                    snackbarHostState.showSnackbar("备份已成功导出为 JSON 文件")
+                    snackbarHostState.showSnackbar("完整备份已导出为 JSON 文件")
                 }.onFailure {
                     snackbarHostState.showSnackbar("导出失败：${it.message}")
                 }
@@ -119,7 +121,7 @@ fun SettingsScreen(
         }
     }
 
-    // SAF 导入 JSON 备份
+    // SAF 导入 JSON 备份（选择覆盖还原或合并导入）
     val importLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
@@ -128,7 +130,7 @@ fun SettingsScreen(
                 runCatching {
                     val raw = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
                     if (raw != null) {
-                        viewModel.importBackupJson(raw, RestoreMode.MERGE)
+                        pendingRestoreJson = raw
                     }
                 }.onFailure {
                     snackbarHostState.showSnackbar("读取备份文件失败：${it.message}")

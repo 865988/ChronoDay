@@ -16,13 +16,18 @@ class WidgetRefreshWorker(
     override suspend fun doWork(): Result {
         val app = applicationContext as? ChronoDayApplication ?: return Result.success()
         val container = app.container
+        val forceRefresh = inputData.getBoolean(KEY_FORCE_REFRESH, false)
         runCatching {
             val defaultCity = container.cityRepository.ensureDefaultCity()
             val prefs = container.preferencesRepository.getPreferencesOnce()
-            container.weatherRepository.getWeather(defaultCity, prefs, forceRefresh = false)
+            container.weatherRepository.getWeather(defaultCity, prefs, forceRefresh = forceRefresh)
         }
         runCatching { AnniversaryWidget().updateAll(applicationContext) }
         runCatching { WeatherDateWidget().updateAll(applicationContext) }
         return Result.success()
+    }
+
+    companion object {
+        const val KEY_FORCE_REFRESH = "force_refresh"
     }
 }

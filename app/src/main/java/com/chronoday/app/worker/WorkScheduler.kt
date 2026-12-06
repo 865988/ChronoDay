@@ -75,16 +75,19 @@ object WorkScheduler {
     }
 
     fun schedulePeriodicWidgetRefresh(context: Context) {
-        val request = PeriodicWorkRequestBuilder<WidgetRefreshWorker>(3, TimeUnit.HOURS).build()
+        val request = PeriodicWorkRequestBuilder<WidgetRefreshWorker>(1, TimeUnit.HOURS).build()
         WorkManager.getInstance(context).enqueueUniquePeriodicWork(
             WORK_WIDGET_REFRESH,
-            ExistingPeriodicWorkPolicy.KEEP,
+            ExistingPeriodicWorkPolicy.UPDATE,
             request
         )
     }
 
-    fun triggerImmediateWidgetRefresh(context: Context) {
-        val request = OneTimeWorkRequestBuilder<WidgetRefreshWorker>().build()
+    fun triggerImmediateWidgetRefresh(context: Context, forceRefresh: Boolean = false) {
+        val data = androidx.work.workDataOf(WidgetRefreshWorker.KEY_FORCE_REFRESH to forceRefresh)
+        val request = OneTimeWorkRequestBuilder<WidgetRefreshWorker>()
+            .setInputData(data)
+            .build()
         WorkManager.getInstance(context).enqueue(request)
     }
 }
