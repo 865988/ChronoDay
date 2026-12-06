@@ -1803,33 +1803,38 @@ private fun WeatherMetricsGrid(
 ) {
     val c = weather.current
     val tiles = buildList {
+        // 第 1 行：相对湿度、当前降水、体感温度
         add(Triple(Icons.Rounded.WaterDrop to Color(0xFF0284C7), "相对湿度", "${c.humidityPercent}%"))
-        val windVal = if (c.windScale.isNotBlank()) "${c.windScale} 级 (${c.windSpeedKmh.toInt()} km/h)" else "${c.windSpeedKmh.toInt()} km/h"
-        add(Triple(Icons.Rounded.Air to Color(0xFF0D9488), c.windDir.ifBlank { "风速" }, windVal))
-        add(Triple(Icons.Rounded.Thermostat to Color(0xFFEA580C), "体感温度", formatTemperature(c.feelsLikeC, unit, withUnit = true)))
-        add(Triple(Icons.Rounded.WbSunny to Color(0xFFF59E0B), "紫外线指数", c.uvIndex?.let { "${it.toInt()} 级" } ?: "--"))
-        c.pressureHpa?.let {
-            add(Triple(Icons.Rounded.Compress to Color(0xFF7C3AED), "大气压强", "${it.toInt()} hPa"))
+        c.precipMm?.let {
+            add(Triple(Icons.Rounded.Umbrella to Color(0xFF0EA5E9), "当前降水", "$it mm"))
         }
+        add(Triple(Icons.Rounded.Thermostat to Color(0xFFEA580C), "体感温度", formatTemperature(c.feelsLikeC, unit, withUnit = true)))
+
+        // 第 2 行：风向风力、紫外线、能见度
+        val windVal = if (c.windScale.isNotBlank()) "${c.windScale}级" else "${c.windSpeedKmh.toInt()}km/h"
+        add(Triple(Icons.Rounded.Air to Color(0xFF0D9488), c.windDir.ifBlank { "风力" }, windVal))
+        add(Triple(Icons.Rounded.WbSunny to Color(0xFFF59E0B), "紫外线", c.uvIndex?.let { "${it.toInt()} 级" } ?: "--"))
         c.visibilityKm?.let {
             add(Triple(Icons.Rounded.Visibility to Color(0xFF2563EB), "能见度", "${it.toInt()} km"))
         }
+
+        // 第 3 行：云量、大气压强、露点温度
         c.cloudPercent?.let {
             add(Triple(Icons.Rounded.Cloud to Color(0xFF64748B), "云量", "$it%"))
         }
-        c.dewPointC?.let {
-            add(Triple(Icons.Rounded.WaterDrop to Color(0xFF06B6D4), "露点温度", formatTemperature(it, unit, withUnit = true)))
+        c.pressureHpa?.let {
+            add(Triple(Icons.Rounded.Compress to Color(0xFF7C3AED), "气压", "${it.toInt()}hPa"))
         }
-        c.precipMm?.let {
-            add(Triple(Icons.Rounded.Umbrella to Color(0xFF0284C7), "当前降水", "$it mm"))
+        c.dewPointC?.let {
+            add(Triple(Icons.Rounded.WaterDrop to Color(0xFF06B6D4), "露点", formatTemperature(it, unit, withUnit = true)))
         }
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        tiles.chunked(2).forEach { rowItems ->
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        tiles.chunked(3).forEach { rowItems ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 rowItems.forEach { (iconPair, label, value) ->
                     MetricTile(
@@ -1840,7 +1845,7 @@ private fun WeatherMetricsGrid(
                         value = value
                     )
                 }
-                if (rowItems.size == 1) {
+                repeat(3 - rowItems.size) {
                     Spacer(Modifier.weight(1f))
                 }
             }
@@ -1858,15 +1863,20 @@ private fun MetricTile(
 ) {
     Card(
         modifier = modifier,
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.Start
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier
-                        .size(28.dp)
+                        .size(22.dp)
                         .clip(CircleShape)
                         .background(iconTint.copy(alpha = 0.14f)),
                     contentAlignment = Alignment.Center
@@ -1875,22 +1885,22 @@ private fun MetricTile(
                         imageVector = icon,
                         contentDescription = null,
                         tint = iconTint,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(13.dp)
                     )
                 }
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(5.dp))
                 Text(
                     text = label,
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(8.dp))
             Text(
                 text = value,
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
