@@ -1,0 +1,638 @@
+package com.chronoday.app.ui.anniversary
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.chronoday.app.domain.calendar.LunarCalendarEngine
+import com.chronoday.app.domain.model.Anniversary
+import com.chronoday.app.domain.model.AnniversaryCategory
+import com.chronoday.app.domain.model.AnniversaryComputed
+import com.chronoday.app.domain.model.AnniversaryMode
+import com.chronoday.app.domain.model.DisplayFormat
+import com.chronoday.app.domain.model.RepeatType
+import com.chronoday.app.ui.theme.AnniversaryColorPresets
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AnniversaryScreen(
+    viewModel: AnniversaryViewModel,
+    lunarEngine: LunarCalendarEngine,
+    onOpenSettings: () -> Unit
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("纪念日与倒计时", style = MaterialTheme.typography.titleLarge) },
+                actions = {
+                    IconButton(onClick = onOpenSettings) {
+                        Icon(Icons.Rounded.Settings, contentDescription = "设置")
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background
+                )
+            )
+        },
+        floatingActionButton = {
+            FloatingActionButton(
+                onClick = { viewModel.openNewEditor() },
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary
+            ) {
+                Icon(Icons.Rounded.Add, contentDescription = "添加纪念日")
+            }
+        },
+        containerColor = MaterialTheme.colorScheme.background
+    ) { innerPadding ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // 分类与模式筛选条
+            item {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(AnniversaryFilter.entries) { filter ->
+                        FilterChip(
+                            selected = state.selectedFilter == filter,
+                            onClick = { viewModel.selectFilter(filter) },
+                            label = { Text(filter.label) }
+                        )
+                    }
+                }
+            }
+
+            if (state.filteredItems.isEmpty()) {
+                item {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(22.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(28.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text("还没有相关纪念日", style = MaterialTheme.typography.titleMedium)
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = "点击右下角「+」记录毕业天数（正数日）、生日或重要倒数日",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            } else {
+                items(state.filteredItems, key = { it.anniversary.id }) { computed ->
+                    AnniversaryItemCard(
+                        computed = computed,
+                        onTogglePin = { viewModel.togglePinned(computed.anniversary) },
+                        onToggleFormat = { viewModel.toggleDisplayFormat(computed.anniversary) },
+                        onEdit = { viewModel.openEditEditor(computed.anniversary) },
+                        onDelete = { viewModel.deleteAnniversary(computed.anniversary.id) }
+                    )
+                }
+            }
+
+            item { Spacer(modifier = Modifier.height(72.dp)) }
+        }
+    }
+
+    if (state.isEditorOpen && state.editingAnniversary != null) {
+        AnniversaryEditorSheet(
+            initial = state.editingAnniversary!!,
+            lunarEngine = lunarEngine,
+            onSave = viewModel::saveAnniversary,
+            onDismiss = viewModel::closeEditor
+        )
+    }
+}
+
+@Composable
+private fun AnniversaryItemCard(
+    computed: AnniversaryComputed,
+    onTogglePin: () -> Unit,
+    onToggleFormat: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit
+) {
+    val item = computed.anniversary
+    val accent = Color(item.colorHex)
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onToggleFormat),
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Surface(
+                        color = accent.copy(alpha = 0.14f),
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text(
+                            text = "${item.category.label} · ${item.mode.label}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = accent,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                    if (item.repeatType != RepeatType.NONE) {
+                        Icon(
+                            Icons.Rounded.Repeat,
+                            contentDescription = item.repeatType.label,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                    if (item.reminderEnabled) {
+                        Icon(
+                            Icons.Rounded.NotificationsActive,
+                            contentDescription = "已开启提醒",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+
+                Row {
+                    IconButton(onClick = onTogglePin, modifier = Modifier.size(34.dp)) {
+                        Icon(
+                            Icons.Rounded.PushPin,
+                            contentDescription = "置顶",
+                            tint = if (item.isPinned) accent else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    IconButton(onClick = onEdit, modifier = Modifier.size(34.dp)) {
+                        Icon(
+                            Icons.Rounded.Edit,
+                            contentDescription = "编辑",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    IconButton(onClick = onDelete, modifier = Modifier.size(34.dp)) {
+                        Icon(
+                            Icons.Rounded.DeleteOutline,
+                            contentDescription = "删除",
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(10.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Bottom
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = item.title,
+                        style = MaterialTheme.typography.titleLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = computed.dateDescription,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (item.note.isNotBlank()) {
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = item.note,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                Spacer(Modifier.width(12.dp))
+
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        text = computed.prefixLabel,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = computed.primaryDisplayText,
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = accent
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            Icons.Rounded.SwapHoriz,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Spacer(Modifier.width(3.dp))
+                        Text(
+                            text = computed.secondaryDisplayText,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AnniversaryEditorSheet(
+    initial: Anniversary,
+    lunarEngine: LunarCalendarEngine,
+    onSave: (Anniversary) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val initialDate = runCatching { LocalDate.parse(initial.targetDateIso) }.getOrElse { LocalDate.now() }
+    val initialLunar = lunarEngine.solarToLunarParts(initialDate)
+
+    var title by remember { mutableStateOf(initial.title) }
+    var note by remember { mutableStateOf(initial.note) }
+    var mode by remember { mutableStateOf(initial.mode) }
+    var isLunar by remember { mutableStateOf(initial.isLunar) }
+    var solarDate by remember { mutableStateOf(initialDate) }
+    var lunarYear by remember { mutableIntStateOf(initial.lunarYear ?: initialLunar.year) }
+    var lunarMonth by remember { mutableIntStateOf(initial.lunarMonth ?: initialLunar.month) }
+    var lunarDay by remember { mutableIntStateOf(initial.lunarDay ?: initialLunar.day) }
+    var isLeapMonth by remember { mutableStateOf(initial.isLeapMonth) }
+    var repeatType by remember { mutableStateOf(initial.repeatType) }
+    var category by remember { mutableStateOf(initial.category) }
+    var displayFormat by remember { mutableStateOf(initial.displayFormat) }
+    var isPinned by remember { mutableStateOf(initial.isPinned) }
+    var colorHex by remember { mutableLongStateOf(initial.colorHex) }
+    var reminderEnabled by remember { mutableStateOf(initial.reminderEnabled) }
+    var reminderDaysBefore by remember { mutableIntStateOf(initial.reminderDaysBefore) }
+
+    var showSolarDatePicker by remember { mutableStateOf(false) }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 18.dp)
+                .padding(bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Text(
+                text = if (initial.id == 0L) "新建纪念日" else "编辑纪念日",
+                style = MaterialTheme.typography.titleLarge
+            )
+
+            OutlinedTextField(
+                value = title,
+                onValueChange = { title = it },
+                label = { Text("标题（如：大学毕业、结婚纪念日、考研倒计时）") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp)
+            )
+
+            // 倒数日 / 正数日切换
+            Text("计时模式", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                AnniversaryMode.entries.forEach { m ->
+                    FilterChip(
+                        selected = mode == m,
+                        onClick = { mode = m },
+                        label = {
+                            Text(if (m == AnniversaryMode.COUNTDOWN) "倒数日（距离未来）" else "正数日（如已毕业天数）")
+                        }
+                    )
+                }
+            }
+
+            // 公历 / 农历日期切换
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("使用农历日期", style = MaterialTheme.typography.bodyLarge)
+                Switch(checked = isLunar, onCheckedChange = { isLunar = it })
+            }
+
+            if (!isLunar) {
+                OutlinedButton(
+                    onClick = { showSolarDatePicker = true },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("公历日期：${solarDate.year} 年 ${solarDate.monthValue} 月 ${solarDate.dayOfMonth} 日（点击选择）")
+                }
+            } else {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "农历：$lunarYear 年 ${lunarEngine.formatLunarMonthDay(lunarMonth, lunarDay, isLeapMonth)}",
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("年份")
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                TextButton(onClick = { lunarYear = (lunarYear - 1).coerceAtLeast(1901) }) { Text("-") }
+                                Text("$lunarYear")
+                                TextButton(onClick = { lunarYear = (lunarYear + 1).coerceAtMost(2099) }) { Text("+") }
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("农历月")
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                TextButton(onClick = { lunarMonth = if (lunarMonth <= 1) 12 else lunarMonth - 1 }) { Text("-") }
+                                Text("${lunarMonth}月")
+                                TextButton(onClick = { lunarMonth = if (lunarMonth >= 12) 1 else lunarMonth + 1 }) { Text("+") }
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("农历日")
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                TextButton(onClick = { lunarDay = if (lunarDay <= 1) 30 else lunarDay - 1 }) { Text("-") }
+                                Text("${lunarDay}日")
+                                TextButton(onClick = { lunarDay = if (lunarDay >= 30) 1 else lunarDay + 1 }) { Text("+") }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 重复周期（仅倒数日展示）
+            if (mode == AnniversaryMode.COUNTDOWN) {
+                Text("重复周期", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    RepeatType.entries.forEach { rt ->
+                        FilterChip(
+                            selected = repeatType == rt,
+                            onClick = { repeatType = rt },
+                            label = { Text(rt.label) }
+                        )
+                    }
+                }
+            }
+
+            // 分类
+            Text("分类", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(AnniversaryCategory.entries) { cat ->
+                    FilterChip(
+                        selected = category == cat,
+                        onClick = {
+                            category = cat
+                            if (initial.id == 0L) colorHex = cat.defaultColorHex
+                        },
+                        label = { Text(cat.label) }
+                    )
+                }
+            }
+
+            // 显示格式
+            Text("天数显示格式", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                DisplayFormat.entries.forEach { fmt ->
+                    FilterChip(
+                        selected = displayFormat == fmt,
+                        onClick = { displayFormat = fmt },
+                        label = { Text(fmt.label) }
+                    )
+                }
+            }
+
+            // 卡片配色
+            Text("卡片主题色", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                AnniversaryColorPresets.forEach { hex ->
+                    val selected = colorHex == hex
+                    Box(
+                        modifier = Modifier
+                            .size(30.dp)
+                            .clip(CircleShape)
+                            .background(Color(hex))
+                            .then(
+                                if (selected) Modifier.border(2.5.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
+                                else Modifier
+                            )
+                            .clickable { colorHex = hex }
+                    )
+                }
+            }
+
+            // 置顶与提醒开关
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("置顶（首页与小组件优先显示）", style = MaterialTheme.typography.bodyLarge)
+                Switch(checked = isPinned, onCheckedChange = { isPinned = it })
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("开启本地通知提醒", style = MaterialTheme.typography.bodyLarge)
+                Switch(checked = reminderEnabled, onCheckedChange = { reminderEnabled = it })
+            }
+
+            if (reminderEnabled) {
+                val options = listOf(0 to "当天", 1 to "提前1天", 3 to "提前3天", 7 to "提前7天")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    options.forEach { (days, label) ->
+                        FilterChip(
+                            selected = reminderDaysBefore == days,
+                            onClick = { reminderDaysBefore = days },
+                            label = { Text(label) }
+                        )
+                    }
+                }
+            }
+
+            OutlinedTextField(
+                value = note,
+                onValueChange = { note = it },
+                label = { Text("备注（可选）") },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp)
+            )
+
+            Button(
+                onClick = {
+                    val trimmedTitle = title.trim()
+                    if (trimmedTitle.isNotEmpty()) {
+                        onSave(
+                            initial.copy(
+                                title = trimmedTitle,
+                                note = note.trim(),
+                                targetDateIso = solarDate.toString(),
+                                isLunar = isLunar,
+                                lunarYear = if (isLunar) lunarYear else null,
+                                lunarMonth = if (isLunar) lunarMonth else null,
+                                lunarDay = if (isLunar) lunarDay else null,
+                                isLeapMonth = if (isLunar) isLeapMonth else false,
+                                mode = mode,
+                                repeatType = if (mode == AnniversaryMode.COUNTUP) RepeatType.NONE else repeatType,
+                                category = category,
+                                displayFormat = displayFormat,
+                                isPinned = isPinned,
+                                colorHex = colorHex,
+                                reminderEnabled = reminderEnabled,
+                                reminderDaysBefore = reminderDaysBefore
+                            )
+                        )
+                    }
+                },
+                enabled = title.isNotBlank(),
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                Text("保存纪念日", modifier = Modifier.padding(vertical = 4.dp))
+            }
+        }
+    }
+
+    if (showSolarDatePicker) {
+        val pickerState = rememberDatePickerState(
+            initialSelectedDateMillis = solarDate.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+        )
+        DatePickerDialog(
+            onDismissRequest = { showSolarDatePicker = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pickerState.selectedDateMillis?.let { ms ->
+                            solarDate = Instant.ofEpochMilli(ms).atZone(ZoneOffset.UTC).toLocalDate()
+                        }
+                        showSolarDatePicker = false
+                    }
+                ) { Text("确定") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSolarDatePicker = false }) { Text("取消") }
+            }
+        ) {
+            DatePicker(state = pickerState)
+        }
+    }
+}

@@ -1,0 +1,175 @@
+package com.chronoday.app.ui.weather
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import com.chronoday.app.di.AppContainer
+import com.chronoday.app.domain.model.City
+import com.chronoday.app.domain.model.TemperatureUnit
+import com.chronoday.app.domain.model.WeatherBundle
+import com.chronoday.app.worker.WorkScheduler
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+data class WeatherUiState(
+    val cities: List<City> = emptyList(),
+    val selectedCity: City? = null,
+    val weather: WeatherBundle? = null,
+    val isLoading: Boolean = false,
+    val isLocating: Boolean = false,
+    val errorMessage: String? = null,
+    val temperatureUnit: TemperatureUnit = TemperatureUnit.CELSIUS,
+    val isQWeatherConfigured: Boolean = false,
+    val searchQuery: String = "",
+    val searchResults: List<City> = emptyList(),
+    val isSearching: Boolean = false
+)
+
+class WeatherViewModel(
+    private val container: AppContainer
+) : ViewModel() {
+
+    private val _uiState = MutableStateFlow(WeatherUiState())
+    val uiState: StateFlow<WeatherUiState> = _uiState.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            container.cityRepository.ensureDefaultCity()
+            combine(
+                container.cityRepository.citiesFlow,
+                container.preferencesRepository.preferencesFlow
+            ) { cities, prefs -> cities to prefs }
+                .collect { (cities, prefs) ->
+                    val currentSelected = _uiState.value.selectedCity?.let { prev ->
+                        cities.firstOrNull { it.id == prev.id }
+                    } ?: cities.firstOrNull { it.isDefault } ?: cities.firstOrNull()
+
+                    val shouldFetch = currentSelected != null &&
+                        (currentSelected.id != _uiState.value.selectedCity?.id ||
+                            prefs.isQWeatherConfigured != _uiState.value.isQWeatherConfigured ||
+                            _uiState.value.weather == null)
+
+                    _uiState.update {
+                        it.copy(
+                            cities = cities,
+                            selectedCity = currentSelected,
+                            temperatureUnit = prefs.temperatureUnit,
+                            isQWeatherConfigured = prefs.isQWeatherConfigured
+                        )
+                    }
+
+                    if (shouldFetch && currentSelected != null) {
+                        loadWeather(currentSelected, forceRefresh = false)
+                    }
+                }
+        }
+    }
+
+    fun selectCity(city: City) {
+        _uiState.update { it.copy(selectedCity = city) }
+        loadWeather(city, forceRefresh = false)
+    }
+
+    fun refresh() {
+        val city = _uiState.value.selectedCity ?: return
+        loadWeather(city, forceRefresh = true)
+    }
+
+    fun locateCurrentCity() {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLocating = true, errorMessage = null) }
+            val result = container.locationProvider.getCurrentCity()
+            result.fold(
+                onSuccess = { located ->
+                    val saved = container.cityRepository.upsertCurrentLocationCity(located)
+                    _uiState.update { it.copy(isLocating = false, selectedCity = saved) }
+                    loadWeather(saved, forceRefresh = true)
+                },
+                onFailure = { err ->
+                    _uiState.update {
+                        it.copy(isLocating = false, errorMessage = err.message ?: "定位失败")
+                    }
+                }
+            )
+        }
+    }
+
+    fun onSearchQueryChange(query: String) {
+        _uiState.update { it.copy(searchQuery = query) }
+        if (query.isBlank()) {
+            _uiState.update { it.copy(searchResults = emptyList(), isSearching = false) }
+            return
+        }
+        viewModelScope.launch {
+            _uiState.update { it.copy(isSearching = true) }
+            val prefs = container.preferencesRepository.getPreferencesOnce()
+            val result = container.weatherRepository.searchCities(query, prefs)
+            _uiState.update {
+                it.copy(
+                    isSearching = false,
+                    searchResults = result.getOrDefault(emptyList())
+                )
+            }
+        }
+    }
+
+    fun addCity(city: City, setAsDefault: Boolean = false) {
+        viewModelScope.launch {
+            val id = container.cityRepository.addCity(city, setAsDefault)
+            val saved = city.copy(id = id, isDefault = setAsDefault)
+            _uiState.update { it.copy(selectedCity = saved, searchQuery = "", searchResults = emptyList()) }
+            loadWeather(saved, forceRefresh = true)
+            WorkScheduler.triggerImmediateWidgetRefresh(container.appContext)
+        }
+    }
+
+    fun setDefaultCity(cityId: Long) {
+        viewModelScope.launch {
+            container.cityRepository.setDefaultCity(cityId)
+            WorkScheduler.triggerImmediateWidgetRefresh(container.appContext)
+        }
+    }
+
+    fun deleteCity(cityId: Long) {
+        viewModelScope.launch {
+            if (_uiState.value.cities.size <= 1) return@launch
+            container.cityRepository.deleteCity(cityId)
+            WorkScheduler.triggerImmediateWidgetRefresh(container.appContext)
+        }
+    }
+
+    private fun loadWeather(city: City, forceRefresh: Boolean) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            val prefs = container.preferencesRepository.getPreferencesOnce()
+            val result = container.weatherRepository.getWeather(city, prefs, forceRefresh)
+            result.fold(
+                onSuccess = { bundle ->
+                    _uiState.update {
+                        it.copy(weather = bundle, isLoading = false, errorMessage = null)
+                    }
+                    WorkScheduler.triggerImmediateWidgetRefresh(container.appContext)
+                },
+                onFailure = { err ->
+                    _uiState.update {
+                        it.copy(isLoading = false, errorMessage = err.message ?: "获取天气失败，请稍后重试")
+                    }
+                }
+            )
+        }
+    }
+
+    companion object {
+        fun factory(container: AppContainer): ViewModelProvider.Factory =
+            object : ViewModelProvider.Factory {
+                @Suppress("UNCHECKED_CAST")
+                override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                    return WeatherViewModel(container) as T
+                }
+            }
+    }
+}

@@ -1,0 +1,65 @@
+package com.chronoday.app.domain.backup
+
+import com.chronoday.app.domain.model.Anniversary
+import com.chronoday.app.domain.model.City
+import com.chronoday.app.domain.model.UserPreferences
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+
+@Serializable
+data class ChronoDayBackupPayload(
+    val schemaVersion: Int = CURRENT_SCHEMA_VERSION,
+    val exportedAtEpochMs: Long = System.currentTimeMillis(),
+    val anniversaries: List<Anniversary> = emptyList(),
+    val cities: List<City> = emptyList(),
+    val preferences: UserPreferences? = null
+) {
+    companion object {
+        const val CURRENT_SCHEMA_VERSION = 1
+    }
+}
+
+enum class RestoreMode {
+    MERGE,
+    OVERWRITE
+}
+
+class BackupManager {
+    private val json = Json {
+        prettyPrint = true
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+    }
+
+    fun exportToJson(
+        anniversaries: List<Anniversary>,
+        cities: List<City>,
+        preferences: UserPreferences,
+        includeApiKey: Boolean = false
+    ): String {
+        val sanitizedPrefs = if (includeApiKey) {
+            preferences
+        } else {
+            preferences.copy(qweatherApiKey = "")
+        }
+        val payload = ChronoDayBackupPayload(
+            schemaVersion = ChronoDayBackupPayload.CURRENT_SCHEMA_VERSION,
+            exportedAtEpochMs = System.currentTimeMillis(),
+            anniversaries = anniversaries,
+            cities = cities,
+            preferences = sanitizedPrefs
+        )
+        return json.encodeToString(payload)
+    }
+
+    fun parseBackupJson(rawJson: String): Result<ChronoDayBackupPayload> {
+        return runCatching {
+            val payload = json.decodeFromString<ChronoDayBackupPayload>(rawJson)
+            require(payload.schemaVersion in 1..ChronoDayBackupPayload.CURRENT_SCHEMA_VERSION) {
+                "不支持的备份文件版本: ${payload.schemaVersion}"
+            }
+            payload
+        }
+    }
+}

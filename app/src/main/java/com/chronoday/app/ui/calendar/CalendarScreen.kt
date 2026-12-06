@@ -1,0 +1,479 @@
+package com.chronoday.app.ui.calendar
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ChevronLeft
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.chronoday.app.domain.model.Anniversary
+import com.chronoday.app.domain.model.CalendarDayInfo
+import com.chronoday.app.domain.model.HolidayBadge
+import com.chronoday.app.ui.theme.HolidayRestColor
+import com.chronoday.app.ui.theme.HolidayWorkColor
+import com.chronoday.app.ui.theme.WeekendTextColor
+import java.time.LocalDate
+import kotlin.math.abs
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun CalendarScreen(
+    viewModel: CalendarViewModel,
+    onAddAnniversaryForDate: (LocalDate) -> Unit,
+    onOpenSettings: () -> Unit
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    var showJumpDialog by remember { mutableStateOf(false) }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("万年历", style = MaterialTheme.typography.titleLarge) },
+                actions = {
+                    TextButton(onClick = viewModel::jumpToToday) {
+                        Text("今天", fontWeight = FontWeight.SemiBold)
+                    }
+                    IconButton(onClick = onOpenSettings) {
+                        Icon(Icons.Rounded.Settings, contentDescription = "设置")
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background
+                )
+            )
+        },
+        containerColor = MaterialTheme.colorScheme.background
+    ) { innerPadding ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            // 1. 月历主卡片
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(24.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                ) {
+                    Column(modifier = Modifier.padding(14.dp)) {
+                        // 年月导航头
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            IconButton(onClick = viewModel::previousMonth) {
+                                Icon(Icons.Rounded.ChevronLeft, contentDescription = "上个月")
+                            }
+                            TextButton(onClick = { showJumpDialog = true }) {
+                                Text(
+                                    text = "${state.displayYear} 年 ${state.displayMonth} 月",
+                                    style = MaterialTheme.typography.titleLarge,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                            IconButton(onClick = viewModel::nextMonth) {
+                                Icon(Icons.Rounded.ChevronRight, contentDescription = "下个月")
+                            }
+                        }
+
+                        Spacer(Modifier.height(6.dp))
+
+                        // 星期表头（周一开始）
+                        val weekHeaders = listOf("一", "二", "三", "四", "五", "六", "日")
+                        Row(modifier = Modifier.fillMaxWidth()) {
+                            weekHeaders.forEachIndexed { idx, label ->
+                                Text(
+                                    text = label,
+                                    modifier = Modifier.weight(1f),
+                                    textAlign = TextAlign.Center,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (idx >= 5) WeekendTextColor else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+
+                        Spacer(Modifier.height(8.dp))
+
+                        // 6×7 月视图网格
+                        val days = state.monthGrid?.days.orEmpty()
+                        days.chunked(7).forEach { week ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                week.forEach { dayInfo ->
+                                    val hasAnniv = !state.monthAnniversaries[dayInfo.date].isNullOrEmpty()
+                                    val dotColor = state.monthAnniversaries[dayInfo.date]
+                                        ?.firstOrNull()?.colorHex?.let { Color(it) }
+                                    CalendarDayCell(
+                                        modifier = Modifier.weight(1f),
+                                        info = dayInfo,
+                                        isSelected = dayInfo.date == state.selectedDate,
+                                        hasAnniversary = hasAnniv,
+                                        anniversaryDotColor = dotColor,
+                                        onClick = { viewModel.selectDate(dayInfo.date) }
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(4.dp))
+                        }
+                    }
+                }
+            }
+
+            // 2. 选中日期详情卡
+            state.selectedDayInfo?.let { selected ->
+                item {
+                    SelectedDateDetailCard(
+                        info = selected,
+                        daysFromToday = state.daysFromToday,
+                        anniversaries = state.selectedDayAnniversaries,
+                        onAddAnniversary = { onAddAnniversaryForDate(selected.date) }
+                    )
+                }
+            }
+
+            item { Spacer(Modifier.height(16.dp)) }
+        }
+    }
+
+    if (showJumpDialog) {
+        YearMonthJumpDialog(
+            initialYear = state.displayYear,
+            initialMonth = state.displayMonth,
+            onConfirm = { y, m ->
+                viewModel.jumpToYearMonth(y, m)
+                showJumpDialog = false
+            },
+            onDismiss = { showJumpDialog = false }
+        )
+    }
+}
+
+@Composable
+private fun CalendarDayCell(
+    modifier: Modifier,
+    info: CalendarDayInfo,
+    isSelected: Boolean,
+    hasAnniversary: Boolean,
+    anniversaryDotColor: Color?,
+    onClick: () -> Unit
+) {
+    val bgColor = when {
+        isSelected -> MaterialTheme.colorScheme.primary
+        info.isToday -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
+        else -> Color.Transparent
+    }
+    val dayTextColor = when {
+        isSelected -> MaterialTheme.colorScheme.onPrimary
+        info.isToday -> MaterialTheme.colorScheme.primary
+        info.isWeekend -> WeekendTextColor
+        else -> MaterialTheme.colorScheme.onSurface
+    }
+    val subTextColor = when {
+        isSelected -> MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.9f)
+        info.isHighlightLabel -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+
+    Box(
+        modifier = modifier
+            .aspectRatio(0.86f)
+            .alpha(if (info.isCurrentMonth) 1f else 0.36f)
+            .clip(RoundedCornerShape(12.dp))
+            .background(bgColor)
+            .then(
+                if (info.isToday && !isSelected) {
+                    Modifier.border(1.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(12.dp))
+                } else {
+                    Modifier
+                }
+            )
+            .clickable(onClick = onClick)
+            .padding(2.dp)
+    ) {
+        // 右上角法定节假日/调休角标
+        if (info.holidayBadge != HolidayBadge.NONE) {
+            val isRest = info.holidayBadge == HolidayBadge.REST
+            Text(
+                text = if (isRest) "休" else "班",
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Bold,
+                color = if (isSelected) Color.White else if (isRest) HolidayRestColor else HolidayWorkColor,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(end = 3.dp, top = 1.dp)
+            )
+        }
+
+        Column(
+            modifier = Modifier.align(Alignment.Center),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = "${info.date.dayOfMonth}",
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = if (isSelected || info.isToday) FontWeight.Bold else FontWeight.Medium,
+                color = dayTextColor
+            )
+            Text(
+                text = info.shortLabel,
+                fontSize = 10.sp,
+                color = subTextColor,
+                maxLines = 1,
+                overflow = TextOverflow.Clip
+            )
+        }
+
+        // 底部纪念日高亮小圆点
+        if (hasAnniversary) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 3.dp)
+                    .size(5.dp)
+                    .clip(CircleShape)
+                    .background(if (isSelected) Color.White else (anniversaryDotColor ?: MaterialTheme.colorScheme.primary))
+            )
+        }
+    }
+}
+
+@Composable
+private fun SelectedDateDetailCard(
+    info: CalendarDayInfo,
+    daysFromToday: Long,
+    anniversaries: List<Anniversary>,
+    onAddAnniversary: () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Column(
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text(
+                        text = "${info.date.year}年${info.date.monthValue}月${info.date.dayOfMonth}日 ${info.weekDayText}",
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = "${info.lunarYearText} · 农历 ${info.lunarMonthDayText}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                val relativeText = when {
+                    daysFromToday == 0L -> "今天"
+                    daysFromToday > 0L -> "${daysFromToday}天后"
+                    else -> "${abs(daysFromToday)}天前"
+                }
+                Surface(
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Text(
+                        text = relativeText,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
+            }
+
+            // 节日 / 节气 / 调休标签行
+            val badges = buildList {
+                info.holidayName?.let { name ->
+                    val tag = if (info.holidayBadge == HolidayBadge.REST) "$name · 休" else "$name · 调休上班"
+                    add(tag)
+                }
+                info.solarTerm?.let { add("节气：$it") }
+                info.festivals.forEach { if (it != info.holidayName) add(it) }
+            }
+            if (badges.isNotEmpty()) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    badges.take(3).forEach { tag ->
+                        Surface(
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Text(
+                                text = tag,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 当天纪念日列表
+            if (anniversaries.isNotEmpty()) {
+                Spacer(Modifier.height(2.dp))
+                Text("当日纪念日", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                anniversaries.forEach { anniv ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(10.dp)
+                                .clip(CircleShape)
+                                .background(Color(anniv.colorHex))
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            text = anniv.title,
+                            style = MaterialTheme.typography.bodyLarge,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            text = anniv.mode.label,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+            }
+
+            FilledTonalButton(
+                onClick = onAddAnniversary,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("为这一天添加纪念日")
+            }
+        }
+    }
+}
+
+@Composable
+private fun YearMonthJumpDialog(
+    initialYear: Int,
+    initialMonth: Int,
+    onConfirm: (Int, Int) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var year by remember { mutableIntStateOf(initialYear) }
+    var month by remember { mutableIntStateOf(initialMonth) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("快速跳转年月") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedButton(onClick = { year = (year - 1).coerceAtLeast(1901) }) { Text("-1年") }
+                    Text("$year 年", style = MaterialTheme.typography.titleLarge)
+                    OutlinedButton(onClick = { year = (year + 1).coerceAtMost(2099) }) { Text("+1年") }
+                }
+                // 12 个月 4×3 快捷按钮
+                (1..12).chunked(4).forEach { rowMonths ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        rowMonths.forEach { m ->
+                            val selected = m == month
+                            Surface(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable { month = m },
+                                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant
+                            ) {
+                                Text(
+                                    text = "${m}月",
+                                    modifier = Modifier.padding(vertical = 10.dp),
+                                    textAlign = TextAlign.Center,
+                                    color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(year, month) }) { Text("确定") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("取消") }
+        }
+    )
+}

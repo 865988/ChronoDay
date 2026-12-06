@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">拾光日历</string>
+    <string name="widget_anniversary_name">拾光·置顶纪念日</string>
+    <string name="widget_anniversary_desc">展示置顶纪念日的倒数日或正数日天数</string>
+    <string name="widget_weather_date_name">拾光·今日天气与日期</string>
+    <string name="widget_weather_date_desc">展示今日公历农历日期、节气与当前城市天气</string>
+    <string name="notification_channel_anniversary">纪念日与倒计时提醒</string>
+    <string name="notification_channel_anniversary_desc">在纪念日当天或提前设定的天数发送本地提醒</string>
+</resources>

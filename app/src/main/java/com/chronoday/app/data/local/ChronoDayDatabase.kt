@@ -1,0 +1,42 @@
+package com.chronoday.app.data.local
+
+import android.content.Context
+import androidx.room.Database
+import androidx.room.Room
+import androidx.room.RoomDatabase
+import com.chronoday.app.data.local.dao.AnniversaryDao
+import com.chronoday.app.data.local.dao.CityDao
+import com.chronoday.app.data.local.dao.WeatherCacheDao
+import com.chronoday.app.data.local.entity.AnniversaryEntity
+import com.chronoday.app.data.local.entity.CityEntity
+import com.chronoday.app.data.local.entity.WeatherCacheEntity
+
+@Database(
+    entities = [
+        AnniversaryEntity::class,
+        CityEntity::class,
+        WeatherCacheEntity::class
+    ],
+    version = 1,
+    exportSchema = false
+)
+abstract class ChronoDayDatabase : RoomDatabase() {
+    abstract fun anniversaryDao(): AnniversaryDao
+    abstract fun cityDao(): CityDao
+    abstract fun weatherCacheDao(): WeatherCacheDao
+
+    companion object {
+        @Volatile
+        private var INSTANCE: ChronoDayDatabase? = null
+
+        fun getInstance(context: Context): ChronoDayDatabase {
+            return INSTANCE ?: synchronized(this) {
+                INSTANCE ?: Room.databaseBuilder(
+                    context.applicationContext,
+                    ChronoDayDatabase::class.java,
+                    "chronoday.db"
+                ).build().also { INSTANCE = it }
+            }
+        }
+    }
+}

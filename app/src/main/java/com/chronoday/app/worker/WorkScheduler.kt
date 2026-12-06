@@ -1,0 +1,57 @@
+package com.chronoday.app.worker
+
+import android.content.Context
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import java.time.Duration
+import java.time.LocalDateTime
+import java.util.concurrent.TimeUnit
+
+object WorkScheduler {
+    private const val WORK_DAILY_REMINDER = "chronoday_daily_anniversary_reminder"
+    private const val WORK_WIDGET_REFRESH = "chronoday_widget_periodic_refresh"
+
+    fun scheduleDailyAnniversaryReminder(
+        context: Context,
+        hour: Int,
+        minute: Int,
+        forceNextDay: Boolean = false
+    ) {
+        val now = LocalDateTime.now()
+        var target = now.withHour(hour.coerceIn(0, 23))
+            .withMinute(minute.coerceIn(0, 59))
+            .withSecond(0)
+            .withNano(0)
+        if (forceNextDay || !target.isAfter(now)) {
+            target = target.plusDays(1)
+        }
+        val delayMs = Duration.between(now, target).toMillis().coerceAtLeast(60_000L)
+
+        val request = OneTimeWorkRequestBuilder<AnniversaryReminderWorker>()
+            .setInitialDelay(delayMs, TimeUnit.MILLISECONDS)
+            .build()
+
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            WORK_DAILY_REMINDER,
+            ExistingWorkPolicy.REPLACE,
+            request
+        )
+    }
+
+    fun schedulePeriodicWidgetRefresh(context: Context) {
+        val request = PeriodicWorkRequestBuilder<WidgetRefreshWorker>(3, TimeUnit.HOURS).build()
+        WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+            WORK_WIDGET_REFRESH,
+            ExistingPeriodicWorkPolicy.KEEP,
+            request
+        )
+    }
+
+    fun triggerImmediateWidgetRefresh(context: Context) {
+        val request = OneTimeWorkRequestBuilder<WidgetRefreshWorker>().build()
+        WorkManager.getInstance(context).enqueue(request)
+    }
+}

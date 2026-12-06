@@ -1,0 +1,343 @@
+package com.chronoday.app.ui.settings
+
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.Upload
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.chronoday.app.domain.backup.RestoreMode
+import com.chronoday.app.domain.model.TemperatureUnit
+import com.chronoday.app.domain.model.ThemeMode
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SettingsScreen(
+    viewModel: SettingsViewModel,
+    onBack: () -> Unit
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    var apiKeyInput by remember(state.preferences.qweatherApiKey) {
+        mutableStateOf(state.preferences.qweatherApiKey)
+    }
+    var apiHostInput by remember(state.preferences.qweatherApiHost) {
+        mutableStateOf(state.preferences.qweatherApiHost)
+    }
+
+    LaunchedEffect(state.statusMessage) {
+        state.statusMessage?.let { msg ->
+            snackbarHostState.showSnackbar(msg)
+            viewModel.clearStatusMessage()
+        }
+    }
+
+    val notificationPermLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            viewModel.sendTestNotification()
+        } else {
+            scope.launch { snackbarHostState.showSnackbar("未授予通知权限，无法发送本地提醒") }
+        }
+    }
+
+    // SAF 导出 JSON 备份
+    val exportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                runCatching {
+                    val json = viewModel.buildBackupJson()
+                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                        out.write(json.toByteArray(Charsets.UTF_8))
+                    }
+                    snackbarHostState.showSnackbar("备份已成功导出为 JSON 文件")
+                }.onFailure {
+                    snackbarHostState.showSnackbar("导出失败：${it.message}")
+                }
+            }
+        }
+    }
+
+    // SAF 导入 JSON 备份
+    val importLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                runCatching {
+                    val raw = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                    if (raw != null) {
+                        viewModel.importBackupJson(raw, RestoreMode.MERGE)
+                    }
+                }.onFailure {
+                    snackbarHostState.showSnackbar("读取备份文件失败：${it.message}")
+                }
+            }
+        }
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("设置与备份", style = MaterialTheme.typography.titleLarge) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回")
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background
+                )
+            )
+        },
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+        containerColor = MaterialTheme.colorScheme.background
+    ) { innerPadding ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            // 1. 外观与单位
+            item {
+                SettingsSectionCard(title = "外观与单位") {
+                    Text("主题模式", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ThemeMode.entries.forEach { mode ->
+                            FilterChip(
+                                selected = state.preferences.themeMode == mode,
+                                onClick = { viewModel.setThemeMode(mode) },
+                                label = { Text(mode.label) }
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(6.dp))
+                    Text("温度单位", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TemperatureUnit.entries.forEach { unit ->
+                            FilterChip(
+                                selected = state.preferences.temperatureUnit == unit,
+                                onClick = { viewModel.setTemperatureUnit(unit) },
+                                label = { Text(unit.label) }
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 2. 和风天气数据源配置
+            item {
+                SettingsSectionCard(title = "天气数据源（和风天气 / Open-Meteo）") {
+                    Text(
+                        text = if (state.preferences.isQWeatherConfigured) {
+                            "当前优先使用：和风天气（含生活指数与预警，异常时自动回退 Open-Meteo）"
+                        } else {
+                            "当前使用：Open-Meteo 免费开源接口。填写和风天气 Key 后可解锁生活指数与天气预警。"
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    OutlinedTextField(
+                        value = apiKeyInput,
+                        onValueChange = { apiKeyInput = it },
+                        label = { Text("和风天气 API Key") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp)
+                    )
+
+                    OutlinedTextField(
+                        value = apiHostInput,
+                        onValueChange = { apiHostInput = it },
+                        label = { Text("API Host（如 devapi.qweather.com 或专属域名）") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp)
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = { viewModel.saveQWeatherConfig(apiKeyInput, apiHostInput) },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("保存配置")
+                        }
+                        OutlinedButton(
+                            onClick = { viewModel.testQWeatherConnection(apiKeyInput, apiHostInput) },
+                            enabled = !state.isTestingConnection,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            if (state.isTestingConnection) {
+                                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                                Spacer(Modifier.width(6.dp))
+                            }
+                            Text("测试连接")
+                        }
+                    }
+
+                    if (state.preferences.isQWeatherConfigured) {
+                        TextButton(
+                            onClick = {
+                                apiKeyInput = ""
+                                viewModel.saveQWeatherConfig("", "devapi.qweather.com")
+                            }
+                        ) {
+                            Text("清除 Key 并切换回 Open-Meteo")
+                        }
+                    }
+                }
+            }
+
+            // 3. 纪念日通知提醒
+            item {
+                SettingsSectionCard(title = "纪念日每日提醒") {
+                    val timeLabel = "${state.preferences.reminderHour.toString().padStart(2, '0')}:${state.preferences.reminderMinute.toString().padStart(2, '0')}"
+                    Text(
+                        text = "每日固定检查时间：$timeLabel",
+                        style = MaterialTheme.typography.bodyLarge
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(8 to "08:00", 9 to "09:00", 12 to "12:00", 20 to "20:00").forEach { (h, label) ->
+                            FilterChip(
+                                selected = state.preferences.reminderHour == h,
+                                onClick = { viewModel.updateReminderTime(h, 0) },
+                                label = { Text(label) }
+                            )
+                        }
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            notificationPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Rounded.NotificationsActive, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("检查权限并发送测试通知")
+                    }
+                }
+            }
+
+            // 4. 本地 JSON 导入/导出备份
+            item {
+                SettingsSectionCard(title = "本地数据备份（JSON）") {
+                    Text(
+                        text = "纯本地离线存储，随时可将纪念日、城市列表与偏好导出为 JSON 文件备份或迁移到新手机。",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Button(
+                            onClick = {
+                                val fileName = "chronoday_backup_${LocalDate.now()}.json"
+                                exportLauncher.launch(fileName)
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Rounded.Upload, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("导出备份")
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                importLauncher.launch(arrayOf("application/json", "text/plain"))
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("导入恢复")
+                        }
+                    }
+                }
+            }
+
+            item { Spacer(Modifier.height(16.dp)) }
+        }
+    }
+}
+
+@Composable
+private fun SettingsSectionCard(
+    title: String,
+    content: @Composable () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(text = title, style = MaterialTheme.typography.titleMedium)
+            content()
+        }
+    }
+}
