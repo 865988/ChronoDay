@@ -63,7 +63,11 @@ data class HourlyWeather(
     val tempC: Double,
     val condition: WeatherCondition,
     val conditionText: String,
-    val precipProbability: Int? = null
+    val precipProbability: Int? = null,
+    val windDir: String = "",
+    val windScale: String = "",
+    val humidityPercent: Int? = null,
+    val precipMm: Double? = null
 )
 
 @Serializable
@@ -118,6 +122,8 @@ data class HistoricalDayWeather(
     val pressureHpa: Double? = null,
     val sunrise: String? = null,
     val sunset: String? = null,
+    val moonrise: String? = null,
+    val moonset: String? = null,
     val moonPhase: String? = null,
     val hourly: List<HourlyWeather> = emptyList(),
     val airQuality: AirQuality? = null

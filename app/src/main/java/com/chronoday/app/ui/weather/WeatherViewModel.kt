@@ -38,9 +38,9 @@ data class WeatherUiState(
     val availableUpdate: AppReleaseInfo? = null,
     val showTimeMachine: Boolean = false,
     val selectedHistoryDate: LocalDate = LocalDate.now().minusDays(1),
-    val historicalWeather: HistoricalDayWeather? = null,
-    val isLoadingHistory: Boolean = false,
-    val historyError: String? = null
+    val historicalByDate: Map<LocalDate, HistoricalDayWeather> = emptyMap(),
+    val loadingHistoryDates: Set<LocalDate> = emptySet(),
+    val historyErrorsByDate: Map<LocalDate, String> = emptyMap()
 )
 
 class WeatherViewModel(
@@ -237,37 +237,58 @@ class WeatherViewModel(
     }
 
     fun openTimeMachine() {
+        val city = _uiState.value.selectedCity
         val initialDate = LocalDate.now().minusDays(1)
-        _uiState.update { it.copy(showTimeMachine = true, selectedHistoryDate = initialDate) }
+        val cachedForCity = if (city != null) {
+            (1L..10L).mapNotNull { daysAgo ->
+                val d = LocalDate.now().minusDays(daysAgo)
+                historyCache["${city.id}|$d"]?.let { d to it }
+            }.toMap()
+        } else emptyMap()
+        _uiState.update {
+            it.copy(
+                showTimeMachine = true,
+                selectedHistoryDate = initialDate,
+                historicalByDate = cachedForCity,
+                loadingHistoryDates = emptySet(),
+                historyErrorsByDate = emptyMap()
+            )
+        }
         loadHistoricalDay(initialDate)
-        prefetchRecentHistoricalDays()
+        prefetchHistoricalDates(listOf(LocalDate.now().minusDays(2), LocalDate.now().minusDays(3)))
     }
 
     fun selectHistoryDate(date: LocalDate) {
         _uiState.update { it.copy(selectedHistoryDate = date) }
         loadHistoricalDay(date)
+        val oldestAllowed = LocalDate.now().minusDays(10)
+        val nextOlder = date.minusDays(1)
+        if (!nextOlder.isBefore(oldestAllowed)) {
+            prefetchHistoricalDates(listOf(nextOlder))
+        }
     }
 
     fun closeTimeMachine() {
         _uiState.update { it.copy(showTimeMachine = false) }
     }
 
-    private fun prefetchRecentHistoricalDays() {
+    private fun prefetchHistoricalDates(dates: List<LocalDate>) {
         val city = _uiState.value.selectedCity ?: return
         viewModelScope.launch {
             val prefs = container.preferencesRepository.getPreferencesOnce()
             if (!prefs.isQWeatherConfigured) return@launch
-            listOf(2L, 3L).forEach { daysAgo ->
-                val targetDate = LocalDate.now().minusDays(daysAgo)
+            dates.forEach { targetDate ->
                 val cacheKey = "${city.id}|$targetDate"
                 if (!historyCache.containsKey(cacheKey)) {
                     container.weatherRepository.getHistoricalWeather(city, targetDate, prefs)
                         .onSuccess { data ->
                             historyCache[cacheKey] = data
-                            if (_uiState.value.selectedHistoryDate == targetDate) {
-                                _uiState.update {
-                                    it.copy(historicalWeather = data, isLoadingHistory = false, historyError = null)
-                                }
+                            _uiState.update {
+                                it.copy(
+                                    historicalByDate = it.historicalByDate + (targetDate to data),
+                                    loadingHistoryDates = it.loadingHistoryDates - targetDate,
+                                    historyErrorsByDate = it.historyErrorsByDate - targetDate
+                                )
                             }
                         }
                 }
@@ -281,19 +302,19 @@ class WeatherViewModel(
         historyCache[cacheKey]?.let { cached ->
             _uiState.update {
                 it.copy(
-                    historicalWeather = cached,
-                    isLoadingHistory = false,
-                    historyError = null
+                    historicalByDate = it.historicalByDate + (date to cached),
+                    loadingHistoryDates = it.loadingHistoryDates - date,
+                    historyErrorsByDate = it.historyErrorsByDate - date
                 )
             }
             return
         }
+        if (date in _uiState.value.loadingHistoryDates) return
         viewModelScope.launch {
-            // 保留上一日数据不清空，避免弹窗高度塌陷和闪烁
             _uiState.update {
                 it.copy(
-                    isLoadingHistory = true,
-                    historyError = null
+                    loadingHistoryDates = it.loadingHistoryDates + date,
+                    historyErrorsByDate = it.historyErrorsByDate - date
                 )
             }
             val prefs = container.preferencesRepository.getPreferencesOnce()
@@ -302,23 +323,19 @@ class WeatherViewModel(
                 onSuccess = { data ->
                     historyCache[cacheKey] = data
                     _uiState.update {
-                        if (it.selectedHistoryDate == date) {
-                            it.copy(historicalWeather = data, isLoadingHistory = false, historyError = null)
-                        } else {
-                            it
-                        }
+                        it.copy(
+                            historicalByDate = it.historicalByDate + (date to data),
+                            loadingHistoryDates = it.loadingHistoryDates - date,
+                            historyErrorsByDate = it.historyErrorsByDate - date
+                        )
                     }
                 },
                 onFailure = { err ->
                     _uiState.update {
-                        if (it.selectedHistoryDate == date) {
-                            it.copy(
-                                isLoadingHistory = false,
-                                historyError = err.message ?: "历史天气加载失败"
-                            )
-                        } else {
-                            it
-                        }
+                        it.copy(
+                            loadingHistoryDates = it.loadingHistoryDates - date,
+                            historyErrorsByDate = it.historyErrorsByDate + (date to (err.message ?: "历史天气加载失败"))
+                        )
                     }
                 }
             )

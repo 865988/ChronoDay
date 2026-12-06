@@ -290,6 +290,8 @@ class QWeatherDataSource(
                 pressureHpa = daily.pressure?.toDoubleOrNull(),
                 sunrise = extractHourMinute(daily.sunrise),
                 sunset = extractHourMinute(daily.sunset),
+                moonrise = extractHourMinute(daily.moonrise),
+                moonset = extractHourMinute(daily.moonset),
                 moonPhase = daily.moonPhase?.takeIf { it.isNotBlank() },
                 hourly = weatherResp.weatherHourly.map { h ->
                     HourlyWeather(
@@ -297,7 +299,11 @@ class QWeatherDataSource(
                         displayHour = extractHour(h.time),
                         tempC = h.temp.toDoubleOrNull() ?: 0.0,
                         condition = mapQWeatherIcon(h.icon),
-                        conditionText = h.text.ifBlank { mapQWeatherIcon(h.icon).displayName }
+                        conditionText = h.text.ifBlank { mapQWeatherIcon(h.icon).displayName },
+                        windDir = h.windDir.orEmpty(),
+                        windScale = h.windScale.orEmpty(),
+                        humidityPercent = h.humidity?.toIntOrNull(),
+                        precipMm = h.precip?.toDoubleOrNull()
                     )
                 },
                 airQuality = historicalAir
