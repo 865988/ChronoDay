@@ -46,10 +46,11 @@ private data class IpWhoIsResponse(
 )
 
 /**
- * 三层高可靠定位提供器（适配国内外安卓设备，无需 Google Play Services）：
- * 1. 硬件定位：并发竞争请求 NETWORK / GPS / FUSED，优先取新鲜定位；
- * 2. 中文逆地理：优先和风天气 GeoAPI（若已配置）→ 系统 Geocoder → BigDataCloud 中文逆地理接口；
- * 3. IP 城市兜底：室内无 GPS/基站信号超时或无定位权限时，自动通过公网 IP 获取所在城市与经纬度。
+ * 纯原生三层高可靠定位提供器（免第三方 SDK，适配国内外安卓设备）：
+ * 1. 优先秒读 PASSIVE / NETWORK / GPS / FUSED 的新鲜缓存位置（复用微信/地图等 App 刚获取的精准定位）；
+ * 2. 并发竞争请求 NETWORK / FUSED / GPS 实时定位，室内不轻易超时漂移到 IP；
+ * 3. 逆地理强制简体中文并精准到「市·区」（如「杭州·西湖」）：和风 GeoAPI → 系统 Geocoder → BigDataCloud(zh-Hans) + 繁转简兜底；
+ * 4. 仅在完全无任何硬件定位时才回退公网 IP 定位。
  */
 class DeviceLocationProvider(
     private val context: Context,
@@ -99,31 +100,40 @@ class DeviceLocationProvider(
     @SuppressLint("MissingPermission")
     private suspend fun acquireHardwareLocation(): Location? {
         val locationManager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
-        val candidateProviders = listOf(
+        val allProviders = listOf(
+            LocationManager.PASSIVE_PROVIDER,
             LocationManager.NETWORK_PROVIDER,
-            LocationManager.GPS_PROVIDER,
-            LocationManager.FUSED_PROVIDER
+            LocationManager.FUSED_PROVIDER,
+            LocationManager.GPS_PROVIDER
+        )
+        val activeProviders = listOf(
+            LocationManager.NETWORK_PROVIDER,
+            LocationManager.FUSED_PROVIDER,
+            LocationManager.GPS_PROVIDER
         ).filter { runCatching { locationManager.isProviderEnabled(it) }.getOrDefault(false) }
 
-        if (candidateProviders.isEmpty()) return null
-
-        // 1. 若有 30 分钟内的新鲜缓存位置，直接使用
         val nowMs = System.currentTimeMillis()
-        val freshLastKnown = candidateProviders
+        val lastKnownList = allProviders
             .mapNotNull { runCatching { locationManager.getLastKnownLocation(it) }.getOrNull() }
-            .filter { (nowMs - it.time) in 0L..LAST_KNOWN_MAX_AGE_MS }
-            .maxByOrNull { it.time }
-        if (freshLastKnown != null) return freshLastKnown
 
-        // 2. 并发请求所有可用 Provider，谁先返回有效经纬度就立刻采用
-        val liveLocation = withTimeoutOrNull(HARDWARE_TIMEOUT_MS) {
-            raceProviders(locationManager, candidateProviders)
+        // 1. 20 分钟内且精度 <= 1500m 的新鲜定位（含 PASSIVE_PROVIDER 共享定位），直接 0ms 秒用
+        val freshAccurate = lastKnownList
+            .filter { (nowMs - it.time) in 0L..FRESH_MAX_AGE_MS && (!it.hasAccuracy() || it.accuracy <= 1500f) }
+            .sortedWith(compareBy<Location> { if (it.hasAccuracy()) it.accuracy else 999f }.thenByDescending { it.time })
+            .firstOrNull()
+        if (freshAccurate != null) return freshAccurate
+
+        // 2. 并发请求 NETWORK / FUSED / GPS 实时定位（10 秒超时，室内基站/Wi-Fi 通常 1~3 秒返回）
+        if (activeProviders.isNotEmpty()) {
+            val liveLocation = withTimeoutOrNull(HARDWARE_TIMEOUT_MS) {
+                raceProviders(locationManager, activeProviders)
+            }
+            if (liveLocation != null) return liveLocation
         }
-        if (liveLocation != null) return liveLocation
 
-        // 3. 若实时定位超时，退而求其次使用任何可用的历史定位
-        return candidateProviders
-            .mapNotNull { runCatching { locationManager.getLastKnownLocation(it) }.getOrNull() }
+        // 3. 若实时定位超时，优先复用 24 小时内的历史硬件定位，避免室内轻易漂移到运营商 IP 城市
+        return lastKnownList
+            .filter { (nowMs - it.time) in 0L..STALE_FALLBACK_MAX_AGE_MS }
             .maxByOrNull { it.time }
     }
 
@@ -175,7 +185,7 @@ class DeviceLocationProvider(
         lon: Double,
         prefs: UserPreferences
     ): City {
-        // 1. 若已配置和风天气，优先用和风天气 GeoAPI 逆地理（精准中文名 + locationId）
+        // 1. 若已配置和风天气，优先用和风天气 GeoAPI 逆地理（原生简体中文 + 精确到区县 + locationId）
         if (prefs.isQWeatherConfigured) {
             val coordQuery = String.format(Locale.US, "%.2f,%.2f", lon, lat)
             val qCity = runCatching {
@@ -183,7 +193,12 @@ class DeviceLocationProvider(
                     .firstOrNull()
             }.getOrNull()
             if (qCity != null && qCity.name.isNotBlank()) {
+                val formatted = formatCityDistrict(
+                    cityRaw = qCity.adminArea.ifBlank { qCity.name },
+                    districtRaw = qCity.name
+                )
                 return qCity.copy(
+                    name = formatted,
                     latitude = lat,
                     longitude = lon,
                     isCurrentLocation = true,
@@ -192,7 +207,7 @@ class DeviceLocationProvider(
             }
         }
 
-        // 2. 系统 Geocoder（国内部分机型可能不可用）
+        // 2. 系统 Geocoder（Locale.SIMPLIFIED_CHINESE，精准到 市·区）
         val geocoderTriple = reverseGeocodeViaSystem(lat, lon)
         if (geocoderTriple != null) {
             return City(
@@ -206,7 +221,7 @@ class DeviceLocationProvider(
             )
         }
 
-        // 3. 在线中文逆地理回退（BigDataCloud 免费免 Key，国内可直连）
+        // 3. 在线简体中文逆地理回退（BigDataCloud 强制 zh-Hans，避免返回繁体中文）
         val onlineTriple = reverseGeocodeViaBigDataCloud(lat, lon)
         if (onlineTriple != null) {
             return City(
@@ -233,7 +248,7 @@ class DeviceLocationProvider(
 
     private suspend fun reverseGeocodeViaSystem(lat: Double, lon: Double): Triple<String, String, String>? {
         if (!Geocoder.isPresent()) return null
-        val geocoder = Geocoder(context, Locale.CHINA)
+        val geocoder = Geocoder(context, Locale.SIMPLIFIED_CHINESE)
         val address: Address = withTimeoutOrNull(3_500L) {
             suspendCancellableCoroutine { cont ->
                 runCatching {
@@ -246,10 +261,15 @@ class DeviceLocationProvider(
             }
         } ?: return null
 
-        val rawCity = address.locality ?: address.subAdminArea ?: address.adminArea ?: return null
-        val cleanName = cleanCityName(rawCity)
-        if (cleanName.isBlank()) return null
-        return Triple(cleanName, address.adminArea.orEmpty(), address.countryName ?: "中国")
+        val cityRaw = address.locality ?: address.adminArea ?: return null
+        val districtRaw = address.subLocality ?: ""
+        val displayName = formatCityDistrict(cityRaw, districtRaw)
+        if (displayName.isBlank()) return null
+        return Triple(
+            displayName,
+            toSimplifiedChinese(address.adminArea.orEmpty()),
+            toSimplifiedChinese(address.countryName ?: "中国")
+        )
     }
 
     private suspend fun reverseGeocodeViaBigDataCloud(lat: Double, lon: Double): Triple<String, String, String>? =
@@ -257,7 +277,7 @@ class DeviceLocationProvider(
             runCatching {
                 val url = String.format(
                     Locale.US,
-                    "https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=%.5f&longitude=%.5f&localityLanguage=zh",
+                    "https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=%.5f&longitude=%.5f&localityLanguage=zh-Hans",
                     lat,
                     lon
                 )
@@ -266,10 +286,15 @@ class DeviceLocationProvider(
                     if (!resp.isSuccessful) return@use null
                     val body = resp.body?.string() ?: return@use null
                     val dto = json.decodeFromString<BigDataCloudGeoResponse>(body)
-                    val raw = dto.city.ifBlank { dto.locality }.ifBlank { dto.principalSubdivision }
-                    val clean = cleanCityName(raw)
-                    if (clean.isBlank()) return@use null
-                    Triple(clean, dto.principalSubdivision, dto.countryName.ifBlank { "中国" })
+                    val cityRaw = dto.city.ifBlank { dto.principalSubdivision }
+                    val districtRaw = dto.locality
+                    val displayName = formatCityDistrict(cityRaw, districtRaw)
+                    if (displayName.isBlank()) return@use null
+                    Triple(
+                        displayName,
+                        toSimplifiedChinese(dto.principalSubdivision),
+                        toSimplifiedChinese(dto.countryName.ifBlank { "中国" })
+                    )
                 }
             }.getOrNull()
         }
@@ -285,15 +310,14 @@ class DeviceLocationProvider(
                 val body = resp.body?.string() ?: return@use null
                 val dto = json.decodeFromString<IpWhoIsResponse>(body)
                 if (!dto.success || (dto.latitude == 0.0 && dto.longitude == 0.0)) return@use null
-                // 用经纬度再过一次中文逆地理，确保城市名是中文（如 "杭州" 而非 "Hangzhou"）
                 val resolved = resolveCityFromCoordinates(dto.latitude, dto.longitude, prefs)
                 if (resolved.name != "当前位置") {
                     resolved
                 } else {
                     City(
-                        name = cleanCityName(dto.city.ifBlank { dto.region }.ifBlank { "当前位置" }),
-                        adminArea = dto.region,
-                        country = dto.country.ifBlank { "中国" },
+                        name = cleanUnitName(dto.city.ifBlank { dto.region }.ifBlank { "当前位置" }),
+                        adminArea = toSimplifiedChinese(dto.region),
+                        country = toSimplifiedChinese(dto.country.ifBlank { "中国" }),
                         latitude = dto.latitude,
                         longitude = dto.longitude,
                         isCurrentLocation = true,
@@ -304,13 +328,65 @@ class DeviceLocationProvider(
         }.getOrNull()
     }
 
-    private fun cleanCityName(raw: String): String {
-        val trimmed = raw.trim()
-        return trimmed.removeSuffix("市").ifBlank { trimmed }
-    }
-
     companion object {
-        private const val LAST_KNOWN_MAX_AGE_MS = 30 * 60 * 1000L
-        private const val HARDWARE_TIMEOUT_MS = 6_000L
+        private const val FRESH_MAX_AGE_MS = 20 * 60 * 1000L          // 20 分钟内直接复用
+        private const val STALE_FALLBACK_MAX_AGE_MS = 24 * 60 * 60 * 1000L // 24 小时内历史硬件定位优于 IP
+        private const val HARDWARE_TIMEOUT_MS = 10_000L               // 室内基站/Wi-Fi 10 秒超时
+
+        private val TRADITIONAL_TO_SIMPLIFIED = mapOf(
+            '紹' to '绍', '興' to '兴', '廣' to '广', '臺' to '台', '廈' to '厦', '門' to '门',
+            '長' to '长', '瀋' to '沈', '陽' to '阳', '慶' to '庆', '蘇' to '苏', '無' to '无',
+            '錫' to '锡', '溫' to '温', '寧' to '宁', '濟' to '济', '島' to '岛', '鄭' to '郑',
+            '蘭' to '兰', '澳' to '澳', '東' to '东', '莞' to '莞', '區' to '区', '縣' to '县',
+            '灣' to '湾', '國' to '国', '華' to '华', '滬' to '沪', '漢' to '汉', '濱' to '滨',
+            '爾' to '尔', '魯' to '鲁', '烏' to '乌', '齊' to '齐', '連' to '连', '銀' to '银',
+            '貴' to '贵', '揚' to '扬', '鎮' to '镇', '鹽' to '盐', '蕪' to '芜', '馬' to '马',
+            '鞍' to '鞍', '銅' to '铜', '麗' to '丽', '義' to '义', '臨' to '临', '蕭' to '萧',
+            '餘' to '余', '錢' to '钱', '鞏' to '巩', '開' to '开', '雲' to '云',
+            '龍' to '龙', '鳳' to '凤', '鶴' to '鹤', '鷹' to '鹰', '寶' to '宝', '雞' to '鸡'
+        )
+
+        fun toSimplifiedChinese(input: String): String {
+            if (input.isEmpty()) return input
+            val sb = StringBuilder(input.length)
+            for (ch in input) {
+                sb.append(TRADITIONAL_TO_SIMPLIFIED[ch] ?: ch)
+            }
+            return sb.toString()
+        }
+
+        /**
+         * 格式化为「市·区」（例如「杭州·西湖」）；若区县缺失或与城市同名，则仅返回城市名（如「杭州」）。
+         */
+        fun formatCityDistrict(cityRaw: String, districtRaw: String): String {
+            val city = cleanUnitName(cityRaw)
+            val district = cleanDistrictName(districtRaw)
+            return when {
+                city.isNotBlank() && district.isNotBlank() && district != city && !city.contains(district) -> "$city·$district"
+                city.isNotBlank() -> city
+                else -> district
+            }
+        }
+
+        fun cleanUnitName(raw: String): String {
+            val simplified = toSimplifiedChinese(raw.trim())
+            return simplified
+                .removeSuffix("市")
+                .removeSuffix("省")
+                .removeSuffix("特别行政区")
+                .ifBlank { simplified }
+        }
+
+        fun cleanDistrictName(raw: String): String {
+            val simplified = toSimplifiedChinese(raw.trim())
+            // 仅去除末尾的“区/县”，保留2字以上专名（如“西湖区”→“西湖”）
+            val stripped = when {
+                simplified.length > 2 && simplified.endsWith("区") -> simplified.removeSuffix("区")
+                simplified.length > 2 && simplified.endsWith("县") -> simplified.removeSuffix("县")
+                simplified.length > 2 && simplified.endsWith("市") -> simplified.removeSuffix("市")
+                else -> simplified
+            }
+            return stripped.ifBlank { simplified }
+        }
     }
 }

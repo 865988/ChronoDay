@@ -77,6 +77,10 @@ import com.chronoday.app.domain.model.HomeCalendarRange
 import com.chronoday.app.domain.model.TemperatureUnit
 import com.chronoday.app.domain.model.WeatherBundle
 import com.chronoday.app.domain.model.WeatherCondition
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.rememberCoroutineScope
+import com.chronoday.app.ui.components.WeatherAnimatedOverlay
 import com.chronoday.app.ui.components.aqiColor
 import com.chronoday.app.ui.components.formatTemperature
 import com.chronoday.app.ui.components.formatUpdateTime
@@ -85,7 +89,9 @@ import com.chronoday.app.ui.components.toIcon
 import com.chronoday.app.ui.theme.HolidayRestColor
 import com.chronoday.app.ui.theme.HolidayWorkColor
 import com.chronoday.app.ui.theme.WeekendTextColor
+import kotlinx.coroutines.launch
 import java.time.LocalDate
+import java.time.YearMonth
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -181,6 +187,7 @@ fun HomeScreen(
                         isLocating = state.isLocating,
                         error = state.weatherError,
                         unit = state.temperatureUnit,
+                        animationEnabled = state.weatherAnimationEnabled,
                         onClick = onNavigateToWeather,
                         onLocate = {
                             locationPermissionLauncher.launch(
@@ -194,18 +201,19 @@ fun HomeScreen(
                     )
                 }
 
-                // 2. 首页可配置日历卡片（支持 一天 / 一周 / 一个月 一键切换）
+                // 2. 首页可配置日历卡片（支持 一天 / 一周 / 一个月 一键切换，周/月视图支持左右滑动）
                 if (state.todayInfo != null) {
                     item {
                         HomeConfigurableCalendarCard(
                             range = state.homeCalendarRange,
                             todayInfo = state.todayInfo!!,
-                            weekDays = state.weekDays,
-                            monthDays = state.monthDays,
                             selectedDate = state.selectedDate,
                             selectedDayInfo = state.selectedDayInfo,
-                            anniversaries = state.calendarAnniversaries,
+                            allAnniversaries = state.allAnniversaries,
                             nextHighlightHint = state.nextHighlightHint,
+                            getWeekDays = viewModel::getWeekDaysForOffset,
+                            getMonthDays = viewModel::getMonthDaysForOffset,
+                            getAnniversariesForDays = viewModel::getAnniversariesForDays,
                             onRangeChange = viewModel::setHomeCalendarRange,
                             onSelectDate = viewModel::selectDate,
                             onOpenFullCalendar = onNavigateToCalendar
@@ -311,6 +319,7 @@ private fun WeatherSummaryCard(
     isLocating: Boolean,
     error: String?,
     unit: TemperatureUnit,
+    animationEnabled: Boolean,
     onClick: () -> Unit,
     onLocate: () -> Unit,
     onRefresh: () -> Unit
@@ -325,18 +334,27 @@ private fun WeatherSummaryCard(
             .background(brush)
             .clickable(onClick = onClick)
     ) {
-        // 晨光装饰光晕
-        Canvas(modifier = Modifier.matchParentSize()) {
-            drawCircle(
-                color = Color.White.copy(alpha = 0.14f),
-                radius = size.width * 0.34f,
-                center = Offset(size.width * 0.88f, size.height * 0.16f)
+        if (animationEnabled && weather != null) {
+            WeatherAnimatedOverlay(
+                condition = weather.current.condition,
+                isDay = weather.current.isDay,
+                enabled = true,
+                modifier = Modifier.matchParentSize()
             )
-            drawCircle(
-                color = Color.White.copy(alpha = 0.08f),
-                radius = size.width * 0.24f,
-                center = Offset(size.width * 0.1f, size.height * 0.92f)
-            )
+        } else {
+            // 静态晨光装饰光晕
+            Canvas(modifier = Modifier.matchParentSize()) {
+                drawCircle(
+                    color = Color.White.copy(alpha = 0.14f),
+                    radius = size.width * 0.34f,
+                    center = Offset(size.width * 0.88f, size.height * 0.16f)
+                )
+                drawCircle(
+                    color = Color.White.copy(alpha = 0.08f),
+                    radius = size.width * 0.24f,
+                    center = Offset(size.width * 0.1f, size.height * 0.92f)
+                )
+            }
         }
 
         Box(modifier = Modifier.padding(20.dp)) {
@@ -523,22 +541,48 @@ private fun WeatherSummaryCard(
     }
 }
 
+private const val HOME_PAGER_CENTER = 500
+private const val HOME_PAGER_TOTAL = 1001
+
 @Composable
 private fun HomeConfigurableCalendarCard(
     range: HomeCalendarRange,
     todayInfo: CalendarDayInfo,
-    weekDays: List<CalendarDayInfo>,
-    monthDays: List<CalendarDayInfo>,
     selectedDate: LocalDate,
     selectedDayInfo: CalendarDayInfo?,
-    anniversaries: Map<LocalDate, List<Anniversary>>,
+    allAnniversaries: List<Anniversary>,
     nextHighlightHint: String?,
+    getWeekDays: (Int) -> List<CalendarDayInfo>,
+    getMonthDays: (Int) -> Pair<YearMonth, List<CalendarDayInfo>>,
+    getAnniversariesForDays: (List<CalendarDayInfo>, List<Anniversary>) -> Map<LocalDate, List<Anniversary>>,
     onRangeChange: (HomeCalendarRange) -> Unit,
     onSelectDate: (LocalDate) -> Unit,
     onOpenFullCalendar: () -> Unit
 ) {
     val activeInfo = selectedDayInfo ?: todayInfo
     val weekHeaders = listOf("一", "二", "三", "四", "五", "六", "日")
+    val scope = rememberCoroutineScope()
+
+    val weekPagerState = rememberPagerState(initialPage = HOME_PAGER_CENTER, pageCount = { HOME_PAGER_TOTAL })
+    val monthPagerState = rememberPagerState(initialPage = HOME_PAGER_CENTER, pageCount = { HOME_PAGER_TOTAL })
+
+    val headerYearMonth = when (range) {
+        HomeCalendarRange.DAY -> YearMonth.from(todayInfo.date)
+        HomeCalendarRange.WEEK -> {
+            val wDays = remember(weekPagerState.currentPage, todayInfo.date) {
+                getWeekDays(weekPagerState.currentPage - HOME_PAGER_CENTER)
+            }
+            val midDate = wDays.getOrNull(3)?.date ?: todayInfo.date
+            YearMonth.from(midDate)
+        }
+        HomeCalendarRange.MONTH -> YearMonth.from(todayInfo.date).plusMonths((monthPagerState.currentPage - HOME_PAGER_CENTER).toLong())
+    }
+
+    val isSwipedAway = when (range) {
+        HomeCalendarRange.DAY -> false
+        HomeCalendarRange.WEEK -> weekPagerState.currentPage != HOME_PAGER_CENTER
+        HomeCalendarRange.MONTH -> monthPagerState.currentPage != HOME_PAGER_CENTER
+    }
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -547,7 +591,7 @@ private fun HomeConfigurableCalendarCard(
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
-            // 顶部栏：年月 + 下一节气/假日提示 + 一天/一周/一个月 快捷切换胶囊
+            // 顶部栏：年月 + 回今按钮/下一节气提示 + 一天/一周/一个月 快捷切换胶囊
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -555,23 +599,53 @@ private fun HomeConfigurableCalendarCard(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.clickable(onClick = onOpenFullCalendar)
+                    modifier = Modifier.weight(1f)
                 ) {
                     Text(
-                        text = "${activeInfo.date.year}年${activeInfo.date.monthValue}月",
+                        text = "${headerYearMonth.year}年${headerYearMonth.monthValue}月",
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.clickable(onClick = onOpenFullCalendar)
                     )
-                    if (!nextHighlightHint.isNullOrBlank()) {
+                    if (isSwipedAway) {
+                        Spacer(Modifier.width(6.dp))
+                        Surface(
+                            color = MaterialTheme.colorScheme.primary,
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable {
+                                    onSelectDate(todayInfo.date)
+                                    scope.launch {
+                                        if (range == HomeCalendarRange.WEEK) {
+                                            weekPagerState.animateScrollToPage(HOME_PAGER_CENTER)
+                                        } else if (range == HomeCalendarRange.MONTH) {
+                                            monthPagerState.animateScrollToPage(HOME_PAGER_CENTER)
+                                        }
+                                    }
+                                }
+                        ) {
+                            Text(
+                                text = "今",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                            )
+                        }
+                    } else if (!nextHighlightHint.isNullOrBlank()) {
                         Spacer(Modifier.width(6.dp))
                         Surface(
                             color = MaterialTheme.colorScheme.primaryContainer,
-                            shape = RoundedCornerShape(8.dp)
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier.clickable(onClick = onOpenFullCalendar)
                         ) {
                             Text(
                                 text = nextHighlightHint,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                             )
                         }
@@ -712,25 +786,66 @@ private fun HomeConfigurableCalendarCard(
 
                     Spacer(Modifier.height(6.dp))
 
-                    val gridDays = if (range == HomeCalendarRange.WEEK) weekDays else monthDays
-                    gridDays.chunked(7).forEach { rowDays ->
-                        Row(
+                    if (range == HomeCalendarRange.WEEK) {
+                        HorizontalPager(
+                            state = weekPagerState,
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            rowDays.forEach { day ->
-                                HomeCalendarDayCell(
-                                    modifier = Modifier.weight(1f),
-                                    day = day,
-                                    isSelected = day.date == selectedDate,
-                                    dimOutOfMonth = range == HomeCalendarRange.MONTH && !day.isCurrentMonth,
-                                    dayAnniversaries = anniversaries[day.date].orEmpty(),
-                                    onClick = { onSelectDate(day.date) }
-                                )
+                            beyondViewportPageCount = 1
+                        ) { page ->
+                            val pageDays = remember(page, todayInfo.date) {
+                                getWeekDays(page - HOME_PAGER_CENTER)
+                            }
+                            val pageAnnivs = remember(pageDays, allAnniversaries) {
+                                getAnniversariesForDays(pageDays, allAnniversaries)
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                pageDays.forEach { day ->
+                                    HomeCalendarDayCell(
+                                        modifier = Modifier.weight(1f),
+                                        day = day,
+                                        isSelected = day.date == selectedDate,
+                                        dimOutOfMonth = false,
+                                        dayAnniversaries = pageAnnivs[day.date].orEmpty(),
+                                        onClick = { onSelectDate(day.date) }
+                                    )
+                                }
                             }
                         }
-                        if (range == HomeCalendarRange.MONTH) {
-                            Spacer(Modifier.height(3.dp))
+                    } else {
+                        HorizontalPager(
+                            state = monthPagerState,
+                            modifier = Modifier.fillMaxWidth(),
+                            beyondViewportPageCount = 1
+                        ) { page ->
+                            val (_, pageDays) = remember(page, todayInfo.date) {
+                                getMonthDays(page - HOME_PAGER_CENTER)
+                            }
+                            val pageAnnivs = remember(pageDays, allAnniversaries) {
+                                getAnniversariesForDays(pageDays, allAnniversaries)
+                            }
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                pageDays.chunked(7).forEach { rowDays ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        rowDays.forEach { day ->
+                                            HomeCalendarDayCell(
+                                                modifier = Modifier.weight(1f),
+                                                day = day,
+                                                isSelected = day.date == selectedDate,
+                                                dimOutOfMonth = !day.isCurrentMonth,
+                                                dayAnniversaries = pageAnnivs[day.date].orEmpty(),
+                                                onClick = { onSelectDate(day.date) }
+                                            )
+                                        }
+                                    }
+                                    Spacer(Modifier.height(3.dp))
+                                }
+                            }
                         }
                     }
 
@@ -739,7 +854,9 @@ private fun HomeConfigurableCalendarCard(
                     Spacer(Modifier.height(10.dp))
 
                     // 选中日详情摘要
-                    val selectedAnnivs = anniversaries[activeInfo.date].orEmpty()
+                    val selectedAnnivs = remember(activeInfo.date, allAnniversaries) {
+                        getAnniversariesForDays(listOf(activeInfo), allAnniversaries)[activeInfo.date].orEmpty()
+                    }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()

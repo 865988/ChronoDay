@@ -61,6 +61,12 @@ class SettingsViewModel(
         }
     }
 
+    fun setWeatherAnimationEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            container.preferencesRepository.setWeatherAnimationEnabled(enabled)
+        }
+    }
+
     fun saveQWeatherConfig(apiKey: String, apiHost: String) {
         viewModelScope.launch {
             container.preferencesRepository.updateQWeatherConfig(apiKey, apiHost)

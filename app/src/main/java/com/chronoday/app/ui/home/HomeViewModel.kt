@@ -40,6 +40,8 @@ data class HomeUiState(
     val weatherError: String? = null,
     val statusMessage: String? = null,
     val temperatureUnit: TemperatureUnit = TemperatureUnit.CELSIUS,
+    val weatherAnimationEnabled: Boolean = true,
+    val allAnniversaries: List<Anniversary> = emptyList(),
     /** 仅包含 showOnHome == true 的纪念日；为空时首页不展示纪念日区块 */
     val homePinnedAnniversaries: List<AnniversaryComputed> = emptyList(),
     val homeOtherAnniversaries: List<AnniversaryComputed> = emptyList(),
@@ -128,6 +130,30 @@ class HomeViewModel(
         }
     }
 
+    fun getWeekDaysForOffset(weekOffset: Int): List<CalendarDayInfo> {
+        val today = LocalDate.now()
+        val anchor = today.plusWeeks(weekOffset.toLong())
+        return container.lunarCalendarEngine.getWeekDays(anchor, today)
+    }
+
+    fun getMonthDaysForOffset(monthOffset: Int): Pair<java.time.YearMonth, List<CalendarDayInfo>> {
+        val today = LocalDate.now()
+        val ym = java.time.YearMonth.from(today).plusMonths(monthOffset.toLong())
+        return ym to container.lunarCalendarEngine.getMonthGrid(ym.year, ym.monthValue, today).days
+    }
+
+    fun getAnniversariesForDays(
+        days: List<CalendarDayInfo>,
+        anniversaries: List<Anniversary> = _uiState.value.allAnniversaries
+    ): Map<LocalDate, List<Anniversary>> {
+        val pairs = days.map { it.date.year to it.date.monthValue }.distinct()
+        return buildMap {
+            pairs.forEach { (y, m) ->
+                putAll(container.anniversaryCalculator.mapAnniversariesToMonth(anniversaries, y, m))
+            }
+        }
+    }
+
     private fun observeData() {
         viewModelScope.launch {
             combine(
@@ -164,7 +190,9 @@ class HomeViewModel(
                     it.copy(
                         defaultCity = defaultCity,
                         temperatureUnit = prefs.temperatureUnit,
+                        weatherAnimationEnabled = prefs.weatherAnimationEnabled,
                         homeCalendarRange = prefs.homeCalendarRange,
+                        allAnniversaries = anniversaries,
                         homePinnedAnniversaries = homePinned,
                         homeOtherAnniversaries = homeOthers,
                         calendarAnniversaries = mapped,

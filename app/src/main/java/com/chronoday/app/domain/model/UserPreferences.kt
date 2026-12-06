@@ -32,7 +32,8 @@ data class UserPreferences(
     val reminderHour: Int = 9,
     val reminderMinute: Int = 0,
     val morningWeatherAlertEnabled: Boolean = false,
-    val morningWeatherHour: Int = 7
+    val morningWeatherHour: Int = 7,
+    val weatherAnimationEnabled: Boolean = true
 ) {
     val isQWeatherConfigured: Boolean
         get() = qweatherApiKey.isNotBlank() && qweatherApiHost.isNotBlank()

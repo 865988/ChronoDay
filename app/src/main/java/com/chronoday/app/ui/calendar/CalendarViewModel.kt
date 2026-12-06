@@ -24,7 +24,8 @@ data class CalendarUiState(
     val selectedDayInfo: CalendarDayInfo? = null,
     val daysFromToday: Long = 0L,
     val monthAnniversaries: Map<LocalDate, List<Anniversary>> = emptyMap(),
-    val selectedDayAnniversaries: List<Anniversary> = emptyList()
+    val selectedDayAnniversaries: List<Anniversary> = emptyList(),
+    val allAnniversaries: List<Anniversary> = emptyList()
 )
 
 class CalendarViewModel(
@@ -60,17 +61,40 @@ class CalendarViewModel(
 
     fun previousMonth() {
         val ym = YearMonth.of(_uiState.value.displayYear, _uiState.value.displayMonth).minusMonths(1)
-        rebuildMonth(ym.year, ym.monthValue, ym.atDay(1))
+        if (ym.year >= 1901) {
+            onMonthChanged(ym.year, ym.monthValue)
+        }
     }
 
     fun nextMonth() {
         val ym = YearMonth.of(_uiState.value.displayYear, _uiState.value.displayMonth).plusMonths(1)
-        rebuildMonth(ym.year, ym.monthValue, ym.atDay(1))
+        if (ym.year <= 2099) {
+            onMonthChanged(ym.year, ym.monthValue)
+        }
     }
 
     fun jumpToYearMonth(year: Int, month: Int) {
         val ym = YearMonth.of(year.coerceIn(1901, 2099), month.coerceIn(1, 12))
-        rebuildMonth(ym.year, ym.monthValue, ym.atDay(1))
+        onMonthChanged(ym.year, ym.monthValue)
+    }
+
+    /** 左右滑动切换月份后同步状态：若切回本月则默认选中今天，否则若当前选中日不在该月则选中该月 1 日 */
+    fun onMonthChanged(year: Int, month: Int) {
+        val clampedYear = year.coerceIn(1901, 2099)
+        val clampedMonth = month.coerceIn(1, 12)
+        val current = _uiState.value
+        if (current.displayYear == clampedYear && current.displayMonth == clampedMonth) return
+        val today = LocalDate.now()
+        val targetSelected = when {
+            current.selectedDate.year == clampedYear && current.selectedDate.monthValue == clampedMonth -> current.selectedDate
+            today.year == clampedYear && today.monthValue == clampedMonth -> today
+            else -> LocalDate.of(clampedYear, clampedMonth, 1)
+        }
+        rebuildMonth(clampedYear, clampedMonth, targetSelected)
+    }
+
+    fun getAnniversariesForMonth(year: Int, month: Int): Map<LocalDate, List<Anniversary>> {
+        return container.anniversaryCalculator.mapAnniversariesToMonth(allAnniversaries, year, month)
     }
 
     fun jumpToToday() {
@@ -114,7 +138,8 @@ class CalendarViewModel(
                 selectedDayInfo = selectedInfo,
                 daysFromToday = ChronoUnit.DAYS.between(today, selectedDate),
                 monthAnniversaries = mapped,
-                selectedDayAnniversaries = mapped[selectedDate].orEmpty()
+                selectedDayAnniversaries = mapped[selectedDate].orEmpty(),
+                allAnniversaries = allAnniversaries
             )
         }
     }

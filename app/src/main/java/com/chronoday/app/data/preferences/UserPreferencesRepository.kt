@@ -30,6 +30,7 @@ class UserPreferencesRepository(private val context: Context) {
         val REMINDER_MINUTE = intPreferencesKey("reminder_minute")
         val MORNING_WEATHER_ENABLED = booleanPreferencesKey("morning_weather_enabled")
         val MORNING_WEATHER_HOUR = intPreferencesKey("morning_weather_hour")
+        val WEATHER_ANIMATION_ENABLED = booleanPreferencesKey("weather_animation_enabled")
     }
 
     val preferencesFlow: Flow<UserPreferences> = context.dataStore.data.map { prefs ->
@@ -48,7 +49,8 @@ class UserPreferencesRepository(private val context: Context) {
             reminderHour = prefs[Keys.REMINDER_HOUR] ?: 9,
             reminderMinute = prefs[Keys.REMINDER_MINUTE] ?: 0,
             morningWeatherAlertEnabled = prefs[Keys.MORNING_WEATHER_ENABLED] ?: false,
-            morningWeatherHour = prefs[Keys.MORNING_WEATHER_HOUR] ?: 7
+            morningWeatherHour = prefs[Keys.MORNING_WEATHER_HOUR] ?: 7,
+            weatherAnimationEnabled = prefs[Keys.WEATHER_ANIMATION_ENABLED] ?: true
         )
     }
 
@@ -64,6 +66,10 @@ class UserPreferencesRepository(private val context: Context) {
 
     suspend fun setHomeCalendarRange(range: HomeCalendarRange) {
         context.dataStore.edit { it[Keys.HOME_CALENDAR_RANGE] = range.name }
+    }
+
+    suspend fun setWeatherAnimationEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.WEATHER_ANIMATION_ENABLED] = enabled }
     }
 
     suspend fun setMorningWeatherAlert(enabled: Boolean, hour: Int) {
@@ -100,6 +106,7 @@ class UserPreferencesRepository(private val context: Context) {
             it[Keys.REMINDER_MINUTE] = prefs.reminderMinute.coerceIn(0, 59)
             it[Keys.MORNING_WEATHER_ENABLED] = prefs.morningWeatherAlertEnabled
             it[Keys.MORNING_WEATHER_HOUR] = prefs.morningWeatherHour.coerceIn(5, 22)
+            it[Keys.WEATHER_ANIMATION_ENABLED] = prefs.weatherAnimationEnabled
             if (prefs.qweatherApiKey.isNotBlank()) {
                 it[Keys.QWEATHER_API_KEY] = prefs.qweatherApiKey.trim()
             }

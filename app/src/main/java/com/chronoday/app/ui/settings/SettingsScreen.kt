@@ -200,6 +200,26 @@ fun SettingsScreen(
                             )
                         }
                     }
+
+                    Spacer(Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("天气动态背景动画", style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                "在天气卡片内渲染晴光、浮云、雨滴、雷电、飘雪等实时动效",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        androidx.compose.material3.Switch(
+                            checked = state.preferences.weatherAnimationEnabled,
+                            onCheckedChange = viewModel::setWeatherAnimationEnabled
+                        )
+                    }
                 }
             }
 

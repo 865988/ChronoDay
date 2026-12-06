@@ -24,11 +24,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,13 +50,29 @@ import com.chronoday.app.domain.model.HolidayBadge
 import com.chronoday.app.ui.theme.HolidayRestColor
 import com.chronoday.app.ui.theme.HolidayWorkColor
 import com.chronoday.app.ui.theme.WeekendTextColor
+import kotlinx.coroutines.launch
 import java.time.LocalDate
-import java.time.YearMonth
+import kotlin.math.abs
+
+private const val PICKER_MIN_YEAR = 1901
+private const val PICKER_MAX_YEAR = 2099
+private const val PICKER_TOTAL_PAGES = (PICKER_MAX_YEAR - PICKER_MIN_YEAR + 1) * 12
+
+private fun pickerYearMonthToPage(year: Int, month: Int): Int {
+    val y = year.coerceIn(PICKER_MIN_YEAR, PICKER_MAX_YEAR)
+    val m = month.coerceIn(1, 12)
+    return ((y - PICKER_MIN_YEAR) * 12 + (m - 1)).coerceIn(0, PICKER_TOTAL_PAGES - 1)
+}
+
+private fun pickerPageToYearMonth(page: Int): Pair<Int, Int> {
+    val p = page.coerceIn(0, PICKER_TOTAL_PAGES - 1)
+    return (PICKER_MIN_YEAR + p / 12) to (p % 12 + 1)
+}
 
 /**
  * 美化版万年历日期选择弹窗：
  * 完整展示公历、农历、二十四节气、传统节日与法定放假/调休（休/班）角标，
- * 支持快速切换年份/月份与一键回到今天。
+ * 支持左右滑动切换月份、快速切换年份/月份与一键回到今天。
  */
 @Composable
 fun LunarDatePickerDialog(
@@ -65,12 +83,25 @@ fun LunarDatePickerDialog(
 ) {
     val today = remember { LocalDate.now() }
     var selectedDate by remember { mutableStateOf(initialDate) }
-    var displayYear by remember { mutableIntStateOf(initialDate.year) }
-    var displayMonth by remember { mutableIntStateOf(initialDate.monthValue) }
+    val scope = rememberCoroutineScope()
 
-    val monthGrid = remember(displayYear, displayMonth) {
-        lunarEngine.getMonthGrid(displayYear, displayMonth, today)
+    val pagerState = rememberPagerState(
+        initialPage = pickerYearMonthToPage(initialDate.year, initialDate.monthValue),
+        pageCount = { PICKER_TOTAL_PAGES }
+    )
+    val (displayYear, displayMonth) = pickerPageToYearMonth(pagerState.currentPage)
+
+    fun jumpTo(year: Int, month: Int) {
+        val target = pickerYearMonthToPage(year, month)
+        scope.launch {
+            if (abs(target - pagerState.currentPage) <= 2) {
+                pagerState.animateScrollToPage(target)
+            } else {
+                pagerState.scrollToPage(target)
+            }
+        }
     }
+
     val selectedInfo = remember(selectedDate) {
         lunarEngine.getDayInfo(selectedDate, true, today)
     }
@@ -117,8 +148,7 @@ fun LunarDatePickerDialog(
                                     .clip(RoundedCornerShape(10.dp))
                                     .clickable {
                                         selectedDate = today
-                                        displayYear = today.year
-                                        displayMonth = today.monthValue
+                                        jumpTo(today.year, today.monthValue)
                                     }
                             ) {
                                 Text(
@@ -186,16 +216,16 @@ fun LunarDatePickerDialog(
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             TextButton(
-                                onClick = { displayYear = (displayYear - 1).coerceAtLeast(1901) },
+                                onClick = { jumpTo(displayYear - 1, displayMonth) },
                                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp)
                             ) {
                                 Text("«年", style = MaterialTheme.typography.labelMedium)
                             }
                             IconButton(
                                 onClick = {
-                                    val prev = YearMonth.of(displayYear, displayMonth).minusMonths(1)
-                                    displayYear = prev.year
-                                    displayMonth = prev.monthValue
+                                    if (pagerState.currentPage > 0) {
+                                        scope.launch { pagerState.animateScrollToPage(pagerState.currentPage - 1) }
+                                    }
                                 }
                             ) {
                                 Icon(Icons.Rounded.ChevronLeft, contentDescription = "上个月")
@@ -211,15 +241,15 @@ fun LunarDatePickerDialog(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             IconButton(
                                 onClick = {
-                                    val next = YearMonth.of(displayYear, displayMonth).plusMonths(1)
-                                    displayYear = next.year
-                                    displayMonth = next.monthValue
+                                    if (pagerState.currentPage < PICKER_TOTAL_PAGES - 1) {
+                                        scope.launch { pagerState.animateScrollToPage(pagerState.currentPage + 1) }
+                                    }
                                 }
                             ) {
                                 Icon(Icons.Rounded.ChevronRight, contentDescription = "下个月")
                             }
                             TextButton(
-                                onClick = { displayYear = (displayYear + 1).coerceAtMost(2099) },
+                                onClick = { jumpTo(displayYear + 1, displayMonth) },
                                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp)
                             ) {
                                 Text("年»", style = MaterialTheme.typography.labelMedium)
@@ -243,88 +273,99 @@ fun LunarDatePickerDialog(
 
                     Spacer(Modifier.height(6.dp))
 
-                    // 6×7 万年历网格
-                    monthGrid.days.chunked(7).forEach { week ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            week.forEach { day ->
-                                val isSelected = day.date == selectedDate
-                                val bgColor = when {
-                                    isSelected -> MaterialTheme.colorScheme.primary
-                                    day.isToday -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
-                                    else -> Color.Transparent
-                                }
-                                val numColor = when {
-                                    isSelected -> MaterialTheme.colorScheme.onPrimary
-                                    day.isToday -> MaterialTheme.colorScheme.primary
-                                    day.isWeekend -> WeekendTextColor
-                                    else -> MaterialTheme.colorScheme.onSurface
-                                }
-                                val subColor = when {
-                                    isSelected -> MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.9f)
-                                    day.isHighlightLabel -> MaterialTheme.colorScheme.primary
-                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
-                                }
+                    // 6×7 可左右滑动万年历网格
+                    HorizontalPager(
+                        state = pagerState,
+                        modifier = Modifier.fillMaxWidth(),
+                        beyondViewportPageCount = 1
+                    ) { page ->
+                        val (pageYear, pageMonth) = pickerPageToYearMonth(page)
+                        val monthGrid = remember(pageYear, pageMonth, today) {
+                            lunarEngine.getMonthGrid(pageYear, pageMonth, today)
+                        }
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            monthGrid.days.chunked(7).forEach { week ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    week.forEach { day ->
+                                        val isSelected = day.date == selectedDate
+                                        val bgColor = when {
+                                            isSelected -> MaterialTheme.colorScheme.primary
+                                            day.isToday -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
+                                            else -> Color.Transparent
+                                        }
+                                        val numColor = when {
+                                            isSelected -> MaterialTheme.colorScheme.onPrimary
+                                            day.isToday -> MaterialTheme.colorScheme.primary
+                                            day.isWeekend -> WeekendTextColor
+                                            else -> MaterialTheme.colorScheme.onSurface
+                                        }
+                                        val subColor = when {
+                                            isSelected -> MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.9f)
+                                            day.isHighlightLabel -> MaterialTheme.colorScheme.primary
+                                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                        }
 
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .aspectRatio(0.92f)
-                                        .alpha(if (day.isCurrentMonth) 1f else 0.32f)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(bgColor)
-                                        .then(
-                                            if (day.isToday && !isSelected) {
-                                                Modifier.border(1.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(10.dp))
-                                            } else {
-                                                Modifier
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .aspectRatio(0.92f)
+                                                .alpha(if (day.isCurrentMonth) 1f else 0.32f)
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(bgColor)
+                                                .then(
+                                                    if (day.isToday && !isSelected) {
+                                                        Modifier.border(1.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(10.dp))
+                                                    } else {
+                                                        Modifier
+                                                    }
+                                                )
+                                                .clickable {
+                                                    selectedDate = day.date
+                                                    if (!day.isCurrentMonth) {
+                                                        jumpTo(day.date.year, day.date.monthValue)
+                                                    }
+                                                }
+                                                .padding(1.dp)
+                                        ) {
+                                            if (day.holidayBadge != HolidayBadge.NONE) {
+                                                val isRest = day.holidayBadge == HolidayBadge.REST
+                                                Text(
+                                                    text = if (isRest) "休" else "班",
+                                                    fontSize = 8.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = if (isSelected) Color.White else if (isRest) HolidayRestColor else HolidayWorkColor,
+                                                    modifier = Modifier
+                                                        .align(Alignment.TopEnd)
+                                                        .padding(end = 2.dp, top = 1.dp)
+                                                )
                                             }
-                                        )
-                                        .clickable {
-                                            selectedDate = day.date
-                                            if (!day.isCurrentMonth) {
-                                                displayYear = day.date.year
-                                                displayMonth = day.date.monthValue
+                                            Column(
+                                                modifier = Modifier.align(Alignment.Center),
+                                                horizontalAlignment = Alignment.CenterHorizontally
+                                            ) {
+                                                Text(
+                                                    text = "${day.date.dayOfMonth}",
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    fontWeight = if (isSelected || day.isToday) FontWeight.Bold else FontWeight.Medium,
+                                                    color = numColor
+                                                )
+                                                Text(
+                                                    text = day.shortLabel,
+                                                    fontSize = 9.sp,
+                                                    color = subColor,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Clip
+                                                )
                                             }
                                         }
-                                        .padding(1.dp)
-                                ) {
-                                    if (day.holidayBadge != HolidayBadge.NONE) {
-                                        val isRest = day.holidayBadge == HolidayBadge.REST
-                                        Text(
-                                            text = if (isRest) "休" else "班",
-                                            fontSize = 8.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = if (isSelected) Color.White else if (isRest) HolidayRestColor else HolidayWorkColor,
-                                            modifier = Modifier
-                                                .align(Alignment.TopEnd)
-                                                .padding(end = 2.dp, top = 1.dp)
-                                        )
-                                    }
-                                    Column(
-                                        modifier = Modifier.align(Alignment.Center),
-                                        horizontalAlignment = Alignment.CenterHorizontally
-                                    ) {
-                                        Text(
-                                            text = "${day.date.dayOfMonth}",
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = if (isSelected || day.isToday) FontWeight.Bold else FontWeight.Medium,
-                                            color = numColor
-                                        )
-                                        Text(
-                                            text = day.shortLabel,
-                                            fontSize = 9.sp,
-                                            color = subColor,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Clip
-                                        )
                                     }
                                 }
+                                Spacer(Modifier.height(3.dp))
                             }
                         }
-                        Spacer(Modifier.height(3.dp))
                     }
 
                     Spacer(Modifier.height(10.dp))

@@ -41,10 +41,14 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,8 +67,24 @@ import com.chronoday.app.domain.model.HolidayBadge
 import com.chronoday.app.ui.theme.HolidayRestColor
 import com.chronoday.app.ui.theme.HolidayWorkColor
 import com.chronoday.app.ui.theme.WeekendTextColor
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 import kotlin.math.abs
+
+private const val CALENDAR_MIN_YEAR = 1901
+private const val CALENDAR_MAX_YEAR = 2099
+private const val CALENDAR_TOTAL_PAGES = (CALENDAR_MAX_YEAR - CALENDAR_MIN_YEAR + 1) * 12
+
+private fun calendarYearMonthToPage(year: Int, month: Int): Int {
+    val y = year.coerceIn(CALENDAR_MIN_YEAR, CALENDAR_MAX_YEAR)
+    val m = month.coerceIn(1, 12)
+    return ((y - CALENDAR_MIN_YEAR) * 12 + (m - 1)).coerceIn(0, CALENDAR_TOTAL_PAGES - 1)
+}
+
+private fun calendarPageToYearMonth(page: Int): Pair<Int, Int> {
+    val p = page.coerceIn(0, CALENDAR_TOTAL_PAGES - 1)
+    return (CALENDAR_MIN_YEAR + p / 12) to (p % 12 + 1)
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -77,6 +97,33 @@ fun CalendarScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var showJumpDialog by remember { mutableStateOf(false) }
     var showCalculator by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val today = remember { LocalDate.now() }
+
+    val pagerState = rememberPagerState(
+        initialPage = calendarYearMonthToPage(state.displayYear, state.displayMonth),
+        pageCount = { CALENDAR_TOTAL_PAGES }
+    )
+
+    // ViewModel 状态变更（点击今天、快速跳转、点击跨月日期）→ 同步到 Pager
+    LaunchedEffect(state.displayYear, state.displayMonth) {
+        val targetPage = calendarYearMonthToPage(state.displayYear, state.displayMonth)
+        if (pagerState.currentPage != targetPage) {
+            if (abs(targetPage - pagerState.currentPage) <= 3) {
+                pagerState.animateScrollToPage(targetPage)
+            } else {
+                pagerState.scrollToPage(targetPage)
+            }
+        }
+    }
+
+    // 用户左右滑动稳定后 → 同步回 ViewModel
+    LaunchedEffect(pagerState.settledPage) {
+        val (y, m) = calendarPageToYearMonth(pagerState.settledPage)
+        viewModel.onMonthChanged(y, m)
+    }
+
+    val (headerYear, headerMonth) = calendarPageToYearMonth(pagerState.currentPage)
 
     androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
         viewModel.refreshIfDateChanged()
@@ -115,7 +162,7 @@ fun CalendarScreen(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // 1. 月历主卡片
+            // 1. 月历主卡片（支持左右流畅滑动切换月份）
             item {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
@@ -130,18 +177,30 @@ fun CalendarScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            IconButton(onClick = viewModel::previousMonth) {
+                            IconButton(
+                                onClick = {
+                                    if (pagerState.currentPage > 0) {
+                                        scope.launch { pagerState.animateScrollToPage(pagerState.currentPage - 1) }
+                                    }
+                                }
+                            ) {
                                 Icon(Icons.Rounded.ChevronLeft, contentDescription = "上个月")
                             }
                             TextButton(onClick = { showJumpDialog = true }) {
                                 Text(
-                                    text = "${state.displayYear} 年 ${state.displayMonth} 月",
+                                    text = "$headerYear 年 $headerMonth 月",
                                     style = MaterialTheme.typography.titleLarge,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                             }
-                            IconButton(onClick = viewModel::nextMonth) {
+                            IconButton(
+                                onClick = {
+                                    if (pagerState.currentPage < CALENDAR_TOTAL_PAGES - 1) {
+                                        scope.launch { pagerState.animateScrollToPage(pagerState.currentPage + 1) }
+                                    }
+                                }
+                            ) {
                                 Icon(Icons.Rounded.ChevronRight, contentDescription = "下个月")
                             }
                         }
@@ -164,28 +223,43 @@ fun CalendarScreen(
 
                         Spacer(Modifier.height(8.dp))
 
-                        // 6×7 月视图网格
-                        val days = state.monthGrid?.days.orEmpty()
-                        days.chunked(7).forEach { week ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(2.dp)
-                            ) {
-                                week.forEach { dayInfo ->
-                                    val hasAnniv = !state.monthAnniversaries[dayInfo.date].isNullOrEmpty()
-                                    val dotColor = state.monthAnniversaries[dayInfo.date]
-                                        ?.firstOrNull()?.colorHex?.let { Color(it) }
-                                    CalendarDayCell(
-                                        modifier = Modifier.weight(1f),
-                                        info = dayInfo,
-                                        isSelected = dayInfo.date == state.selectedDate,
-                                        hasAnniversary = hasAnniv,
-                                        anniversaryDotColor = dotColor,
-                                        onClick = { viewModel.selectDate(dayInfo.date) }
-                                    )
+                        // 6×7 可左右滑动月视图网格
+                        HorizontalPager(
+                            state = pagerState,
+                            modifier = Modifier.fillMaxWidth(),
+                            beyondViewportPageCount = 1
+                        ) { page ->
+                            val (pageYear, pageMonth) = calendarPageToYearMonth(page)
+                            val pageGrid = remember(pageYear, pageMonth, today) {
+                                lunarEngine.getMonthGrid(pageYear, pageMonth, today)
+                            }
+                            val pageAnniversaries = remember(pageYear, pageMonth, state.allAnniversaries) {
+                                viewModel.getAnniversariesForMonth(pageYear, pageMonth)
+                            }
+
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                pageGrid.days.chunked(7).forEach { week ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        week.forEach { dayInfo ->
+                                            val hasAnniv = !pageAnniversaries[dayInfo.date].isNullOrEmpty()
+                                            val dotColor = pageAnniversaries[dayInfo.date]
+                                                ?.firstOrNull()?.colorHex?.let { Color(it) }
+                                            CalendarDayCell(
+                                                modifier = Modifier.weight(1f),
+                                                info = dayInfo,
+                                                isSelected = dayInfo.date == state.selectedDate,
+                                                hasAnniversary = hasAnniv,
+                                                anniversaryDotColor = dotColor,
+                                                onClick = { viewModel.selectDate(dayInfo.date) }
+                                            )
+                                        }
+                                    }
+                                    Spacer(Modifier.height(4.dp))
                                 }
                             }
-                            Spacer(Modifier.height(4.dp))
                         }
                     }
                 }
@@ -209,8 +283,8 @@ fun CalendarScreen(
 
     if (showJumpDialog) {
         YearMonthJumpDialog(
-            initialYear = state.displayYear,
-            initialMonth = state.displayMonth,
+            initialYear = headerYear,
+            initialMonth = headerMonth,
             onConfirm = { y, m ->
                 viewModel.jumpToYearMonth(y, m)
                 showJumpDialog = false

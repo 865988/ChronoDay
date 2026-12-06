@@ -25,6 +25,7 @@ data class WeatherUiState(
     val errorMessage: String? = null,
     val statusMessage: String? = null,
     val temperatureUnit: TemperatureUnit = TemperatureUnit.CELSIUS,
+    val weatherAnimationEnabled: Boolean = true,
     val isQWeatherConfigured: Boolean = false,
     val searchQuery: String = "",
     val searchResults: List<City> = emptyList(),
@@ -56,22 +57,22 @@ class WeatherViewModel(
                     val configChanged = lastQWeatherSignature != null && lastQWeatherSignature != qSig
                     lastQWeatherSignature = qSig
 
-                    val shouldFetch = currentSelected != null &&
-                        (currentSelected.id != _uiState.value.selectedCity?.id ||
-                            configChanged ||
-                            _uiState.value.weather == null)
+                    val needsFetch = currentSelected?.id != _uiState.value.selectedCity?.id ||
+                        configChanged ||
+                        _uiState.value.weather == null
 
                     _uiState.update {
                         it.copy(
                             cities = cities,
                             selectedCity = currentSelected,
                             temperatureUnit = prefs.temperatureUnit,
+                            weatherAnimationEnabled = prefs.weatherAnimationEnabled,
                             isQWeatherConfigured = prefs.isQWeatherConfigured,
                             weather = currentSelected?.let { c -> it.weatherByCityId[c.id] } ?: it.weather
                         )
                     }
 
-                    if (shouldFetch && currentSelected != null) {
+                    if (currentSelected != null && needsFetch) {
                         val isFirstLoad = _uiState.value.weatherByCityId[currentSelected.id] == null
                         loadWeather(currentSelected, forceRefresh = isFirstLoad || configChanged)
                     }

@@ -101,6 +101,7 @@ import com.chronoday.app.domain.model.MinutelyPrecip
 import com.chronoday.app.domain.model.TemperatureUnit
 import com.chronoday.app.domain.model.WeatherAlert
 import com.chronoday.app.domain.model.WeatherBundle
+import com.chronoday.app.ui.components.WeatherAnimatedOverlay
 import com.chronoday.app.ui.components.aqiColor
 import com.chronoday.app.ui.components.formatTemperature
 import com.chronoday.app.ui.components.formatUpdateTime
@@ -290,7 +291,8 @@ fun WeatherScreen(
                             item {
                                 WeatherHeroCard(
                                     weather = weather,
-                                    unit = state.temperatureUnit
+                                    unit = state.temperatureUnit,
+                                    animationEnabled = state.weatherAnimationEnabled
                                 )
                             }
 
@@ -417,7 +419,8 @@ fun WeatherScreen(
 @Composable
 private fun WeatherHeroCard(
     weather: WeatherBundle,
-    unit: TemperatureUnit
+    unit: TemperatureUnit,
+    animationEnabled: Boolean
 ) {
     val todayDaily = weather.daily.firstOrNull()
     Box(
@@ -426,18 +429,27 @@ private fun WeatherHeroCard(
             .clip(RoundedCornerShape(28.dp))
             .background(weather.current.condition.toGradientBrush(weather.current.isDay))
     ) {
-        // 顶部柔和装饰光晕
-        Canvas(modifier = Modifier.matchParentSize()) {
-            drawCircle(
-                color = Color.White.copy(alpha = 0.14f),
-                radius = size.width * 0.36f,
-                center = Offset(size.width * 0.88f, size.height * 0.18f)
+        if (animationEnabled) {
+            WeatherAnimatedOverlay(
+                condition = weather.current.condition,
+                isDay = weather.current.isDay,
+                enabled = true,
+                modifier = Modifier.matchParentSize()
             )
-            drawCircle(
-                color = Color.White.copy(alpha = 0.08f),
-                radius = size.width * 0.28f,
-                center = Offset(size.width * 0.12f, size.height * 0.92f)
-            )
+        } else {
+            // 静态柔和装饰光晕（关闭动态背景动画时显示）
+            Canvas(modifier = Modifier.matchParentSize()) {
+                drawCircle(
+                    color = Color.White.copy(alpha = 0.14f),
+                    radius = size.width * 0.36f,
+                    center = Offset(size.width * 0.88f, size.height * 0.18f)
+                )
+                drawCircle(
+                    color = Color.White.copy(alpha = 0.08f),
+                    radius = size.width * 0.28f,
+                    center = Offset(size.width * 0.12f, size.height * 0.92f)
+                )
+            }
         }
 
         Column(modifier = Modifier.padding(22.dp)) {
