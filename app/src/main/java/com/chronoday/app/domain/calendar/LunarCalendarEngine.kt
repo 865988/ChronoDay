@@ -117,6 +117,44 @@ class LunarCalendarEngine(
     }
 
     /**
+     * 获取包含 anchorDate 所在自然周（周一至周日，共 7 天）的日历信息，用于首页周视图卡片
+     */
+    fun getWeekDays(
+        anchorDate: LocalDate = LocalDate.now(),
+        today: LocalDate = LocalDate.now()
+    ): List<CalendarDayInfo> {
+        val monday = anchorDate.minusDays((anchorDate.dayOfWeek.value - 1).toLong())
+        return (0 until 7).map { offset ->
+            val current = monday.plusDays(offset.toLong())
+            getDayInfo(
+                date = current,
+                isCurrentMonth = current.monthValue == anchorDate.monthValue,
+                today = today
+            )
+        }
+    }
+
+    /**
+     * 查找未来 lookaheadDays 天内最近的节气或法定放假日（用于首页日历头部提示）
+     */
+    fun getNextHighlightDay(
+        fromDate: LocalDate = LocalDate.now(),
+        lookaheadDays: Int = 60
+    ): Pair<String, Long>? {
+        for (offset in 0L..lookaheadDays.toLong()) {
+            val date = fromDate.plusDays(offset)
+            val info = getDayInfo(date, true, fromDate)
+            if (info.holidayBadge == HolidayBadge.REST && !info.holidayName.isNullOrBlank()) {
+                return info.holidayName to offset
+            }
+            if (!info.solarTerm.isNullOrBlank()) {
+                return info.solarTerm to offset
+            }
+        }
+        return null
+    }
+
+    /**
      * 将农历年月日转换为公历 LocalDate（自动处理闰月与大小月边界）
      */
     fun lunarToSolar(

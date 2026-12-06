@@ -2,9 +2,9 @@ package com.chronoday.app.ui.navigation
 
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.EventNote
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Cloud
-import androidx.compose.material.icons.rounded.EventNote
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
@@ -42,7 +42,7 @@ enum class MainTab(
     HOME("home", "今日", Icons.Rounded.Home),
     WEATHER("weather", "天气", Icons.Rounded.Cloud),
     CALENDAR("calendar", "万年历", Icons.Rounded.CalendarMonth),
-    ANNIVERSARY("anniversary", "纪念日", Icons.Rounded.EventNote)
+    ANNIVERSARY("anniversary", "纪念日", Icons.AutoMirrored.Rounded.EventNote)
 }
 
 private const val ROUTE_SETTINGS = "settings"
@@ -109,10 +109,6 @@ fun ChronoDayApp(
                     onNavigateToWeather = { navigateToTab(MainTab.WEATHER) },
                     onNavigateToCalendar = { navigateToTab(MainTab.CALENDAR) },
                     onNavigateToAnniversary = { navigateToTab(MainTab.ANNIVERSARY) },
-                    onQuickAddAnniversary = {
-                        anniversaryViewModel.openNewEditor()
-                        navigateToTab(MainTab.ANNIVERSARY)
-                    },
                     onOpenSettings = { navController.navigate(ROUTE_SETTINGS) }
                 )
             }

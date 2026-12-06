@@ -12,12 +12,17 @@ android {
     namespace = "com.chronoday.app"
     compileSdk = 36
 
+    val ciBuildNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
+
     defaultConfig {
         applicationId = "com.chronoday.app"
         minSdk = 33
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 100 + ciBuildNumber
+        versionName = "1.1.$ciBuildNumber"
+
+        buildConfigField("int", "BUILD_NUMBER", "$ciBuildNumber")
+        buildConfigField("String", "GITHUB_REPO", "\"865988/ChronoDay\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

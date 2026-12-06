@@ -1,6 +1,8 @@
 package com.chronoday.app.ui.settings
 
 import android.Manifest
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -20,7 +22,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Upload
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -29,6 +33,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -51,11 +56,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.chronoday.app.BuildConfig
+import com.chronoday.app.data.update.ApkDownloadState
+import com.chronoday.app.data.update.AppReleaseInfo
 import com.chronoday.app.domain.backup.RestoreMode
 import com.chronoday.app.domain.model.TemperatureUnit
 import com.chronoday.app.domain.model.ThemeMode
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -79,6 +88,25 @@ fun SettingsScreen(
         state.statusMessage?.let { msg ->
             snackbarHostState.showSnackbar(msg)
             viewModel.clearStatusMessage()
+        }
+    }
+
+    // APK 下载完成后自动拉起系统安装器
+    LaunchedEffect(state.downloadState) {
+        val dl = state.downloadState
+        if (dl is ApkDownloadState.Completed) {
+            if (viewModel.canInstallApk()) {
+                runCatching {
+                    context.startActivity(viewModel.buildInstallApkIntent(dl.apkFile))
+                }.onFailure {
+                    snackbarHostState.showSnackbar("拉起安装器失败：${it.message}")
+                }
+            } else {
+                snackbarHostState.showSnackbar("请先开启「允许安装未知应用」权限")
+                runCatching {
+                    context.startActivity(viewModel.buildInstallPermissionIntent())
+                }
+            }
         }
     }
 
@@ -315,9 +343,166 @@ fun SettingsScreen(
                 }
             }
 
+            // 5. 关于与检查更新
+            item {
+                SettingsSectionCard(title = "关于与检查更新") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text(
+                                text = "拾光日历 v${BuildConfig.VERSION_NAME}",
+                                style = MaterialTheme.typography.bodyLarge
+                            )
+                            Text(
+                                text = "Build #${BuildConfig.BUILD_NUMBER} · 来源 GitHub Releases",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    Button(
+                        onClick = viewModel::checkForUpdates,
+                        enabled = !state.isCheckingUpdate,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        if (state.isCheckingUpdate) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                color = MaterialTheme.colorScheme.onPrimary,
+                                strokeWidth = 2.dp
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text("正在检查更新...")
+                        } else {
+                            Icon(Icons.Rounded.SystemUpdate, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("检查更新")
+                        }
+                    }
+                }
+            }
+
             item { Spacer(Modifier.height(16.dp)) }
         }
     }
+
+    // 发现新版本弹窗
+    state.availableUpdate?.let { release ->
+        UpdateAvailableDialog(
+            release = release,
+            downloadState = state.downloadState,
+            onDownload = { viewModel.startApkDownload(release) },
+            onOpenBrowser = {
+                runCatching {
+                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(release.htmlUrl))
+                    context.startActivity(intent)
+                }
+            },
+            onInstallAgain = { file ->
+                if (viewModel.canInstallApk()) {
+                    runCatching { context.startActivity(viewModel.buildInstallApkIntent(file)) }
+                } else {
+                    runCatching { context.startActivity(viewModel.buildInstallPermissionIntent()) }
+                }
+            },
+            onDismiss = viewModel::dismissUpdateDialog
+        )
+    }
+}
+
+@Composable
+private fun UpdateAvailableDialog(
+    release: AppReleaseInfo,
+    downloadState: ApkDownloadState,
+    onDownload: () -> Unit,
+    onOpenBrowser: () -> Unit,
+    onInstallAgain: (java.io.File) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val sizeText = if (release.apkSizeBytes > 0L) {
+        String.format(Locale.US, "%.1f MB", release.apkSizeBytes / (1024.0 * 1024.0))
+    } else {
+        ""
+    }
+
+    AlertDialog(
+        onDismissRequest = {
+            if (downloadState !is ApkDownloadState.Downloading) onDismiss()
+        },
+        title = { Text("发现新版本 ${release.title}") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (sizeText.isNotBlank()) {
+                    Text(
+                        text = "安装包大小：$sizeText（已签名，支持无损覆盖安装）",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+                Text(
+                    text = release.releaseNotes,
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                when (downloadState) {
+                    is ApkDownloadState.Downloading -> {
+                        LinearProgressIndicator(
+                            progress = { downloadState.percent / 100f },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Text(
+                            text = "正在下载更新包... ${downloadState.percent}%",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    is ApkDownloadState.Completed -> {
+                        Text(
+                            text = "下载完成！如果未自动弹出安装界面，请点击下方「立即安装」。",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    is ApkDownloadState.Failed -> {
+                        Text(
+                            text = downloadState.message,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                    ApkDownloadState.Idle -> Unit
+                }
+            }
+        },
+        confirmButton = {
+            when (downloadState) {
+                is ApkDownloadState.Downloading -> {
+                    TextButton(onClick = {}, enabled = false) { Text("下载中...") }
+                }
+                is ApkDownloadState.Completed -> {
+                    Button(onClick = { onInstallAgain(downloadState.apkFile) }) {
+                        Text("立即安装")
+                    }
+                }
+                else -> {
+                    Button(
+                        onClick = onDownload,
+                        enabled = !release.apkDownloadUrl.isNullOrBlank()
+                    ) {
+                        Text("立即下载并安装")
+                    }
+                }
+            }
+        },
+        dismissButton = {
+            Row {
+                TextButton(onClick = onOpenBrowser) { Text("浏览器打开") }
+                TextButton(onClick = onDismiss) { Text("稍后") }
+            }
+        }
+    )
 }
 
 @Composable

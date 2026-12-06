@@ -57,4 +57,25 @@ class LunarCalendarEngineTest {
         assertNotNull(info.solarTerm)
         assertEquals("冬至", info.solarTerm)
     }
+
+    @Test
+    fun `getWeekDays returns 7 days from Monday to Sunday`() {
+        val anchor = LocalDate.of(2026, 12, 5) // Saturday
+        val week = engine.getWeekDays(anchor, anchor)
+        assertEquals(7, week.size)
+        assertEquals(java.time.DayOfWeek.MONDAY, week.first().date.dayOfWeek)
+        assertEquals(java.time.DayOfWeek.SUNDAY, week.last().date.dayOfWeek)
+        assertEquals(LocalDate.of(2026, 11, 30), week.first().date)
+        assertEquals(LocalDate.of(2026, 12, 6), week.last().date)
+        assertTrue(week.any { it.date == anchor && it.isToday })
+    }
+
+    @Test
+    fun `getNextHighlightDay finds upcoming solar term or statutory holiday`() {
+        val highlight = engine.getNextHighlightDay(LocalDate.of(2026, 12, 5), 30)
+        assertNotNull(highlight)
+        // 2026-12-07 为大雪（2天后）
+        assertEquals("大雪", highlight!!.first)
+        assertEquals(2L, highlight.second)
+    }
 }

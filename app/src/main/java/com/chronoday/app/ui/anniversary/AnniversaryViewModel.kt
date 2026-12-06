@@ -119,6 +119,12 @@ class AnniversaryViewModel(
         }
     }
 
+    fun toggleShowOnHome(anniversary: Anniversary) {
+        viewModelScope.launch {
+            container.anniversaryRepository.toggleShowOnHome(anniversary)
+        }
+    }
+
     fun toggleDisplayFormat(anniversary: Anniversary) {
         viewModelScope.launch {
             val next = if (anniversary.displayFormat == DisplayFormat.DAYS_ONLY) {

@@ -26,6 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Repeat
@@ -162,6 +163,7 @@ fun AnniversaryScreen(
                 items(state.filteredItems, key = { it.anniversary.id }) { computed ->
                     AnniversaryItemCard(
                         computed = computed,
+                        onToggleShowOnHome = { viewModel.toggleShowOnHome(computed.anniversary) },
                         onTogglePin = { viewModel.togglePinned(computed.anniversary) },
                         onToggleFormat = { viewModel.toggleDisplayFormat(computed.anniversary) },
                         onEdit = { viewModel.openEditEditor(computed.anniversary) },
@@ -187,6 +189,7 @@ fun AnniversaryScreen(
 @Composable
 private fun AnniversaryItemCard(
     computed: AnniversaryComputed,
+    onToggleShowOnHome: () -> Unit,
     onTogglePin: () -> Unit,
     onToggleFormat: () -> Unit,
     onEdit: () -> Unit,
@@ -242,6 +245,14 @@ private fun AnniversaryItemCard(
                 }
 
                 Row {
+                    IconButton(onClick = onToggleShowOnHome, modifier = Modifier.size(34.dp)) {
+                        Icon(
+                            Icons.Rounded.Home,
+                            contentDescription = if (item.showOnHome) "已在首页展示（点击隐藏）" else "未在首页展示（点击展示）",
+                            tint = if (item.showOnHome) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                     IconButton(onClick = onTogglePin, modifier = Modifier.size(34.dp)) {
                         Icon(
                             Icons.Rounded.PushPin,
@@ -360,6 +371,7 @@ private fun AnniversaryEditorSheet(
     var category by remember { mutableStateOf(initial.category) }
     var displayFormat by remember { mutableStateOf(initial.displayFormat) }
     var isPinned by remember { mutableStateOf(initial.isPinned) }
+    var showOnHome by remember { mutableStateOf(initial.showOnHome) }
     var colorHex by remember { mutableLongStateOf(initial.colorHex) }
     var reminderEnabled by remember { mutableStateOf(initial.reminderEnabled) }
     var reminderDaysBefore by remember { mutableIntStateOf(initial.reminderDaysBefore) }
@@ -537,13 +549,22 @@ private fun AnniversaryEditorSheet(
                 }
             }
 
-            // 置顶与提醒开关
+            // 首页展示、置顶与提醒开关
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("置顶（首页与小组件优先显示）", style = MaterialTheme.typography.bodyLarge)
+                Text("展示在首页", style = MaterialTheme.typography.bodyLarge)
+                Switch(checked = showOnHome, onCheckedChange = { showOnHome = it })
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("置顶（首页卡片与小组件优先显示）", style = MaterialTheme.typography.bodyLarge)
                 Switch(checked = isPinned, onCheckedChange = { isPinned = it })
             }
 
@@ -596,6 +617,7 @@ private fun AnniversaryEditorSheet(
                                 category = category,
                                 displayFormat = displayFormat,
                                 isPinned = isPinned,
+                                showOnHome = showOnHome,
                                 colorHex = colorHex,
                                 reminderEnabled = reminderEnabled,
                                 reminderDaysBefore = reminderDaysBefore

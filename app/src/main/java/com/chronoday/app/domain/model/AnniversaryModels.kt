@@ -49,6 +49,7 @@ data class Anniversary(
     val category: AnniversaryCategory = AnniversaryCategory.LIFE,
     val displayFormat: DisplayFormat = DisplayFormat.DAYS_ONLY,
     val isPinned: Boolean = false,
+    val showOnHome: Boolean = true,
     val colorHex: Long = category.defaultColorHex,
     val reminderEnabled: Boolean = false,
     val reminderDaysBefore: Int = 0,

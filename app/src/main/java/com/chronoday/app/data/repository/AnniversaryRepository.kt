@@ -38,6 +38,15 @@ class AnniversaryRepository(
         )
     }
 
+    suspend fun toggleShowOnHome(anniversary: Anniversary) {
+        dao.update(
+            anniversary.copy(
+                showOnHome = !anniversary.showOnHome,
+                updatedAt = System.currentTimeMillis()
+            ).toEntity()
+        )
+    }
+
     suspend fun deleteById(id: Long) {
         dao.deleteById(id)
     }

@@ -22,6 +22,7 @@ data class WeatherUiState(
     val isLoading: Boolean = false,
     val isLocating: Boolean = false,
     val errorMessage: String? = null,
+    val statusMessage: String? = null,
     val temperatureUnit: TemperatureUnit = TemperatureUnit.CELSIUS,
     val isQWeatherConfigured: Boolean = false,
     val searchQuery: String = "",
@@ -62,7 +63,7 @@ class WeatherViewModel(
                         )
                     }
 
-                    if (shouldFetch && currentSelected != null) {
+                    if (shouldFetch) {
                         loadWeather(currentSelected, forceRefresh = false)
                     }
                 }
@@ -81,21 +82,37 @@ class WeatherViewModel(
 
     fun locateCurrentCity() {
         viewModelScope.launch {
-            _uiState.update { it.copy(isLocating = true, errorMessage = null) }
-            val result = container.locationProvider.getCurrentCity()
+            _uiState.update { it.copy(isLocating = true, errorMessage = null, statusMessage = null) }
+            val prefs = container.preferencesRepository.getPreferencesOnce()
+            val result = container.locationProvider.getCurrentCity(prefs = prefs, allowIpFallback = true)
             result.fold(
                 onSuccess = { located ->
                     val saved = container.cityRepository.upsertCurrentLocationCity(located)
-                    _uiState.update { it.copy(isLocating = false, selectedCity = saved) }
+                    _uiState.update {
+                        it.copy(
+                            isLocating = false,
+                            selectedCity = saved,
+                            statusMessage = "已定位至：${saved.name}"
+                        )
+                    }
                     loadWeather(saved, forceRefresh = true)
                 },
                 onFailure = { err ->
+                    val msg = err.message ?: "定位失败，请检查定位开关与网络"
                     _uiState.update {
-                        it.copy(isLocating = false, errorMessage = err.message ?: "定位失败")
+                        it.copy(
+                            isLocating = false,
+                            errorMessage = msg,
+                            statusMessage = msg
+                        )
                     }
                 }
             )
         }
+    }
+
+    fun clearStatusMessage() {
+        _uiState.update { it.copy(statusMessage = null) }
     }
 
     fun onSearchQueryChange(query: String) {

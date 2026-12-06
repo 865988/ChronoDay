@@ -45,16 +45,24 @@ class AppContainer(context: Context) {
     private val qWeatherApi: QWeatherApi = retrofit.create(QWeatherApi::class.java)
     private val openMeteoApi: OpenMeteoApi = retrofit.create(OpenMeteoApi::class.java)
 
+    private val qWeatherDataSource = QWeatherDataSource(qWeatherApi)
+
     val database: ChronoDayDatabase = ChronoDayDatabase.getInstance(appContext)
     val preferencesRepository: UserPreferencesRepository = UserPreferencesRepository(appContext)
     val anniversaryRepository: AnniversaryRepository = AnniversaryRepository(database.anniversaryDao())
     val cityRepository: CityRepository = CityRepository(database.cityDao())
     val weatherRepository: WeatherRepository = WeatherRepository(
-        qWeatherSource = QWeatherDataSource(qWeatherApi),
+        qWeatherSource = qWeatherDataSource,
         openMeteoSource = OpenMeteoDataSource(openMeteoApi),
         cacheStore = RoomWeatherCacheStore(database.weatherCacheDao())
     )
-    val locationProvider: DeviceLocationProvider = DeviceLocationProvider(appContext)
+    val locationProvider: DeviceLocationProvider = DeviceLocationProvider(
+        context = appContext,
+        okHttpClient = okHttpClient,
+        qWeatherSource = qWeatherDataSource
+    )
+    val appUpdateRepository: com.chronoday.app.data.update.AppUpdateRepository =
+        com.chronoday.app.data.update.AppUpdateRepository(appContext, okHttpClient)
 
     val lunarCalendarEngine: LunarCalendarEngine = run {
         val rawHolidays = runCatching {

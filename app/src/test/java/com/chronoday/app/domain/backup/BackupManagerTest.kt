@@ -44,4 +44,21 @@ class BackupManagerTest {
         val result = manager.parseBackupJson("{ invalid json")
         assertTrue(result.isFailure)
     }
+
+    @Test
+    fun `legacy backup json without showOnHome defaults to true`() {
+        val legacyJson = """
+            {
+              "schemaVersion": 1,
+              "exportedAtEpochMs": 1700000000000,
+              "anniversaries": [
+                {"id": 1, "title": "旧版纪念日", "targetDateIso": "2026-06-01"}
+              ],
+              "cities": []
+            }
+        """.trimIndent()
+        val parsed = manager.parseBackupJson(legacyJson)
+        assertTrue(parsed.isSuccess)
+        assertTrue(parsed.getOrThrow().anniversaries.first().showOnHome)
+    }
 }
