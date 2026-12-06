@@ -3,6 +3,7 @@ package com.chronoday.app.ui.weather
 import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -133,17 +134,9 @@ fun WeatherScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var showCitySheet by remember { mutableStateOf(false) }
-    val snackbarHostState = remember { SnackbarHostState() }
 
     val context = androidx.compose.ui.platform.LocalContext.current
     var autoPermissionRequested by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-
-    LaunchedEffect(state.statusMessage) {
-        state.statusMessage?.let { msg ->
-            snackbarHostState.showSnackbar(msg)
-            viewModel.clearStatusMessage()
-        }
-    }
 
     val locationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
@@ -178,6 +171,7 @@ fun WeatherScreen(
         }
     }
 
+    Box(modifier = Modifier.fillMaxSize()) {
     Scaffold(
         topBar = {
             TopAppBar(
@@ -212,7 +206,6 @@ fun WeatherScreen(
                 )
             )
         },
-        snackbarHost = { SnackbarHost(snackbarHostState) },
         containerColor = Color.Transparent
     ) { innerPadding ->
         val selectedIndex = state.cities.indexOfFirst { it.id == state.selectedCity?.id }.coerceAtLeast(0)
@@ -271,7 +264,7 @@ fun WeatherScreen(
             }
 
             PullToRefreshBox(
-                isRefreshing = state.isLoading,
+                isRefreshing = state.isLoading && state.weather != null,
                 onRefresh = viewModel::refresh,
                 modifier = Modifier.weight(1f)
             ) {
@@ -628,6 +621,13 @@ fun WeatherScreen(
                 }
             }
         }
+    }
+
+    com.chronoday.app.ui.components.TopFloatingToast(
+        message = state.statusMessage,
+        onDismiss = viewModel::clearStatusMessage,
+        modifier = Modifier.align(Alignment.TopCenter)
+    )
     }
 
     if (showCitySheet) {
@@ -1410,7 +1410,20 @@ private fun AirQualityDetailCard(air: AirQuality) {
 
 @Composable
 private fun AstronomyCard(astronomy: AstronomyInfo) {
-    val sunProgress = computeSunProgress(astronomy.sunrise, astronomy.sunset)
+    val sunState = computeSunOrbitState(astronomy.sunrise, astronomy.sunset)
+    val daylightLabel = formatDaylightDuration(astronomy.sunrise, astronomy.sunset)
+    val isNight = !sunState.isDaytime
+    val infiniteTransition = androidx.compose.animation.core.rememberInfiniteTransition(label = "astroPulse")
+    val pulseScale by infiniteTransition.animateFloat(
+        initialValue = 0.88f,
+        targetValue = 1.18f,
+        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+            animation = androidx.compose.animation.core.tween(2200),
+            repeatMode = androidx.compose.animation.core.RepeatMode.Reverse
+        ),
+        label = "sunHaloPulse"
+    )
+    val horizonColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -1425,84 +1438,215 @@ private fun AstronomyCard(astronomy: AstronomyInfo) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text("日出日落与天文", style = MaterialTheme.typography.titleMedium)
-                astronomy.moonPhase?.let { phase ->
-                    Surface(
-                        color = Color(0xFF6366F1).copy(alpha = 0.14f),
-                        shape = RoundedCornerShape(10.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    daylightLabel?.let { dur ->
+                        Surface(
+                            color = Color(0xFFF59E0B).copy(alpha = 0.13f),
+                            shape = RoundedCornerShape(10.dp)
                         ) {
-                            Icon(
-                                Icons.Rounded.NightlightRound,
-                                contentDescription = null,
-                                tint = Color(0xFF6366F1),
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Spacer(Modifier.width(4.dp))
                             Text(
-                                text = phase,
+                                text = "昼长 $dur",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = Color(0xFF6366F1),
-                                fontWeight = FontWeight.Medium
+                                color = Color(0xFFD97706),
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                             )
+                        }
+                    }
+                    astronomy.moonPhase?.let { phase ->
+                        Surface(
+                            color = Color(0xFF6366F1).copy(alpha = 0.14f),
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    Icons.Rounded.NightlightRound,
+                                    contentDescription = null,
+                                    tint = Color(0xFF6366F1),
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    text = phase,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color(0xFF6366F1),
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
                         }
                     }
                 }
             }
 
-            // 日出日落太阳轨迹弧线 Canvas
+            // 晨昏渐变光晕正弦曲线 Canvas（昼夜地平线 + 暖金/月光渐变填充 + 呼吸光晕）
             Canvas(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(82.dp)
-                    .padding(horizontal = 16.dp)
+                    .height(104.dp)
+                    .padding(horizontal = 8.dp)
             ) {
-                val arcWidth = size.width
-                val arcHeight = size.height * 1.45f
-                val topLeft = Offset(0f, size.height - arcHeight / 2f)
-                val arcSize = Size(arcWidth, arcHeight)
+                val w = size.width
+                val h = size.height
+                val horizonY = h * 0.72f
+                val riseX = w * 0.14f
+                val setX = w * 0.86f
+                val daySpanX = setX - riseX
+                val peakAmp = h * 0.54f
+                val nightAmp = h * 0.18f
 
-                // 地平线
-                drawLine(
-                    color = Color(0xFFCBD5E1),
-                    start = Offset(0f, size.height - 4f),
-                    end = Offset(size.width, size.height - 4f),
-                    strokeWidth = 2f
-                )
-                // 完整虚线轨迹
-                drawArc(
-                    color = Color(0xFFF59E0B).copy(alpha = 0.35f),
-                    startAngle = 180f,
-                    sweepAngle = 180f,
-                    useCenter = false,
-                    topLeft = topLeft,
-                    size = arcSize,
-                    style = Stroke(
-                        width = 4f,
-                        cap = StrokeCap.Round,
-                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 10f))
-                    )
-                )
-                // 已走过的金色实线轨迹
-                if (sunProgress > 0f) {
-                    drawArc(
-                        color = Color(0xFFF59E0B),
-                        startAngle = 180f,
-                        sweepAngle = 180f * sunProgress,
-                        useCenter = false,
-                        topLeft = topLeft,
-                        size = arcSize,
-                        style = Stroke(width = 5f, cap = StrokeCap.Round)
-                    )
-                    // 太阳当前位置光点
-                    val angleRad = PI * (1.0 - sunProgress)
-                    val cx = arcWidth / 2f + (arcWidth / 2f) * cos(angleRad).toFloat()
-                    val cy = (size.height) - (arcHeight / 2f) * sin(angleRad).toFloat()
-                    drawCircle(color = Color(0x44F59E0B), radius = 16f, center = Offset(cx, cy))
-                    drawCircle(color = Color(0xFFF59E0B), radius = 9f, center = Offset(cx, cy))
+                fun curveY(x: Float): Float {
+                    return when {
+                        x in riseX..setX -> {
+                            val t = (x - riseX) / daySpanX
+                            horizonY - peakAmp * sin(PI * t).toFloat()
+                        }
+                        x < riseX -> {
+                            val t = (riseX - x) / riseX.coerceAtLeast(1f)
+                            horizonY + nightAmp * sin(PI * 0.5 * t).toFloat()
+                        }
+                        else -> {
+                            val t = (x - setX) / (w - setX).coerceAtLeast(1f)
+                            horizonY + nightAmp * sin(PI * 0.5 * t).toFloat()
+                        }
+                    }
                 }
+
+                // 1. 柔和虚线地平线
+                drawLine(
+                    color = horizonColor,
+                    start = Offset(0f, horizonY),
+                    end = Offset(w, horizonY),
+                    strokeWidth = 2f,
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f))
+                )
+
+                // 2. 日照/月光区域渐变填充（位于白昼拱形下方）
+                val steps = 48
+                val fillPath = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(riseX, horizonY)
+                    for (i in 0..steps) {
+                        val x = riseX + daySpanX * (i.toFloat() / steps)
+                        lineTo(x, curveY(x))
+                    }
+                    lineTo(setX, horizonY)
+                    close()
+                }
+                val fillColors = if (isNight) {
+                    listOf(Color(0x30818CF8), Color(0x00818CF8))
+                } else {
+                    listOf(Color(0x48FBBF24), Color(0x00FBBF24))
+                }
+                drawPath(
+                    path = fillPath,
+                    brush = Brush.verticalGradient(
+                        colors = fillColors,
+                        startY = horizonY - peakAmp,
+                        endY = horizonY
+                    )
+                )
+
+                // 3. 左右夜间下沉曲线（虚线）
+                val leftNightPath = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(0f, curveY(0f))
+                    for (i in 1..12) {
+                        val x = riseX * (i / 12f)
+                        lineTo(x, curveY(x))
+                    }
+                }
+                val rightNightPath = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(setX, curveY(setX))
+                    for (i in 1..12) {
+                        val x = setX + (w - setX) * (i / 12f)
+                        lineTo(x, curveY(x))
+                    }
+                }
+                val nightStrokeColor = Color(0xFF818CF8).copy(alpha = 0.45f)
+                val dashStroke = Stroke(
+                    width = 3.5f,
+                    cap = StrokeCap.Round,
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f))
+                )
+                drawPath(path = leftNightPath, color = nightStrokeColor, style = dashStroke)
+                drawPath(path = rightNightPath, color = nightStrokeColor, style = dashStroke)
+
+                // 4. 白昼全段底层曲线（半透明朝霞-暖金-暮粉渐变）
+                val fullDayPath = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(riseX, horizonY)
+                    for (i in 1..steps) {
+                        val x = riseX + daySpanX * (i.toFloat() / steps)
+                        lineTo(x, curveY(x))
+                    }
+                }
+                val dayGradient = if (isNight) {
+                    Brush.horizontalGradient(
+                        colors = listOf(Color(0x66818CF8), Color(0x996366F1), Color(0x66818CF8)),
+                        startX = riseX,
+                        endX = setX
+                    )
+                } else {
+                    Brush.horizontalGradient(
+                        colors = listOf(Color(0xFFFB923C), Color(0xFFF59E0B), Color(0xFFF472B6)),
+                        startX = riseX,
+                        endX = setX
+                    )
+                }
+                drawPath(
+                    path = fullDayPath,
+                    brush = dayGradient,
+                    alpha = if (isNight) 0.55f else 0.30f,
+                    style = Stroke(width = 4.5f, cap = StrokeCap.Round)
+                )
+
+                // 5. 白天已走过的高亮实线
+                if (!isNight && sunState.dayProgress > 0f) {
+                    val activeSteps = (steps * sunState.dayProgress).toInt().coerceIn(1, steps)
+                    val activePath = androidx.compose.ui.graphics.Path().apply {
+                        moveTo(riseX, horizonY)
+                        for (i in 1..activeSteps) {
+                            val x = riseX + daySpanX * (i.toFloat() / steps)
+                            lineTo(x, curveY(x))
+                        }
+                    }
+                    drawPath(
+                        path = activePath,
+                        brush = dayGradient,
+                        style = Stroke(width = 6f, cap = StrokeCap.Round)
+                    )
+                }
+
+                // 6. 日出 / 日落地平线节点圆点
+                drawCircle(color = Color(0xFFFB923C).copy(alpha = 0.28f), radius = 9f, center = Offset(riseX, horizonY))
+                drawCircle(color = Color(0xFFFB923C), radius = 4.5f, center = Offset(riseX, horizonY))
+                drawCircle(color = Color(0xFFF472B6).copy(alpha = 0.28f), radius = 9f, center = Offset(setX, horizonY))
+                drawCircle(color = Color(0xFFF472B6), radius = 4.5f, center = Offset(setX, horizonY))
+
+                // 7. 太阳 / 月亮当前位置多层呼吸光晕
+                val orbX = when {
+                    !isNight -> riseX + daySpanX * sunState.dayProgress
+                    sunState.isBeforeSunrise -> riseX * 0.45f
+                    else -> setX + (w - setX) * 0.55f
+                }
+                val orbY = curveY(orbX)
+                val orbCoreColor = if (isNight) Color(0xFF6366F1) else Color(0xFFF59E0B)
+                val orbHaloColor = if (isNight) Color(0xFF818CF8) else Color(0xFFFBBF24)
+                drawCircle(
+                    color = orbHaloColor.copy(alpha = 0.16f),
+                    radius = 22f * pulseScale,
+                    center = Offset(orbX, orbY)
+                )
+                drawCircle(
+                    color = orbHaloColor.copy(alpha = 0.32f),
+                    radius = 13.5f * pulseScale,
+                    center = Offset(orbX, orbY)
+                )
+                drawCircle(color = Color.White, radius = 8.5f, center = Offset(orbX, orbY))
+                drawCircle(color = orbCoreColor, radius = 6.5f, center = Offset(orbX, orbY))
             }
 
             Row(
@@ -2262,14 +2406,38 @@ private fun formatDailyDateLabel(dateIso: String, index: Int): String {
     }.getOrElse { dateIso.takeLast(5) }
 }
 
-private fun computeSunProgress(sunrise: String?, sunset: String?): Float {
-    val rise = parseHm(sunrise) ?: return 0.5f
-    val set = parseHm(sunset) ?: return 0.5f
+private data class SunOrbitState(
+    val dayProgress: Float,
+    val isDaytime: Boolean,
+    val isBeforeSunrise: Boolean
+)
+
+private fun computeSunOrbitState(sunrise: String?, sunset: String?): SunOrbitState {
+    val rise = parseHm(sunrise) ?: return SunOrbitState(0.5f, isDaytime = true, isBeforeSunrise = false)
+    val set = parseHm(sunset) ?: return SunOrbitState(0.5f, isDaytime = true, isBeforeSunrise = false)
     val now = LocalTime.now().toSecondOfDay()
     val riseSec = rise.toSecondOfDay()
     val setSec = set.toSecondOfDay()
-    if (setSec <= riseSec) return 0.5f
-    return ((now - riseSec).toFloat() / (setSec - riseSec).toFloat()).coerceIn(0f, 1f)
+    if (setSec <= riseSec) return SunOrbitState(0.5f, isDaytime = true, isBeforeSunrise = false)
+    return when {
+        now < riseSec -> SunOrbitState(0f, isDaytime = false, isBeforeSunrise = true)
+        now > setSec -> SunOrbitState(1f, isDaytime = false, isBeforeSunrise = false)
+        else -> SunOrbitState(
+            dayProgress = ((now - riseSec).toFloat() / (setSec - riseSec).toFloat()).coerceIn(0f, 1f),
+            isDaytime = true,
+            isBeforeSunrise = false
+        )
+    }
+}
+
+private fun formatDaylightDuration(sunrise: String?, sunset: String?): String? {
+    val rise = parseHm(sunrise) ?: return null
+    val set = parseHm(sunset) ?: return null
+    val totalMin = (set.toSecondOfDay() - rise.toSecondOfDay()) / 60
+    if (totalMin <= 0) return null
+    val h = totalMin / 60
+    val m = totalMin % 60
+    return "${h}h${m}m"
 }
 
 private fun parseHm(hm: String?): LocalTime? {

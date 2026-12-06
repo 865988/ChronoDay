@@ -6,6 +6,7 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -84,13 +85,8 @@ fun SettingsScreen(
     }
     var includeApiKeyInBackup by remember { mutableStateOf(true) }
     var pendingRestoreJson by remember { mutableStateOf<String?>(null) }
-
-    LaunchedEffect(state.statusMessage) {
-        state.statusMessage?.let { msg ->
-            snackbarHostState.showSnackbar(msg)
-            viewModel.clearStatusMessage()
-        }
-    }
+    var localToastMessage by remember { mutableStateOf<String?>(null) }
+    val activeToastMessage = state.statusMessage ?: localToastMessage
 
     val notificationPermLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -98,7 +94,7 @@ fun SettingsScreen(
         if (granted) {
             viewModel.sendTestNotification()
         } else {
-            scope.launch { snackbarHostState.showSnackbar("未授予通知权限，无法发送本地提醒") }
+            localToastMessage = "未授予通知权限，无法发送本地提醒"
         }
     }
 
@@ -113,9 +109,9 @@ fun SettingsScreen(
                     context.contentResolver.openOutputStream(uri)?.use { out ->
                         out.write(json.toByteArray(Charsets.UTF_8))
                     }
-                    snackbarHostState.showSnackbar("完整备份已导出为 JSON 文件")
+                    localToastMessage = "完整备份已导出为 JSON 文件"
                 }.onFailure {
-                    snackbarHostState.showSnackbar("导出失败：${it.message}")
+                    localToastMessage = "导出失败：${it.message}"
                 }
             }
         }
@@ -133,7 +129,7 @@ fun SettingsScreen(
                         pendingRestoreJson = raw
                     }
                 }.onFailure {
-                    snackbarHostState.showSnackbar("读取备份文件失败：${it.message}")
+                    localToastMessage = "读取备份文件失败：${it.message}"
                 }
             }
         }
@@ -148,6 +144,7 @@ fun SettingsScreen(
         }
     }
 
+    Box(modifier = Modifier.fillMaxSize()) {
     Scaffold(
         topBar = {
             TopAppBar(
@@ -162,7 +159,6 @@ fun SettingsScreen(
                 )
             )
         },
-        snackbarHost = { SnackbarHost(snackbarHostState) },
         containerColor = androidx.compose.ui.graphics.Color.Transparent
     ) { innerPadding ->
         LazyColumn(
@@ -681,6 +677,16 @@ fun SettingsScreen(
 
             item { Spacer(Modifier.height(16.dp)) }
         }
+    }
+
+    com.chronoday.app.ui.components.TopFloatingToast(
+        message = activeToastMessage,
+        onDismiss = {
+            viewModel.clearStatusMessage()
+            localToastMessage = null
+        },
+        modifier = Modifier.align(Alignment.TopCenter)
+    )
     }
 
     // 发现新版本弹窗

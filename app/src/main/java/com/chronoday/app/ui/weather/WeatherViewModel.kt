@@ -87,7 +87,12 @@ class WeatherViewModel(
 
                     if (!autoLocateAttempted) {
                         autoLocateAttempted = true
-                        locateCurrentCity(silent = cities.isNotEmpty())
+                        if (container.locationProvider.hasLocationPermission()) {
+                            locateCurrentCity(silent = cities.isNotEmpty())
+                        } else if (currentSelected != null && needsFetch) {
+                            val isFirstLoad = _uiState.value.weatherByCityId[currentSelected.id] == null
+                            loadWeather(currentSelected, forceRefresh = isFirstLoad || configChanged)
+                        }
                     } else if (currentSelected != null && needsFetch) {
                         val isFirstLoad = _uiState.value.weatherByCityId[currentSelected.id] == null
                         loadWeather(currentSelected, forceRefresh = isFirstLoad || configChanged)
@@ -128,10 +133,11 @@ class WeatherViewModel(
     }
 
     fun locateCurrentCity(silent: Boolean = false) {
+        if (_uiState.value.isLocating) return
         viewModelScope.launch {
             _uiState.update { it.copy(isLocating = true, errorMessage = null, statusMessage = null) }
             val prefs = container.preferencesRepository.getPreferencesOnce()
-            val result = container.locationProvider.getCurrentCity(prefs = prefs, allowIpFallback = true)
+            val result = container.locationProvider.getCurrentCity(prefs = prefs, allowIpFallback = false)
             val baiduDiag = container.locationProvider.lastBaiduDiagnostic
             result.fold(
                 onSuccess = { located ->

@@ -254,19 +254,22 @@ class QWeatherDataSource(
         apiHost: String
     ): Result<HistoricalDayWeather> = runCatching {
         coroutineScope {
+            val cleanKey = apiKey.trim()
             val baseUrl = normalizeHost(apiHost)
             val lonLat = String.format(Locale.US, "%.2f,%.2f", city.longitude, city.latitude)
+            val fallbackName = city.name.substringAfter('·', city.name).trim()
             val locationId = city.qweatherLocationId?.takeIf { it.isNotBlank() }
-                ?: resolveLocationId(baseUrl, apiKey, lonLat)
-                ?: error("未能解析该城市的和风 LocationID，无法查询历史天气")
+                ?: resolveLocationId(baseUrl, cleanKey, lonLat)
+                ?: fallbackName.takeIf { it.isNotBlank() }?.let { resolveLocationId(baseUrl, cleanKey, it) }
+                ?: error("未能解析该城市的和风 LocationID，请检查设置页的和风 Key 与 Host")
             val ymd = date.format(DateTimeFormatter.BASIC_ISO_DATE)
 
             val weatherDeferred = async {
-                api.getHistoricalWeather("$baseUrl/v7/historical/weather", apiKey, locationId, ymd)
+                api.getHistoricalWeather("$baseUrl/v7/historical/weather", cleanKey, locationId, ymd)
             }
             val airDeferred = async {
                 runCatching {
-                    api.getHistoricalAir("$baseUrl/v7/historical/air", apiKey, locationId, ymd)
+                    api.getHistoricalAir("$baseUrl/v7/historical/air", cleanKey, locationId, ymd)
                 }.getOrNull()
             }
 
