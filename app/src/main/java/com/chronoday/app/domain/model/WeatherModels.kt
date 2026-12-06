@@ -28,7 +28,9 @@ data class City(
     val qweatherLocationId: String? = null,
     val isCurrentLocation: Boolean = false,
     val isDefault: Boolean = false,
-    val sortOrder: Int = 0
+    val sortOrder: Int = 0,
+    /** 街道/路名附近提示（例如「文三路附近」），仅在系统 Geocoder 解析成功时有值 */
+    val locationDetail: String = ""
 ) {
     val fullName: String
         get() = listOf(name, adminArea).filter { it.isNotBlank() && it != name }.joinToString(" · ")

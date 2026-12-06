@@ -357,7 +357,8 @@ fun WeatherScreen(
                                 WeatherHeroCard(
                                     weather = weather,
                                     unit = state.temperatureUnit,
-                                    animationEnabled = state.weatherAnimationEnabled
+                                    animationEnabled = state.weatherAnimationEnabled,
+                                    locationDetail = pageCity?.locationDetail.orEmpty()
                                 )
                             }
 
@@ -485,7 +486,8 @@ fun WeatherScreen(
 private fun WeatherHeroCard(
     weather: WeatherBundle,
     unit: TemperatureUnit,
-    animationEnabled: Boolean
+    animationEnabled: Boolean,
+    locationDetail: String = ""
 ) {
     val todayDaily = weather.daily.firstOrNull()
     Box(
@@ -521,26 +523,47 @@ private fun WeatherHeroCard(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.Top
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = weather.cityName,
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Surface(
-                        color = Color.White.copy(alpha = 0.22f),
-                        shape = RoundedCornerShape(10.dp)
-                    ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            text = weather.providerName,
-                            style = MaterialTheme.typography.labelSmall,
+                            text = weather.cityName,
+                            style = MaterialTheme.typography.headlineMedium,
                             color = Color.White,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            fontWeight = FontWeight.Bold
                         )
+                        Spacer(Modifier.width(8.dp))
+                        Surface(
+                            color = Color.White.copy(alpha = 0.22f),
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text(
+                                text = weather.providerName,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
+                    if (locationDetail.isNotBlank()) {
+                        Spacer(Modifier.height(3.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Rounded.MyLocation,
+                                contentDescription = null,
+                                tint = Color.White.copy(alpha = 0.82f),
+                                modifier = Modifier.size(12.dp)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = locationDetail,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = Color.White.copy(alpha = 0.86f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
                 weather.airQuality?.let { aqi ->

@@ -180,11 +180,22 @@ class DeviceLocationProvider(
         winner
     }
 
+    private data class SystemGeoResult(
+        val displayName: String,
+        val adminArea: String,
+        val country: String,
+        val locationDetail: String
+    )
+
     private suspend fun resolveCityFromCoordinates(
         lat: Double,
         lon: Double,
-        prefs: UserPreferences
+        prefs: UserPreferences,
+        includeStreetDetail: Boolean = true
     ): City {
+        // 先尝试获取系统 Geocoder（可提取具体路名/街道，如「文三路附近」）
+        val systemGeo = if (includeStreetDetail) reverseGeocodeViaSystem(lat, lon) else null
+
         // 1. 若已配置和风天气，优先用和风天气 GeoAPI 逆地理（原生简体中文 + 精确到区县 + locationId）
         if (prefs.isQWeatherConfigured) {
             val coordQuery = String.format(Locale.US, "%.2f,%.2f", lon, lat)
@@ -202,22 +213,23 @@ class DeviceLocationProvider(
                     latitude = lat,
                     longitude = lon,
                     isCurrentLocation = true,
-                    isDefault = true
+                    isDefault = true,
+                    locationDetail = systemGeo?.locationDetail.orEmpty()
                 )
             }
         }
 
-        // 2. 系统 Geocoder（Locale.SIMPLIFIED_CHINESE，精准到 市·区）
-        val geocoderTriple = reverseGeocodeViaSystem(lat, lon)
-        if (geocoderTriple != null) {
+        // 2. 系统 Geocoder（Locale.SIMPLIFIED_CHINESE，精准到 市·区 + 街道/路名）
+        if (systemGeo != null) {
             return City(
-                name = geocoderTriple.first,
-                adminArea = geocoderTriple.second,
-                country = geocoderTriple.third,
+                name = systemGeo.displayName,
+                adminArea = systemGeo.adminArea,
+                country = systemGeo.country,
                 latitude = lat,
                 longitude = lon,
                 isCurrentLocation = true,
-                isDefault = true
+                isDefault = true,
+                locationDetail = systemGeo.locationDetail
             )
         }
 
@@ -231,7 +243,8 @@ class DeviceLocationProvider(
                 latitude = lat,
                 longitude = lon,
                 isCurrentLocation = true,
-                isDefault = true
+                isDefault = true,
+                locationDetail = ""
             )
         }
 
@@ -242,11 +255,12 @@ class DeviceLocationProvider(
             latitude = lat,
             longitude = lon,
             isCurrentLocation = true,
-            isDefault = true
+            isDefault = true,
+            locationDetail = ""
         )
     }
 
-    private suspend fun reverseGeocodeViaSystem(lat: Double, lon: Double): Triple<String, String, String>? {
+    private suspend fun reverseGeocodeViaSystem(lat: Double, lon: Double): SystemGeoResult? {
         if (!Geocoder.isPresent()) return null
         val geocoder = Geocoder(context, Locale.SIMPLIFIED_CHINESE)
         val address: Address = withTimeoutOrNull(3_500L) {
@@ -265,10 +279,18 @@ class DeviceLocationProvider(
         val districtRaw = address.subLocality ?: ""
         val displayName = formatCityDistrict(cityRaw, districtRaw)
         if (displayName.isBlank()) return null
-        return Triple(
-            displayName,
-            toSimplifiedChinese(address.adminArea.orEmpty()),
-            toSimplifiedChinese(address.countryName ?: "中国")
+
+        val detail = formatLocationDetail(
+            roadRaw = address.thoroughfare.orEmpty(),
+            featureRaw = address.featureName.orEmpty(),
+            cityRaw = cityRaw,
+            districtRaw = districtRaw
+        )
+        return SystemGeoResult(
+            displayName = displayName,
+            adminArea = toSimplifiedChinese(address.adminArea.orEmpty()),
+            country = toSimplifiedChinese(address.countryName ?: "中国"),
+            locationDetail = detail
         )
     }
 
@@ -310,7 +332,12 @@ class DeviceLocationProvider(
                 val body = resp.body?.string() ?: return@use null
                 val dto = json.decodeFromString<IpWhoIsResponse>(body)
                 if (!dto.success || (dto.latitude == 0.0 && dto.longitude == 0.0)) return@use null
-                val resolved = resolveCityFromCoordinates(dto.latitude, dto.longitude, prefs)
+                val resolved = resolveCityFromCoordinates(
+                    lat = dto.latitude,
+                    lon = dto.longitude,
+                    prefs = prefs,
+                    includeStreetDetail = false
+                )
                 if (resolved.name != "当前位置") {
                     resolved
                 } else {
@@ -366,6 +393,32 @@ class DeviceLocationProvider(
                 city.isNotBlank() -> city
                 else -> district
             }
+        }
+
+        /**
+         * 提取「路名/地标附近」（例如「文三路附近」），过滤纯门牌号或与市/区重复的冗余文案。
+         */
+        fun formatLocationDetail(
+            roadRaw: String,
+            featureRaw: String,
+            cityRaw: String,
+            districtRaw: String
+        ): String {
+            val cityClean = cleanUnitName(cityRaw)
+            val districtClean = cleanDistrictName(districtRaw)
+            val road = toSimplifiedChinese(roadRaw.trim())
+            if (road.length >= 2 && road != cityClean && road != districtClean && !road.all { it.isDigit() || it == '-' }) {
+                return if (road.endsWith("附近")) road else "${road}附近"
+            }
+            val feature = toSimplifiedChinese(featureRaw.trim())
+            val redundant = setOf(cityRaw.trim(), districtRaw.trim(), cityClean, districtClean)
+            if (feature.length >= 2 &&
+                feature !in redundant &&
+                !feature.all { it.isDigit() || it == '-' || it == '号' }
+            ) {
+                return if (feature.endsWith("附近")) feature else "${feature}附近"
+            }
+            return ""
         }
 
         fun cleanUnitName(raw: String): String {

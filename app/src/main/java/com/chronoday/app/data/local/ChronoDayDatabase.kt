@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.chronoday.app.data.local.dao.AnniversaryDao
 import com.chronoday.app.data.local.dao.CityDao
 import com.chronoday.app.data.local.dao.NoteDao
@@ -23,7 +25,7 @@ import com.chronoday.app.data.local.entity.WeatherCacheEntity
         NoteEntity::class,
         CustomTemplateEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 abstract class ChronoDayDatabase : RoomDatabase() {
@@ -37,6 +39,12 @@ abstract class ChronoDayDatabase : RoomDatabase() {
         @Volatile
         private var INSTANCE: ChronoDayDatabase? = null
 
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE cities ADD COLUMN locationDetail TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         fun getInstance(context: Context): ChronoDayDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -44,6 +52,7 @@ abstract class ChronoDayDatabase : RoomDatabase() {
                     ChronoDayDatabase::class.java,
                     "chronoday.db"
                 )
+                    .addMigrations(MIGRATION_5_6)
                     .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()
                     .also { INSTANCE = it }

@@ -16,7 +16,8 @@ data class CityEntity(
     val qweatherLocationId: String? = null,
     val isCurrentLocation: Boolean = false,
     val isDefault: Boolean = false,
-    val sortOrder: Int = 0
+    val sortOrder: Int = 0,
+    val locationDetail: String = ""
 )
 
 fun CityEntity.toDomain(): City = City(
@@ -29,7 +30,8 @@ fun CityEntity.toDomain(): City = City(
     qweatherLocationId = qweatherLocationId,
     isCurrentLocation = isCurrentLocation,
     isDefault = isDefault,
-    sortOrder = sortOrder
+    sortOrder = sortOrder,
+    locationDetail = locationDetail
 )
 
 fun City.toEntity(): CityEntity = CityEntity(
@@ -42,5 +44,6 @@ fun City.toEntity(): CityEntity = CityEntity(
     qweatherLocationId = qweatherLocationId,
     isCurrentLocation = isCurrentLocation,
     isDefault = isDefault,
-    sortOrder = sortOrder
+    sortOrder = sortOrder,
+    locationDetail = locationDetail
 )

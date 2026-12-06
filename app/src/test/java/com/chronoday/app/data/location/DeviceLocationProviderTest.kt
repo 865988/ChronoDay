@@ -22,4 +22,12 @@ class DeviceLocationProviderTest {
         assertEquals("杭州", DeviceLocationProvider.formatCityDistrict("杭州市", "杭州市"))
         assertEquals("北京", DeviceLocationProvider.formatCityDistrict("北京市", ""))
     }
+
+    @Test
+    fun `formatLocationDetail formats road or landmark cleanly`() {
+        assertEquals("文三路附近", DeviceLocationProvider.formatLocationDetail("文三路", "123", "杭州市", "西湖区"))
+        assertEquals("西溪湿地附近", DeviceLocationProvider.formatLocationDetail("", "西溪湿地", "杭州市", "西湖区"))
+        assertEquals("", DeviceLocationProvider.formatLocationDetail("", "10086", "杭州市", "西湖区"))
+        assertEquals("", DeviceLocationProvider.formatLocationDetail("", "西湖区", "杭州市", "西湖区"))
+    }
 }
