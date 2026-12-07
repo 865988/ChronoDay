@@ -994,7 +994,6 @@ private fun HourlyForecastCard(
     var showDetailSheet by remember { mutableStateOf(false) }
     val previewHourly = hourly.take(5)
     val previewTemps = previewHourly.map { it.tempC }
-    val hasExtended = hourly.size > 24
 
     Card(
         onClick = { showDetailSheet = true },
@@ -1004,28 +1003,10 @@ private fun HourlyForecastCard(
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "逐小时预报",
-                    style = MaterialTheme.typography.titleMedium
-                )
-                Surface(
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.75f),
-                    shape = RoundedCornerShape(10.dp)
-                ) {
-                    Text(
-                        text = if (hasExtended) "完整 ${hourly.size}h ›" else "完整 24h ›",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
-                    )
-                }
-            }
+            Text(
+                text = "逐小时预报",
+                style = MaterialTheme.typography.titleMedium
+            )
 
             // 5 小时温度趋势折线图（节点与下方 5 列对齐）
             if (previewTemps.size >= 2) {
@@ -1183,13 +1164,23 @@ private fun HourlyForecastBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface
+        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 1f),
+        dragHandle = {
+            Box(
+                modifier = Modifier
+                    .padding(top = 10.dp, bottom = 6.dp)
+                    .size(width = 36.dp, height = 4.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f))
+            )
+        }
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .heightIn(min = 430.dp)
                 .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp)
+                .padding(bottom = 36.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
