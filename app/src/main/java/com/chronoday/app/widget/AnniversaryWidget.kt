@@ -3,7 +3,6 @@ package com.chronoday.app.widget
 import android.content.Context
 import android.content.Intent
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
@@ -12,6 +11,7 @@ import androidx.glance.GlanceTheme
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
+import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
@@ -37,6 +37,8 @@ class AnniversaryWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val app = context.applicationContext as ChronoDayApplication
+        val prefs = app.container.preferencesRepository.getPreferencesOnce()
+        val palette = resolveWidgetThemePalette(context, prefs)
         val items = app.container.anniversaryRepository.getAllOnce()
         val featured = (items.firstOrNull { it.isPinned } ?: items.firstOrNull())?.let {
             app.container.anniversaryCalculator.compute(it, LocalDate.now())
@@ -44,7 +46,11 @@ class AnniversaryWidget : GlanceAppWidget() {
 
         provideContent {
             GlanceTheme {
-                AnniversaryWidgetContent(context = context, featured = featured)
+                AnniversaryWidgetContent(
+                    context = context,
+                    featured = featured,
+                    palette = palette
+                )
             }
         }
     }
@@ -53,45 +59,55 @@ class AnniversaryWidget : GlanceAppWidget() {
 @Composable
 private fun AnniversaryWidgetContent(
     context: Context,
-    featured: AnniversaryComputed?
+    featured: AnniversaryComputed?,
+    palette: WidgetThemePalette
 ) {
     val openIntent = Intent(context, MainActivity::class.java).apply {
         flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
         putExtra(MainActivity.EXTRA_START_TAB, "anniversary")
     }
-    val accentColor = featured?.let { Color(it.anniversary.colorHex) } ?: Color(0xFF2563EB)
 
     Column(
         modifier = GlanceModifier
             .fillMaxSize()
-            .cornerRadius(20.dp)
-            .background(ColorProvider(accentColor))
+            .cornerRadius(24.dp)
+            .background(ColorProvider(palette.cardBackground))
             .clickable(actionStartActivity(openIntent))
-            .padding(14.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .padding(14.dp)
     ) {
         if (featured == null) {
-            Text(
-                text = "时光天气",
-                style = TextStyle(
-                    color = ColorProvider(Color.White.copy(alpha = 0.85f)),
-                    fontSize = 12.sp
+            Row(
+                modifier = GlanceModifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "纪念日",
+                    style = TextStyle(
+                        color = ColorProvider(palette.accentPillText),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Medium
+                    ),
+                    modifier = GlanceModifier
+                        .cornerRadius(8.dp)
+                        .background(ColorProvider(palette.accentPillBg))
+                        .padding(horizontal = 7.dp, vertical = 2.dp)
                 )
-            )
-            Spacer(modifier = GlanceModifier.height(6.dp))
+            }
+            Spacer(modifier = GlanceModifier.defaultWeight())
             Text(
                 text = "点击添加纪念日",
                 style = TextStyle(
-                    color = ColorProvider(Color.White),
-                    fontSize = 16.sp,
+                    color = ColorProvider(palette.textPrimary),
+                    fontSize = 15.sp,
                     fontWeight = FontWeight.Bold
                 )
             )
             Spacer(modifier = GlanceModifier.height(4.dp))
             Text(
-                text = "支持倒数日与毕业天数",
+                text = "记录倒数日与重要日子",
+                maxLines = 2,
                 style = TextStyle(
-                    color = ColorProvider(Color.White.copy(alpha = 0.8f)),
+                    color = ColorProvider(palette.textSecondary),
                     fontSize = 11.sp
                 )
             )
@@ -102,55 +118,61 @@ private fun AnniversaryWidgetContent(
             ) {
                 Text(
                     text = featured.anniversary.category.label,
-                    modifier = GlanceModifier.defaultWeight(),
+                    maxLines = 1,
                     style = TextStyle(
-                        color = ColorProvider(Color.White.copy(alpha = 0.85f)),
-                        fontSize = 11.sp
-                    )
+                        color = ColorProvider(palette.accentPillText),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Medium
+                    ),
+                    modifier = GlanceModifier
+                        .cornerRadius(8.dp)
+                        .background(ColorProvider(palette.accentPillBg))
+                        .padding(horizontal = 7.dp, vertical = 2.dp)
                 )
+                Spacer(modifier = GlanceModifier.defaultWeight())
                 Text(
                     text = "↻",
                     style = TextStyle(
-                        color = ColorProvider(Color.White),
-                        fontSize = 13.sp,
+                        color = ColorProvider(palette.accent),
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
                     ),
                     modifier = GlanceModifier
                         .cornerRadius(8.dp)
-                        .background(ColorProvider(Color.White.copy(alpha = 0.2f)))
-                        .clickable(androidx.glance.appwidget.action.actionRunCallback<RefreshWeatherWidgetAction>())
+                        .background(ColorProvider(palette.subtlePillBg))
+                        .clickable(actionRunCallback<RefreshWeatherWidgetAction>())
                         .padding(horizontal = 6.dp, vertical = 1.dp)
                 )
             }
-            Spacer(modifier = GlanceModifier.height(4.dp))
+            Spacer(modifier = GlanceModifier.defaultWeight())
             Text(
                 text = featured.anniversary.title,
                 maxLines = 1,
                 style = TextStyle(
-                    color = ColorProvider(Color.White),
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            )
-            Spacer(modifier = GlanceModifier.height(6.dp))
-            Text(
-                text = "${featured.prefixLabel} ${featured.primaryDisplayText}",
-                maxLines = 1,
-                style = TextStyle(
-                    color = ColorProvider(Color.White),
-                    fontSize = 22.sp,
+                    color = ColorProvider(palette.textPrimary),
+                    fontSize = 14.sp,
                     fontWeight = FontWeight.Bold
                 )
             )
             Spacer(modifier = GlanceModifier.height(4.dp))
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(
+                    text = featured.primaryDisplayText,
+                    maxLines = 1,
+                    style = TextStyle(
+                        color = ColorProvider(palette.accent),
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                )
+            }
+            Spacer(modifier = GlanceModifier.height(4.dp))
             Text(
-                text = featured.milestoneHint ?: featured.dateDescription,
+                text = featured.milestoneHint ?: "${featured.prefixLabel} · ${featured.dateDescription}",
                 maxLines = 1,
                 style = TextStyle(
-                    color = ColorProvider(
-                        if (featured.milestoneHint != null) Color(0xFFFEF08A) else Color.White.copy(alpha = 0.82f)
-                    ),
-                    fontSize = 11.sp
+                    color = ColorProvider(palette.textSecondary),
+                    fontSize = 10.sp
                 )
             )
         }

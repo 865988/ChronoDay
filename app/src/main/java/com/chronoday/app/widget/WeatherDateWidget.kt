@@ -9,7 +9,6 @@ import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.GlanceTheme
-import androidx.glance.ImageProvider
 import androidx.glance.action.ActionParameters
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
@@ -25,6 +24,7 @@ import androidx.glance.layout.Column
 import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxSize
+import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
 import androidx.glance.layout.padding
 import androidx.glance.layout.width
@@ -34,10 +34,10 @@ import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import com.chronoday.app.ChronoDayApplication
 import com.chronoday.app.MainActivity
-import com.chronoday.app.R
 import com.chronoday.app.domain.model.CalendarDayInfo
 import com.chronoday.app.domain.model.TemperatureUnit
 import com.chronoday.app.domain.model.WeatherBundle
+import com.chronoday.app.ui.components.aqiColor
 import com.chronoday.app.worker.WorkScheduler
 import java.time.LocalDate
 import kotlin.math.roundToInt
@@ -56,6 +56,7 @@ class WeatherDateWidget : GlanceAppWidget() {
         val dayInfo = app.container.lunarCalendarEngine.getDayInfo(today, true, today)
         val defaultCity = app.container.cityRepository.getDefaultCityOrNull()
         val prefs = app.container.preferencesRepository.getPreferencesOnce()
+        val palette = resolveWidgetThemePalette(context, prefs)
         val weather = if (defaultCity != null) {
             kotlinx.coroutines.withTimeoutOrNull(8_000L) {
                 app.container.weatherRepository.getWeather(defaultCity, prefs, forceRefresh = false).getOrNull()
@@ -70,8 +71,10 @@ class WeatherDateWidget : GlanceAppWidget() {
                     context = context,
                     dayInfo = dayInfo,
                     cityName = defaultCity?.name ?: "点击定位",
+                    locationDetail = defaultCity?.locationDetail.orEmpty(),
                     weather = weather,
-                    unit = prefs.temperatureUnit
+                    unit = prefs.temperatureUnit,
+                    palette = palette
                 )
             }
         }
@@ -83,8 +86,10 @@ private fun WeatherDateWidgetContent(
     context: Context,
     dayInfo: CalendarDayInfo,
     cityName: String,
+    locationDetail: String,
     weather: WeatherBundle?,
-    unit: TemperatureUnit
+    unit: TemperatureUnit,
+    palette: WidgetThemePalette
 ) {
     val openIntent = Intent(context, MainActivity::class.java).apply {
         flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -92,99 +97,154 @@ private fun WeatherDateWidgetContent(
     }
     val todayDaily = weather?.daily?.firstOrNull()
 
-    Row(
+    Column(
         modifier = GlanceModifier
             .fillMaxSize()
-            .background(ImageProvider(R.drawable.widget_sky_gradient))
+            .cornerRadius(24.dp)
+            .background(ColorProvider(palette.cardBackground))
             .clickable(actionStartActivity(openIntent))
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .padding(horizontal = 16.dp, vertical = 13.dp)
     ) {
-        Column(
-            modifier = GlanceModifier.defaultWeight(),
+        // 顶栏：城市/社区定位 + AQI 莫兰迪徽章 + 刷新按钮
+        Row(
+            modifier = GlanceModifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = "${dayInfo.date.monthValue}月${dayInfo.date.dayOfMonth}日 ${dayInfo.weekDayText}",
-                style = TextStyle(
-                    color = ColorProvider(Color.White),
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            )
-            Spacer(modifier = GlanceModifier.height(4.dp))
-            Text(
-                text = "农历 ${dayInfo.lunarMonthDayText}",
-                style = TextStyle(
-                    color = ColorProvider(Color.White.copy(alpha = 0.9f)),
-                    fontSize = 13.sp
-                )
-            )
-            val extra = dayInfo.festivals.firstOrNull() ?: dayInfo.solarTerm ?: dayInfo.lunarYearText
-            Spacer(modifier = GlanceModifier.height(4.dp))
-            Text(
-                text = extra,
-                maxLines = 1,
-                style = TextStyle(
-                    color = ColorProvider(Color(0xFFFEF08A)),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium
-                )
-            )
-        }
-
-        Spacer(modifier = GlanceModifier.width(10.dp))
-
-        Column(
-            horizontalAlignment = Alignment.End,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = GlanceModifier.defaultWeight()) {
+                val locLine = buildString {
+                    append(weather?.cityName ?: cityName)
+                    if (locationDetail.isNotBlank()) {
+                        append(" · ")
+                        append(locationDetail.substringAfter(" · ", locationDetail))
+                    }
+                }
                 Text(
-                    text = weather?.cityName ?: cityName,
+                    text = locLine,
                     maxLines = 1,
                     style = TextStyle(
-                        color = ColorProvider(Color.White.copy(alpha = 0.9f)),
+                        color = ColorProvider(palette.textSecondary),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium
                     )
                 )
-                Spacer(modifier = GlanceModifier.width(6.dp))
+            }
+            weather?.airQuality?.let { air ->
+                val airTint = aqiColor(air.aqi)
                 Text(
-                    text = "↻",
+                    text = "${air.category} ${air.aqi}",
+                    maxLines = 1,
                     style = TextStyle(
                         color = ColorProvider(Color.White),
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Medium
                     ),
                     modifier = GlanceModifier
-                        .cornerRadius(8.dp)
-                        .background(ColorProvider(Color.White.copy(alpha = 0.2f)))
-                        .clickable(actionRunCallback<RefreshWeatherWidgetAction>())
-                        .padding(horizontal = 6.dp, vertical = 1.dp)
+                        .cornerRadius(9.dp)
+                        .background(ColorProvider(airTint.copy(alpha = 0.88f)))
+                        .padding(horizontal = 7.dp, vertical = 2.dp)
+                )
+                Spacer(modifier = GlanceModifier.width(6.dp))
+            }
+            Text(
+                text = "↻",
+                style = TextStyle(
+                    color = ColorProvider(palette.accent),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold
+                ),
+                modifier = GlanceModifier
+                    .cornerRadius(9.dp)
+                    .background(ColorProvider(palette.subtlePillBg))
+                    .clickable(actionRunCallback<RefreshWeatherWidgetAction>())
+                    .padding(horizontal = 6.dp, vertical = 1.dp)
+            )
+        }
+
+        Spacer(modifier = GlanceModifier.defaultWeight())
+
+        // 主体：左历法日期 + 右核心气温与区间
+        Row(
+            modifier = GlanceModifier.fillMaxWidth(),
+            verticalAlignment = Alignment.Bottom
+        ) {
+            Column(
+                modifier = GlanceModifier.defaultWeight(),
+                verticalAlignment = Alignment.Bottom
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "${dayInfo.date.monthValue}月${dayInfo.date.dayOfMonth}日",
+                        style = TextStyle(
+                            color = ColorProvider(palette.textPrimary),
+                            fontSize = 19.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    )
+                    Spacer(modifier = GlanceModifier.width(6.dp))
+                    Text(
+                        text = dayInfo.weekDayText,
+                        style = TextStyle(
+                            color = ColorProvider(palette.textSecondary),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    )
+                }
+                Spacer(modifier = GlanceModifier.height(4.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "农历 ${dayInfo.lunarMonthDayText}",
+                        maxLines = 1,
+                        style = TextStyle(
+                            color = ColorProvider(palette.textSecondary),
+                            fontSize = 12.sp
+                        )
+                    )
+                    val extra = dayInfo.festivals.firstOrNull() ?: dayInfo.solarTerm
+                    if (!extra.isNullOrBlank()) {
+                        Spacer(modifier = GlanceModifier.width(6.dp))
+                        Text(
+                            text = extra,
+                            maxLines = 1,
+                            style = TextStyle(
+                                color = ColorProvider(palette.accentPillText),
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Medium
+                            ),
+                            modifier = GlanceModifier
+                                .cornerRadius(7.dp)
+                                .background(ColorProvider(palette.accentPillBg))
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = GlanceModifier.width(10.dp))
+
+            Column(horizontalAlignment = Alignment.End) {
+                val tempText = weather?.let { formatTempShort(it.current.tempC, unit) } ?: "--°"
+                Text(
+                    text = tempText,
+                    style = TextStyle(
+                        color = ColorProvider(palette.accent),
+                        fontSize = 32.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                )
+                val rangeStr = todayDaily?.let {
+                    " · ${formatTempShort(it.tempMinC, unit)}~${formatTempShort(it.tempMaxC, unit)}"
+                }.orEmpty()
+                Text(
+                    text = (weather?.current?.conditionText ?: "点击刷新") + rangeStr,
+                    maxLines = 1,
+                    style = TextStyle(
+                        color = ColorProvider(palette.textSecondary),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium
+                    )
                 )
             }
-            Spacer(modifier = GlanceModifier.height(2.dp))
-            val tempText = weather?.let { formatTempShort(it.current.tempC, unit) } ?: "--°"
-            Text(
-                text = tempText,
-                style = TextStyle(
-                    color = ColorProvider(Color.White),
-                    fontSize = 28.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            )
-            val rangeStr = todayDaily?.let {
-                " ${formatTempShort(it.tempMinC, unit)}~${formatTempShort(it.tempMaxC, unit)}"
-            }.orEmpty()
-            Text(
-                text = (weather?.current?.conditionText ?: "点击刷新") + rangeStr,
-                maxLines = 1,
-                style = TextStyle(
-                    color = ColorProvider(Color.White.copy(alpha = 0.88f)),
-                    fontSize = 11.sp
-                )
-            )
         }
     }
 }

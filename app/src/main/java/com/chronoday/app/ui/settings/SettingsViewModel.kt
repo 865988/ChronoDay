@@ -44,12 +44,14 @@ class SettingsViewModel(
     fun setThemeMode(mode: ThemeMode) {
         viewModelScope.launch {
             container.preferencesRepository.setThemeMode(mode)
+            WorkScheduler.triggerImmediateWidgetRefresh(container.appContext)
         }
     }
 
     fun setThemePreset(preset: com.chronoday.app.domain.model.AppThemePreset) {
         viewModelScope.launch {
             container.preferencesRepository.setThemePreset(preset)
+            WorkScheduler.triggerImmediateWidgetRefresh(container.appContext)
         }
     }
 
@@ -62,6 +64,7 @@ class SettingsViewModel(
     fun setGlassCardOpacity(opacity: Float) {
         viewModelScope.launch {
             container.preferencesRepository.setGlassCardOpacity(opacity)
+            WorkScheduler.triggerImmediateWidgetRefresh(container.appContext)
         }
     }
 
