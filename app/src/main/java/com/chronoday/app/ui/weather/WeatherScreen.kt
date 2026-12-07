@@ -985,22 +985,19 @@ private fun WeatherAlertCard(alert: WeatherAlert) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun HourlyForecastCard(
     hourly: List<HourlyWeather>,
     unit: TemperatureUnit
 ) {
-    var show72h by remember { mutableStateOf(false) }
+    var showDetailSheet by remember { mutableStateOf(false) }
+    val previewHourly = hourly.take(5)
+    val previewTemps = previewHourly.map { it.tempC }
     val hasExtended = hourly.size > 24
-    val displayHourly = if (show72h && hasExtended) hourly else hourly.take(24)
-    val lineColor = MaterialTheme.colorScheme.primary
-    val temps = displayHourly.take(12).map { it.tempC }
-    val minT = temps.minOrNull() ?: 0.0
-    val maxT = temps.maxOrNull() ?: 1.0
-    val spanT = (maxT - minT).coerceAtLeast(1.0)
-    val todayIso = remember { LocalDate.now().toString() }
 
     Card(
+        onClick = { showDetailSheet = true },
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -1013,71 +1010,244 @@ private fun HourlyForecastCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = if (show72h && hasExtended) "${hourly.size} 小时逐小时预报" else "24 小时逐小时预报",
+                    text = "逐小时预报",
                     style = MaterialTheme.typography.titleMedium
                 )
+                Surface(
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.75f),
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Text(
+                        text = if (hasExtended) "完整 ${hourly.size}h ›" else "完整 24h ›",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                    )
+                }
+            }
+
+            // 5 小时温度趋势折线图（节点与下方 5 列对齐）
+            if (previewTemps.size >= 2) {
+                Spacer(Modifier.height(12.dp))
+                HourlyTempTrendCanvas(
+                    temps = previewTemps,
+                    alignWithColumns = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp)
+                )
+            }
+
+            Spacer(Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                previewHourly.forEach { item ->
+                    val windText = buildString {
+                        if (item.windDir.isNotBlank()) append(item.windDir.take(2))
+                        if (item.windScale.isNotBlank()) append("${item.windScale}级")
+                    }
+                    val extraMetric = when {
+                        (item.precipMm ?: 0.0) > 0.0 -> "${item.precipMm}mm"
+                        (item.precipProbability ?: 0) > 0 -> "${item.precipProbability}%"
+                        item.humidityPercent != null -> "湿${item.humidityPercent}%"
+                        else -> null
+                    }
+
+                    Surface(
+                        modifier = Modifier.weight(1f),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.padding(vertical = 10.dp, horizontal = 3.dp)
+                        ) {
+                            Text(
+                                text = item.displayHour,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            Icon(
+                                imageVector = item.condition.toIcon(true),
+                                contentDescription = item.conditionText,
+                                tint = item.condition.toIconTint(true),
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = formatTemperature(item.tempC, unit),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
+                            if (windText.isNotBlank()) {
+                                Text(
+                                    text = windText,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            extraMetric?.let { extra ->
+                                Text(
+                                    text = extra,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color(0xFF0284C7),
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showDetailSheet) {
+        HourlyForecastBottomSheet(
+            hourly = hourly,
+            unit = unit,
+            onDismiss = { showDetailSheet = false }
+        )
+    }
+}
+
+@Composable
+private fun HourlyTempTrendCanvas(
+    temps: List<Double>,
+    alignWithColumns: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val lineColor = MaterialTheme.colorScheme.primary
+    val minT = temps.minOrNull() ?: 0.0
+    val maxT = temps.maxOrNull() ?: 1.0
+    val spanT = (maxT - minT).coerceAtLeast(1.0)
+
+    Canvas(modifier = modifier) {
+        val count = temps.size
+        val path = androidx.compose.ui.graphics.Path()
+        val points = temps.mapIndexed { idx, temp ->
+            val normY = ((temp - minT) / spanT).toFloat()
+            val x = if (alignWithColumns) {
+                ((idx + 0.5f) / count.coerceAtLeast(1)) * size.width
+            } else {
+                val padX = 10f
+                val usableW = (size.width - padX * 2f).coerceAtLeast(1f)
+                padX + idx * (usableW / (count - 1).coerceAtLeast(1))
+            }
+            val y = size.height - 8f - normY * (size.height - 16f)
+            Offset(x, y)
+        }
+        points.forEachIndexed { idx, pt ->
+            if (idx == 0) path.moveTo(pt.x, pt.y)
+            else {
+                val prev = points[idx - 1]
+                val midX = (prev.x + pt.x) / 2f
+                path.cubicTo(midX, prev.y, midX, pt.y, pt.x, pt.y)
+            }
+        }
+        drawPath(
+            path = path,
+            brush = Brush.horizontalGradient(listOf(Color(0xFF38BDF8), lineColor, Color(0xFFF59E0B))),
+            style = Stroke(width = 5f, cap = StrokeCap.Round)
+        )
+        points.forEach { pt ->
+            drawCircle(color = Color.White, radius = 6f, center = pt)
+            drawCircle(color = lineColor, radius = 3.5f, center = pt)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun HourlyForecastBottomSheet(
+    hourly: List<HourlyWeather>,
+    unit: TemperatureUnit,
+    onDismiss: () -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var show72h by remember { mutableStateOf(false) }
+    val hasExtended = hourly.size > 24
+    val displayHourly = if (show72h && hasExtended) hourly else hourly.take(24)
+    val curveTemps = displayHourly.take(24).map { it.tempC }
+    val minT = displayHourly.minOfOrNull { it.tempC } ?: 0.0
+    val maxT = displayHourly.maxOfOrNull { it.tempC } ?: 0.0
+    val todayIso = remember { LocalDate.now().toString() }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surface
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text(
+                        text = if (show72h && hasExtended) "${hourly.size} 小时逐小时预报" else "24 小时逐小时预报",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = "气温范围 ${formatTemperature(minT, unit)} ~ ${formatTemperature(maxT, unit)}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 if (hasExtended) {
                     Surface(
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.75f),
-                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.clickable { show72h = !show72h }
                     ) {
                         Text(
                             text = if (show72h) "切回 24h" else "展开 ${hourly.size}h",
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                         )
                     }
-                } else {
-                    Text(
-                        text = "${formatTemperature(minT, unit)} ~ ${formatTemperature(maxT, unit)}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary
-                    )
                 }
             }
 
-            // 12 小时温度趋势折线图
-            if (temps.size >= 2) {
-                Spacer(Modifier.height(12.dp))
-                Canvas(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(54.dp)
-                        .padding(horizontal = 8.dp)
+            if (curveTemps.size >= 2) {
+                Spacer(Modifier.height(16.dp))
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    val stepX = size.width / (temps.size - 1).coerceAtLeast(1)
-                    val path = androidx.compose.ui.graphics.Path()
-                    val points = temps.mapIndexed { idx, temp ->
-                        val normY = ((temp - minT) / spanT).toFloat()
-                        val x = idx * stepX
-                        val y = size.height - 8f - normY * (size.height - 16f)
-                        Offset(x, y)
-                    }
-                    points.forEachIndexed { idx, pt ->
-                        if (idx == 0) path.moveTo(pt.x, pt.y)
-                        else {
-                            val prev = points[idx - 1]
-                            val midX = (prev.x + pt.x) / 2f
-                            path.cubicTo(midX, prev.y, midX, pt.y, pt.x, pt.y)
-                        }
-                    }
-                    drawPath(
-                        path = path,
-                        brush = Brush.horizontalGradient(listOf(Color(0xFF38BDF8), lineColor, Color(0xFFF59E0B))),
-                        style = Stroke(width = 5f, cap = StrokeCap.Round)
+                    HourlyTempTrendCanvas(
+                        temps = curveTemps,
+                        alignWithColumns = false,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(64.dp)
+                            .padding(horizontal = 10.dp, vertical = 8.dp)
                     )
-                    points.forEach { pt ->
-                        drawCircle(color = Color.White, radius = 6f, center = pt)
-                        drawCircle(color = lineColor, radius = 3.5f, center = pt)
-                    }
                 }
             }
 
-            Spacer(Modifier.height(12.dp))
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Spacer(Modifier.height(16.dp))
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 items(displayHourly) { item ->
                     val itemDate = item.timeIso.take(10)
                     val dayTag = if (show72h && itemDate.length == 10 && itemDate != todayIso && item.displayHour == "00:00") {
@@ -1101,8 +1271,8 @@ private fun HourlyForecastCard(
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             modifier = Modifier
-                                .width(72.dp)
-                                .padding(vertical = 10.dp, horizontal = 5.dp)
+                                .width(76.dp)
+                                .padding(vertical = 12.dp, horizontal = 6.dp)
                         ) {
                             Text(
                                 text = dayTag ?: item.displayHour,
@@ -1117,6 +1287,16 @@ private fun HourlyForecastCard(
                                 tint = item.condition.toIconTint(true),
                                 modifier = Modifier.size(24.dp)
                             )
+                            if (item.conditionText.isNotBlank()) {
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    text = item.conditionText,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                             Spacer(Modifier.height(6.dp))
                             Text(
                                 text = formatTemperature(item.tempC, unit),
