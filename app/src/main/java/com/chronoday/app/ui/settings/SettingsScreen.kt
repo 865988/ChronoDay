@@ -549,33 +549,21 @@ fun SettingsScreen(
                         }
                     }
 
-                    if (state.preferences.isQWeatherConfigured) {
+                    if (state.preferences.isQWeatherConfigured && !isLocked) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.End,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             TextButton(
                                 enabled = !isBusy,
                                 onClick = {
-                                    apiKeyInput = ""
-                                    apiHostInput = ""
-                                    viewModel.clearQWeatherConfig()
+                                    apiKeyInput = state.preferences.qweatherApiKey
+                                    apiHostInput = state.preferences.qweatherApiHost
+                                    viewModel.cancelQWeatherEdit()
                                 }
                             ) {
-                                Text("清除 Key 并切换回 Open-Meteo")
-                            }
-                            if (!isLocked) {
-                                TextButton(
-                                    enabled = !isBusy,
-                                    onClick = {
-                                        apiKeyInput = state.preferences.qweatherApiKey
-                                        apiHostInput = state.preferences.qweatherApiHost
-                                        viewModel.cancelQWeatherEdit()
-                                    }
-                                ) {
-                                    Text("取消修改")
-                                }
+                                Text("取消修改")
                             }
                         }
                     }

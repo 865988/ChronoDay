@@ -155,20 +155,6 @@ class SettingsViewModel(
         }
     }
 
-    fun clearQWeatherConfig() {
-        viewModelScope.launch {
-            container.preferencesRepository.updateQWeatherConfig("", "")
-            _uiState.update {
-                it.copy(
-                    isQWeatherLocked = false,
-                    qweatherError = null,
-                    statusMessage = "已清除和风天气配置，将自动使用 Open-Meteo 免费接口"
-                )
-            }
-            WorkScheduler.triggerImmediateWidgetRefresh(container.appContext)
-        }
-    }
-
     fun unlockQWeatherEdit() {
         _uiState.update { it.copy(isQWeatherLocked = false, qweatherError = null) }
     }

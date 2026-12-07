@@ -1327,23 +1327,13 @@ private fun DailyForecastCard(
                     text = if (expanded && hasMoreThan7) "未来 ${daily.size} 天预报" else "未来 7 天预报",
                     style = MaterialTheme.typography.titleMedium
                 )
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                if (hasMoreThan7) {
                     Text(
-                        text = "点击看详情",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        text = if (expanded) "收起" else "共 ${daily.size} 天",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.clickable { expanded = !expanded }
                     )
-                    if (hasMoreThan7) {
-                        Text(
-                            text = if (expanded) "收起" else "共 ${daily.size} 天",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.clickable { expanded = !expanded }
-                        )
-                    }
                 }
             }
             Spacer(Modifier.height(10.dp))
@@ -2106,18 +2096,7 @@ private fun LifeIndicesGridCard(indices: List<LifeIndex>) {
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("生活指数（${indices.size} 项）", style = MaterialTheme.typography.titleMedium)
-                Text(
-                    text = "点击查看详情",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            Text("生活指数（${indices.size} 项）", style = MaterialTheme.typography.titleMedium)
             visibleIndices.chunked(2).forEach { row ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
