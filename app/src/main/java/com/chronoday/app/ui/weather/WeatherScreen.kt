@@ -822,7 +822,7 @@ private fun WeatherHeroCard(
             }
 
             Spacer(Modifier.height(10.dp))
-            val cacheText = if (weather.isFromCache) "（离线缓存）" else " · 左右滑切城市 / 下拉刷新"
+            val cacheText = if (weather.isFromCache) "（离线缓存）" else ""
             Text(
                 text = "更新于 ${formatUpdateTime(weather.updatedAtEpochMs)}$cacheText",
                 style = MaterialTheme.typography.labelSmall.copy(shadow = heroShadow),
@@ -1135,7 +1135,12 @@ private fun HourlyForecastBottomSheet(
     var show72h by remember { mutableStateOf(false) }
     val hasExtended = hourly.size > 24
     val displayHourly = if (show72h && hasExtended) hourly else hourly.take(24)
-    val curveTemps = displayHourly.take(24).map { it.tempC }
+    val curveTemps = if (show72h && hasExtended) {
+        // 72h 模式下均匀采样（每 3 小时取一点 + 末点），完整呈现 3 天温度起伏
+        displayHourly.filterIndexed { idx, _ -> idx % 3 == 0 || idx == displayHourly.lastIndex }.map { it.tempC }
+    } else {
+        displayHourly.map { it.tempC }
+    }
     val minT = displayHourly.minOfOrNull { it.tempC } ?: 0.0
     val maxT = displayHourly.maxOfOrNull { it.tempC } ?: 0.0
     val todayIso = remember { LocalDate.now().toString() }
@@ -1144,6 +1149,7 @@ private fun HourlyForecastBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 1f),
+        contentColor = MaterialTheme.colorScheme.onSurface,
         dragHandle = {
             Box(
                 modifier = Modifier
@@ -1170,6 +1176,7 @@ private fun HourlyForecastBottomSheet(
                     Text(
                         text = if (show72h && hasExtended) "${hourly.size} 小时逐小时预报" else "24 小时逐小时预报",
                         style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
                         fontWeight = FontWeight.Bold
                     )
                     Spacer(Modifier.height(2.dp))
@@ -1181,16 +1188,16 @@ private fun HourlyForecastBottomSheet(
                 }
                 if (hasExtended) {
                     Surface(
+                        onClick = { show72h = !show72h },
                         color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.clickable { show72h = !show72h }
+                        shape = RoundedCornerShape(50)
                     ) {
                         Text(
                             text = if (show72h) "切回 24h" else "展开 ${hourly.size}h",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                            modifier = Modifier.padding(horizontal = 13.dp, vertical = 6.dp)
                         )
                     }
                 }
@@ -1271,6 +1278,7 @@ private fun HourlyForecastBottomSheet(
                             Text(
                                 text = formatTemperature(item.tempC, unit),
                                 style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
                                 fontWeight = FontWeight.Bold
                             )
                             if (windText.isNotBlank()) {
