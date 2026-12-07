@@ -1,8 +1,9 @@
 ### 本次更新内容
 
-- **逐小时预报样式与弹窗细节优化**：
-  - 首页「逐小时预报」卡片去掉右上角「完整 72h / 24h」角标，视觉更简洁（点击卡片任意处即可打开完整逐小时抽屉）；
-  - 完整 24h / 72h 底部抽屉改为纯不透明背景，并调高弹出高度、将内容区域适度上移，阅读与单手滑动更舒适。
+- **修复多进程启动偶发闪退（WorkManager 未初始化异常）**：
+  - 修复百度定位 `:remote` 独立子进程触发 `ChronoDayApplication.onCreate()` 时重复访问 `DataStore` 与 `WorkManager` 导致的 `IllegalStateException: WorkManager is not initialized properly` 崩溃；
+  - 仅在主进程执行数据库与后台任务调度初始化，并实现 `Configuration.Provider` 按需初始化兜底。
+
 
 
 

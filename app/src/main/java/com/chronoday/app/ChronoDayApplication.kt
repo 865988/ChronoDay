@@ -1,6 +1,7 @@
 package com.chronoday.app
 
 import android.app.Application
+import androidx.work.Configuration
 import com.chronoday.app.di.AppContainer
 import com.chronoday.app.worker.NotificationHelper
 import com.chronoday.app.worker.WorkScheduler
@@ -9,16 +10,27 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
-class ChronoDayApplication : Application() {
+class ChronoDayApplication : Application(), Configuration.Provider {
 
     lateinit var container: AppContainer
         private set
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    override val workManagerConfiguration: Configuration
+        get() = Configuration.Builder()
+            .setDefaultProcessName(packageName)
+            .build()
+
     override fun onCreate() {
         super.onCreate()
         com.baidu.location.LocationClient.setAgreePrivacy(true)
+
+        // 仅在主进程初始化数据库、DataStore 与 WorkManager，避免百度定位 :remote 子进程重复初始化导致崩溃
+        if (getProcessName() != packageName) {
+            return
+        }
+
         container = AppContainer(this)
         NotificationHelper.ensureChannels(this)
         appScope.launch {
