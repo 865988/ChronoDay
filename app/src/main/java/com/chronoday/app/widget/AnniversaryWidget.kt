@@ -93,24 +93,44 @@ private fun AnniversaryWidgetContent(
                         .padding(horizontal = 7.dp, vertical = 2.dp)
                 )
             }
-            Spacer(modifier = GlanceModifier.defaultWeight())
-            Text(
-                text = "点击添加纪念日",
-                style = TextStyle(
-                    color = ColorProvider(palette.textPrimary),
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold
+            Column(
+                modifier = GlanceModifier
+                    .fillMaxWidth()
+                    .defaultWeight(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "+",
+                    style = TextStyle(
+                        color = ColorProvider(palette.accent),
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    modifier = GlanceModifier
+                        .cornerRadius(14.dp)
+                        .background(ColorProvider(palette.subtlePillBg))
+                        .padding(horizontal = 12.dp, vertical = 2.dp)
                 )
-            )
-            Spacer(modifier = GlanceModifier.height(4.dp))
-            Text(
-                text = "记录倒数日与重要日子",
-                maxLines = 2,
-                style = TextStyle(
-                    color = ColorProvider(palette.textSecondary),
-                    fontSize = 11.sp
+                Spacer(modifier = GlanceModifier.height(8.dp))
+                Text(
+                    text = "添加纪念日",
+                    style = TextStyle(
+                        color = ColorProvider(palette.textPrimary),
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold
+                    )
                 )
-            )
+                Spacer(modifier = GlanceModifier.height(2.dp))
+                Text(
+                    text = "倒数日与重要日子",
+                    maxLines = 1,
+                    style = TextStyle(
+                        color = ColorProvider(palette.textSecondary),
+                        fontSize = 10.sp
+                    )
+                )
+            }
         } else {
             Row(
                 modifier = GlanceModifier.fillMaxWidth(),
@@ -144,36 +164,44 @@ private fun AnniversaryWidgetContent(
                         .padding(horizontal = 6.dp, vertical = 1.dp)
                 )
             }
-            Spacer(modifier = GlanceModifier.defaultWeight())
-            Text(
-                text = featured.anniversary.title,
-                maxLines = 1,
-                style = TextStyle(
-                    color = ColorProvider(palette.textPrimary),
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold
+            Column(
+                modifier = GlanceModifier
+                    .fillMaxWidth()
+                    .defaultWeight(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = featured.anniversary.title,
+                    maxLines = 1,
+                    style = TextStyle(
+                        color = ColorProvider(palette.textPrimary),
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold
+                    )
                 )
-            )
-            Spacer(modifier = GlanceModifier.height(4.dp))
-            Row(verticalAlignment = Alignment.Bottom) {
+                Spacer(modifier = GlanceModifier.height(4.dp))
                 Text(
                     text = featured.primaryDisplayText,
                     maxLines = 1,
                     style = TextStyle(
                         color = ColorProvider(palette.accent),
-                        fontSize = 24.sp,
+                        fontSize = 26.sp,
                         fontWeight = FontWeight.Bold
                     )
                 )
             }
-            Spacer(modifier = GlanceModifier.height(4.dp))
             Text(
                 text = featured.milestoneHint ?: "${featured.prefixLabel} · ${featured.dateDescription}",
                 maxLines = 1,
                 style = TextStyle(
                     color = ColorProvider(palette.textSecondary),
                     fontSize = 10.sp
-                )
+                ),
+                modifier = GlanceModifier
+                    .fillMaxWidth()
+                    .cornerRadius(9.dp)
+                    .background(ColorProvider(palette.subtlePillBg))
+                    .padding(horizontal = 8.dp, vertical = 4.dp)
             )
         }
     }

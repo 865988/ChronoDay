@@ -96,6 +96,7 @@ private fun WeatherDateWidgetContent(
         putExtra(MainActivity.EXTRA_START_TAB, "weather")
     }
     val todayDaily = weather?.daily?.firstOrNull()
+    val nextHours = weather?.hourly?.take(4).orEmpty()
 
     Column(
         modifier = GlanceModifier
@@ -103,9 +104,9 @@ private fun WeatherDateWidgetContent(
             .cornerRadius(24.dp)
             .background(ColorProvider(palette.cardBackground))
             .clickable(actionStartActivity(openIntent))
-            .padding(horizontal = 16.dp, vertical = 13.dp)
+            .padding(horizontal = 15.dp, vertical = 12.dp)
     ) {
-        // 顶栏：城市/社区定位 + AQI 莫兰迪徽章 + 刷新按钮
+        // 1. 顶栏：城市/社区定位 + AQI 徽章 + 刷新按钮
         Row(
             modifier = GlanceModifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
@@ -123,7 +124,7 @@ private fun WeatherDateWidgetContent(
                     maxLines = 1,
                     style = TextStyle(
                         color = ColorProvider(palette.textSecondary),
-                        fontSize = 12.sp,
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.Medium
                     )
                 )
@@ -160,23 +161,20 @@ private fun WeatherDateWidgetContent(
             )
         }
 
-        Spacer(modifier = GlanceModifier.defaultWeight())
+        Spacer(modifier = GlanceModifier.height(6.dp))
 
-        // 主体：左历法日期 + 右核心气温与区间
+        // 2. 中间核心区：左日期农历 + 右核心气温
         Row(
             modifier = GlanceModifier.fillMaxWidth(),
-            verticalAlignment = Alignment.Bottom
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(
-                modifier = GlanceModifier.defaultWeight(),
-                verticalAlignment = Alignment.Bottom
-            ) {
+            Column(modifier = GlanceModifier.defaultWeight()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = "${dayInfo.date.monthValue}月${dayInfo.date.dayOfMonth}日",
                         style = TextStyle(
                             color = ColorProvider(palette.textPrimary),
-                            fontSize = 19.sp,
+                            fontSize = 18.sp,
                             fontWeight = FontWeight.Bold
                         )
                     )
@@ -190,19 +188,19 @@ private fun WeatherDateWidgetContent(
                         )
                     )
                 }
-                Spacer(modifier = GlanceModifier.height(4.dp))
+                Spacer(modifier = GlanceModifier.height(3.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = "农历 ${dayInfo.lunarMonthDayText}",
                         maxLines = 1,
                         style = TextStyle(
                             color = ColorProvider(palette.textSecondary),
-                            fontSize = 12.sp
+                            fontSize = 11.sp
                         )
                     )
                     val extra = dayInfo.festivals.firstOrNull() ?: dayInfo.solarTerm
                     if (!extra.isNullOrBlank()) {
-                        Spacer(modifier = GlanceModifier.width(6.dp))
+                        Spacer(modifier = GlanceModifier.width(5.dp))
                         Text(
                             text = extra,
                             maxLines = 1,
@@ -214,13 +212,13 @@ private fun WeatherDateWidgetContent(
                             modifier = GlanceModifier
                                 .cornerRadius(7.dp)
                                 .background(ColorProvider(palette.accentPillBg))
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                .padding(horizontal = 6.dp, vertical = 1.dp)
                         )
                     }
                 }
             }
 
-            Spacer(modifier = GlanceModifier.width(10.dp))
+            Spacer(modifier = GlanceModifier.width(8.dp))
 
             Column(horizontalAlignment = Alignment.End) {
                 val tempText = weather?.let { formatTempShort(it.current.tempC, unit) } ?: "--°"
@@ -228,7 +226,7 @@ private fun WeatherDateWidgetContent(
                     text = tempText,
                     style = TextStyle(
                         color = ColorProvider(palette.accent),
-                        fontSize = 32.sp,
+                        fontSize = 30.sp,
                         fontWeight = FontWeight.Bold
                     )
                 )
@@ -237,6 +235,73 @@ private fun WeatherDateWidgetContent(
                 }.orEmpty()
                 Text(
                     text = (weather?.current?.conditionText ?: "点击刷新") + rangeStr,
+                    maxLines = 1,
+                    style = TextStyle(
+                        color = ColorProvider(palette.textSecondary),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                )
+            }
+        }
+
+        Spacer(modifier = GlanceModifier.defaultWeight())
+
+        // 3. 底部信息条：未来 4 小时预报小卡片（无逐小时数据时回退展示体感/湿度/风力）
+        if (nextHours.isNotEmpty()) {
+            Row(
+                modifier = GlanceModifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                nextHours.forEachIndexed { idx, h ->
+                    Column(
+                        modifier = GlanceModifier
+                            .defaultWeight()
+                            .cornerRadius(12.dp)
+                            .background(ColorProvider(palette.subtlePillBg))
+                            .padding(vertical = 5.dp, horizontal = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = h.displayHour,
+                            maxLines = 1,
+                            style = TextStyle(
+                                color = ColorProvider(palette.textSecondary),
+                                fontSize = 10.sp
+                            )
+                        )
+                        Text(
+                            text = "${formatTempShort(h.tempC, unit)} ${h.conditionText.take(2)}",
+                            maxLines = 1,
+                            style = TextStyle(
+                                color = ColorProvider(palette.textPrimary),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        )
+                    }
+                    if (idx < nextHours.lastIndex) {
+                        Spacer(modifier = GlanceModifier.width(6.dp))
+                    }
+                }
+            }
+        } else if (weather != null) {
+            Row(
+                modifier = GlanceModifier
+                    .fillMaxWidth()
+                    .cornerRadius(12.dp)
+                    .background(ColorProvider(palette.subtlePillBg))
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                val c = weather.current
+                val wind = if (c.windDir.isNotBlank() || c.windScale.isNotBlank()) {
+                    "${c.windDir}${if (c.windScale.isNotBlank()) "${c.windScale}级" else ""}"
+                } else {
+                    "${c.windSpeedKmh.toInt()}km/h"
+                }
+                Text(
+                    text = "体感 ${formatTempShort(c.feelsLikeC, unit)}   ·   湿度 ${c.humidityPercent}%   ·   $wind",
                     maxLines = 1,
                     style = TextStyle(
                         color = ColorProvider(palette.textSecondary),
