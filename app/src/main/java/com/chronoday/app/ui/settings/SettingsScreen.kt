@@ -75,7 +75,6 @@ fun SettingsScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val snackbarHostState = remember { SnackbarHostState() }
 
     var apiKeyInput by remember(state.preferences.qweatherApiKey) {
         mutableStateOf(state.preferences.qweatherApiKey)
@@ -86,6 +85,13 @@ fun SettingsScreen(
     var includeApiKeyInBackup by remember { mutableStateOf(true) }
     var pendingRestoreJson by remember { mutableStateOf<String?>(null) }
     var localToastMessage by remember { mutableStateOf<String?>(null) }
+    val showLocalToast: (String) -> Unit = { msg ->
+        scope.launch {
+            localToastMessage = null
+            kotlinx.coroutines.delay(16L)
+            localToastMessage = msg
+        }
+    }
     val activeToastMessage = state.statusMessage ?: localToastMessage
 
     val notificationPermLauncher = rememberLauncherForActivityResult(
@@ -390,17 +396,29 @@ fun SettingsScreen(
                     val manager = android.appwidget.AppWidgetManager.getInstance(context)
                     if (manager.isRequestPinAppWidgetSupported) {
                         val provider = android.content.ComponentName(context, receiverClass)
-                        val ok = manager.requestPinAppWidget(provider, null, null)
-                        scope.launch {
-                            snackbarHostState.showSnackbar(
-                                if (ok) "请在系统弹窗中确认将「$label」添加到桌面"
-                                else "桌面暂未响应，请在桌面长按 → 安卓小部件/窗口小工具中添加"
-                            )
+                        val existingCount = runCatching { manager.getAppWidgetIds(provider).size }.getOrDefault(0)
+                        val reqCode = (System.currentTimeMillis() and 0x7FFFFFFF).toInt()
+                        val callbackIntent = Intent(context, receiverClass).apply {
+                            action = "com.chronoday.app.ACTION_WIDGET_PINNED"
                         }
+                        val successCallback = android.app.PendingIntent.getBroadcast(
+                            context,
+                            reqCode,
+                            callbackIntent,
+                            android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
+                        )
+                        val ok = runCatching {
+                            manager.requestPinAppWidget(provider, android.os.Bundle(), successCallback)
+                        }.getOrDefault(false)
+                        showLocalToast(
+                            when {
+                                ok && existingCount > 0 -> "已再次发起添加「$label」（若系统拦截重复弹窗，请在桌面长按添加）"
+                                ok -> "请在系统弹窗中确认将「$label」添加到桌面"
+                                else -> "系统桌面暂未响应，请在桌面长按 → 添加小部件手动添加「$label」"
+                            }
+                        )
                     } else {
-                        scope.launch {
-                            snackbarHostState.showSnackbar("当前桌面不支持一键添加，请在桌面长按 → 安卓小部件/窗口小工具中添加「时光天气」")
-                        }
+                        showLocalToast("当前桌面不支持一键添加，请在桌面长按 → 添加小部件中找到「时光天气」")
                     }
                 }
                 SettingsSectionCard(title = "桌面小组件") {
