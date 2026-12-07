@@ -34,7 +34,7 @@ data class UserPreferences(
     val customWallpaperPath: String = "",
     val temperatureUnit: TemperatureUnit = TemperatureUnit.CELSIUS,
     val qweatherApiKey: String = "",
-    val qweatherApiHost: String = "devapi.qweather.com",
+    val qweatherApiHost: String = "",
     val reminderHour: Int = 9,
     val reminderMinute: Int = 0,
     val morningWeatherAlertEnabled: Boolean = false,

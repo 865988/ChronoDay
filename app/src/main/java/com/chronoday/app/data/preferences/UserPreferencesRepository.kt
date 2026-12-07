@@ -68,7 +68,9 @@ class UserPreferencesRepository(private val context: Context) {
                 TemperatureUnit.valueOf(prefs[Keys.TEMP_UNIT] ?: TemperatureUnit.CELSIUS.name)
             }.getOrDefault(TemperatureUnit.CELSIUS),
             qweatherApiKey = prefs[Keys.QWEATHER_API_KEY] ?: "",
-            qweatherApiHost = prefs[Keys.QWEATHER_API_HOST] ?: "devapi.qweather.com",
+            qweatherApiHost = (prefs[Keys.QWEATHER_API_HOST] ?: "").let { host ->
+                if ((prefs[Keys.QWEATHER_API_KEY] ?: "").isBlank() && host == "devapi.qweather.com") "" else host
+            },
             reminderHour = prefs[Keys.REMINDER_HOUR] ?: 9,
             reminderMinute = prefs[Keys.REMINDER_MINUTE] ?: 0,
             morningWeatherAlertEnabled = prefs[Keys.MORNING_WEATHER_ENABLED] ?: false,
@@ -138,7 +140,7 @@ class UserPreferencesRepository(private val context: Context) {
             .trimEnd('/')
         context.dataStore.edit {
             it[Keys.QWEATHER_API_KEY] = apiKey.trim()
-            it[Keys.QWEATHER_API_HOST] = cleanedHost.ifBlank { "devapi.qweather.com" }
+            it[Keys.QWEATHER_API_HOST] = cleanedHost
         }
     }
 

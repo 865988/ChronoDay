@@ -157,7 +157,7 @@ class SettingsViewModel(
 
     fun clearQWeatherConfig() {
         viewModelScope.launch {
-            container.preferencesRepository.updateQWeatherConfig("", "devapi.qweather.com")
+            container.preferencesRepository.updateQWeatherConfig("", "")
             _uiState.update {
                 it.copy(
                     isQWeatherLocked = false,

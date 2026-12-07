@@ -559,7 +559,7 @@ fun SettingsScreen(
                                 enabled = !isBusy,
                                 onClick = {
                                     apiKeyInput = ""
-                                    apiHostInput = "devapi.qweather.com"
+                                    apiHostInput = ""
                                     viewModel.clearQWeatherConfig()
                                 }
                             ) {
