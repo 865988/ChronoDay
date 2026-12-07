@@ -52,7 +52,8 @@ private const val ROUTE_SETTINGS = "settings"
 @Composable
 fun ChronoDayApp(
     container: AppContainer,
-    initialTabRoute: String? = null
+    initialTabRoute: String? = null,
+    onInitialTabHandled: () -> Unit = {}
 ) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -83,6 +84,7 @@ fun ChronoDayApp(
                 launchSingleTop = true
                 restoreState = true
             }
+            onInitialTabHandled()
         }
     }
 

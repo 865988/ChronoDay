@@ -228,9 +228,10 @@ fun AnniversaryScreen(
         )
     }
 
-    if (state.isEditorOpen && state.editingAnniversary != null) {
+    val editingTarget = state.editingAnniversary
+    if (state.isEditorOpen && editingTarget != null) {
         AnniversaryEditorSheet(
-            initial = state.editingAnniversary!!,
+            initial = editingTarget,
             lunarEngine = lunarEngine,
             onSave = viewModel::saveAnniversary,
             onDismiss = viewModel::closeEditor

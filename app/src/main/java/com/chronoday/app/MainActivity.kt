@@ -37,7 +37,8 @@ class MainActivity : ComponentActivity() {
             ) {
                 ChronoDayApp(
                     container = container,
-                    initialTabRoute = requestedTabRoute
+                    initialTabRoute = requestedTabRoute,
+                    onInitialTabHandled = { requestedTabRoute = null }
                 )
             }
         }

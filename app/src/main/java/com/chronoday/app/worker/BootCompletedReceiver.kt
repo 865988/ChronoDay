@@ -15,18 +15,21 @@ class BootCompletedReceiver : BroadcastReceiver() {
         val pendingResult = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                val prefs = app.container.preferencesRepository.getPreferencesOnce()
-                WorkScheduler.scheduleDailyAnniversaryReminder(
-                    context = context,
-                    hour = prefs.reminderHour,
-                    minute = prefs.reminderMinute
-                )
-                WorkScheduler.scheduleMorningWeatherAlert(
-                    context = context,
-                    enabled = prefs.morningWeatherAlertEnabled,
-                    hour = prefs.morningWeatherHour
-                )
-                WorkScheduler.schedulePeriodicWidgetRefresh(context)
+                runCatching {
+                    val prefs = app.container.preferencesRepository.getPreferencesOnce()
+                    WorkScheduler.scheduleDailyAnniversaryReminder(
+                        context = context,
+                        hour = prefs.reminderHour,
+                        minute = prefs.reminderMinute
+                    )
+                    WorkScheduler.scheduleMorningWeatherAlert(
+                        context = context,
+                        enabled = prefs.morningWeatherAlertEnabled,
+                        hour = prefs.morningWeatherHour
+                    )
+                    WorkScheduler.schedulePeriodicWidgetRefresh(context)
+                    WorkScheduler.schedulePeriodicNoteReminders(context)
+                }
             } finally {
                 pendingResult.finish()
             }

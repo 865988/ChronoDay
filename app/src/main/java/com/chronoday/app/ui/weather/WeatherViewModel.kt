@@ -283,6 +283,7 @@ class WeatherViewModel(
                         .onSuccess { data ->
                             historyCache[cacheKey] = data
                             _uiState.update {
+                                if (it.selectedCity?.id != city.id) return@update it
                                 it.copy(
                                     historicalByDate = it.historicalByDate + (targetDate to data),
                                     loadingHistoryDates = it.loadingHistoryDates - targetDate,
@@ -300,6 +301,7 @@ class WeatherViewModel(
         val cacheKey = "${city.id}|$date"
         historyCache[cacheKey]?.let { cached ->
             _uiState.update {
+                if (it.selectedCity?.id != city.id) return@update it
                 it.copy(
                     historicalByDate = it.historicalByDate + (date to cached),
                     loadingHistoryDates = it.loadingHistoryDates - date,
@@ -322,6 +324,7 @@ class WeatherViewModel(
                 onSuccess = { data ->
                     historyCache[cacheKey] = data
                     _uiState.update {
+                        if (it.selectedCity?.id != city.id) return@update it
                         it.copy(
                             historicalByDate = it.historicalByDate + (date to data),
                             loadingHistoryDates = it.loadingHistoryDates - date,
@@ -331,6 +334,7 @@ class WeatherViewModel(
                 },
                 onFailure = { err ->
                     _uiState.update {
+                        if (it.selectedCity?.id != city.id) return@update it
                         it.copy(
                             loadingHistoryDates = it.loadingHistoryDates - date,
                             historyErrorsByDate = it.historyErrorsByDate + (date to (err.message ?: "历史天气加载失败"))
@@ -343,25 +347,32 @@ class WeatherViewModel(
 
     private fun loadWeather(city: City, forceRefresh: Boolean) {
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            _uiState.update {
+                if (it.selectedCity?.id == city.id) it.copy(isLoading = true, errorMessage = null) else it
+            }
             val prefs = container.preferencesRepository.getPreferencesOnce()
             val result = container.weatherRepository.getWeather(city, prefs, forceRefresh)
             result.fold(
                 onSuccess = { bundle ->
                     _uiState.update { state ->
                         val updatedMap = state.weatherByCityId + (city.id to bundle)
+                        val isSelected = state.selectedCity?.id == city.id
                         state.copy(
                             weatherByCityId = updatedMap,
-                            weather = if (state.selectedCity?.id == city.id) bundle else state.weather,
-                            isLoading = false,
-                            errorMessage = null
+                            weather = if (isSelected) bundle else state.weather,
+                            isLoading = if (isSelected) false else state.isLoading,
+                            errorMessage = if (isSelected) null else state.errorMessage
                         )
                     }
                     WorkScheduler.triggerImmediateWidgetRefresh(container.appContext)
                 },
                 onFailure = { err ->
-                    _uiState.update {
-                        it.copy(isLoading = false, errorMessage = err.message ?: "获取天气失败，请稍后重试")
+                    _uiState.update { state ->
+                        if (state.selectedCity?.id == city.id) {
+                            state.copy(isLoading = false, errorMessage = err.message ?: "获取天气失败，请稍后重试")
+                        } else {
+                            state
+                        }
                     }
                 }
             )

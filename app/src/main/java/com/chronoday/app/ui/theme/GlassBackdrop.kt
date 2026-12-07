@@ -53,9 +53,10 @@ fun GlassBackdrop(
             Modifier
         }
 
-        if (wallpaperBitmap != null) {
+        val currentBitmap = wallpaperBitmap
+        if (currentBitmap != null) {
             Image(
-                bitmap = wallpaperBitmap!!,
+                bitmap = currentBitmap,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier

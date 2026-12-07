@@ -27,6 +27,14 @@ class NoteReminderWorker(
         val now = LocalTime.now()
         val nowMinutes = now.hour * 60 + now.minute
         val sp = applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val staleKeys = sp.all.keys.filter { key ->
+            val parts = key.split("_")
+            val day = parts.getOrNull(2)?.toLongOrNull()
+            day != null && day < todayEpoch
+        }
+        if (staleKeys.isNotEmpty()) {
+            sp.edit().apply { staleKeys.forEach { remove(it) } }.apply()
+        }
 
         notes.forEach { note ->
             if (note.reminderType == NoteReminderType.NONE || note.reminderTimes.isEmpty()) return@forEach
