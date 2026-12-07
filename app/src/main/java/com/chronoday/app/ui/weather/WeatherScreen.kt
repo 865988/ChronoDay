@@ -3179,10 +3179,29 @@ private fun WeatherLoadingAnimation(
         label = "blinkPhase"
     )
 
-    val outlineColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.58f)
-    val fillColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f)
-    val sunFillColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)
-    val textColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f)
+    val glass = com.chronoday.app.ui.theme.LocalGlassTheme.current
+    val isDark = glass.isDark
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val primaryContainer = MaterialTheme.colorScheme.primaryContainer
+
+    // 莫兰迪柔彩配色（浅/深色主题自适应）
+    val sunTopColor = if (isDark) Color(0xFFF6D28B) else Color(0xFFFEE4A8)
+    val sunBottomColor = if (isDark) Color(0xFFE5A258) else Color(0xFFF4B66A)
+    val sunStrokeColor = if (isDark) Color(0xFFF6C97E).copy(alpha = 0.85f) else Color(0xFFD9954E).copy(alpha = 0.78f)
+    val sunRayColor = if (isDark) Color(0xFFF5C97B).copy(alpha = 0.82f) else Color(0xFFE6A357).copy(alpha = 0.85f)
+    val sunGlowColor = if (isDark) Color(0xFFF6C270).copy(alpha = 0.28f) else Color(0xFFF6C270).copy(alpha = 0.36f)
+    val eyeColor = Color(0xFF7A5334)
+    val blushColor = Color(0xFFF29688).copy(alpha = if (isDark) 0.45f else 0.52f)
+
+    val cloudTopColor = if (isDark) Color(0xFF3E4A5B) else Color(0xFFFCFDFF)
+    val cloudBottomColor = if (isDark) {
+        Color(0xFF2B3544)
+    } else {
+        androidx.compose.ui.graphics.lerp(Color(0xFFF2F6FA), primaryContainer, 0.45f)
+    }
+    val cloudStrokeColor = primaryColor.copy(alpha = if (isDark) 0.58f else 0.42f)
+    val shadowColor = primaryColor.copy(alpha = if (isDark) 0.16f else 0.11f)
+    val textColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.84f)
 
     Box(
         modifier = modifier,
@@ -3193,20 +3212,30 @@ private fun WeatherLoadingAnimation(
             verticalArrangement = Arrangement.Center
         ) {
             Canvas(
-                modifier = Modifier.size(width = 132.dp, height = 98.dp)
+                modifier = Modifier.size(width = 140.dp, height = 108.dp)
             ) {
                 val w = size.width
                 val h = size.height
-                val strokePx = 2.2.dp.toPx()
+                val strokePx = 2.0.dp.toPx()
                 val bobPx = sunBob.dp.toPx()
                 val driftPx = cloudDrift.dp.toPx()
 
-                // 1. 太阳（位于云朵右后方，轻轻上下探头 + 缓慢旋转光线）
-                val sunRadius = h * 0.23f
-                val sunCenter = Offset(w * 0.60f, h * 0.44f + bobPx)
-                val rayInner = sunRadius + 5.5.dp.toPx()
-                val rayOuter = sunRadius + 11.dp.toPx()
+                // 1. 太阳柔和光晕 + 缓转光线 + 暖杏渐变太阳本体
+                val sunRadius = h * 0.215f
+                val sunCenter = Offset(w * 0.61f, h * 0.41f + bobPx)
 
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(sunGlowColor, Color.Transparent),
+                        center = sunCenter,
+                        radius = sunRadius * 2.1f
+                    ),
+                    radius = sunRadius * 2.1f,
+                    center = sunCenter
+                )
+
+                val rayInner = sunRadius + 5.dp.toPx()
+                val rayOuter = sunRadius + 10.5.dp.toPx()
                 for (i in 0 until 8) {
                     val deg = i * 45.0 + rayAngle
                     val rad = deg * PI / 180.0
@@ -3219,23 +3248,31 @@ private fun WeatherLoadingAnimation(
                         y = sunCenter.y + (rayOuter * sin(rad)).toFloat()
                     )
                     drawLine(
-                        color = outlineColor,
+                        color = sunRayColor,
                         start = start,
                         end = end,
-                        strokeWidth = strokePx * 0.9f,
+                        strokeWidth = strokePx * 0.95f,
                         cap = StrokeCap.Round
                     )
                 }
 
-                drawCircle(color = sunFillColor, radius = sunRadius, center = sunCenter)
                 drawCircle(
-                    color = outlineColor,
+                    brush = Brush.linearGradient(
+                        colors = listOf(sunTopColor, sunBottomColor),
+                        start = Offset(sunCenter.x - sunRadius, sunCenter.y - sunRadius),
+                        end = Offset(sunCenter.x + sunRadius, sunCenter.y + sunRadius)
+                    ),
+                    radius = sunRadius,
+                    center = sunCenter
+                )
+                drawCircle(
+                    color = sunStrokeColor,
                     radius = sunRadius,
                     center = sunCenter,
-                    style = Stroke(width = strokePx)
+                    style = Stroke(width = strokePx * 0.9f)
                 )
 
-                // 探头小眼睛（偶发眨眼）
+                // 探头小眼睛 + 淡淡腮红
                 val eyeY = sunCenter.y - sunRadius * 0.08f
                 val leftEyeX = sunCenter.x - sunRadius * 0.28f
                 val rightEyeX = sunCenter.x + sunRadius * 0.24f
@@ -3243,14 +3280,14 @@ private fun WeatherLoadingAnimation(
                 if (isBlinking) {
                     val halfW = 2.6.dp.toPx()
                     drawLine(
-                        color = outlineColor,
+                        color = eyeColor,
                         start = Offset(leftEyeX - halfW, eyeY),
                         end = Offset(leftEyeX + halfW, eyeY),
                         strokeWidth = 1.8.dp.toPx(),
                         cap = StrokeCap.Round
                     )
                     drawLine(
-                        color = outlineColor,
+                        color = eyeColor,
                         start = Offset(rightEyeX - halfW, eyeY),
                         end = Offset(rightEyeX + halfW, eyeY),
                         strokeWidth = 1.8.dp.toPx(),
@@ -3258,43 +3295,56 @@ private fun WeatherLoadingAnimation(
                     )
                 } else {
                     val eyeR = 2.0.dp.toPx()
-                    drawCircle(color = outlineColor, radius = eyeR, center = Offset(leftEyeX, eyeY))
-                    drawCircle(color = outlineColor, radius = eyeR, center = Offset(rightEyeX, eyeY))
+                    drawCircle(color = eyeColor, radius = eyeR, center = Offset(leftEyeX, eyeY))
+                    drawCircle(color = eyeColor, radius = eyeR, center = Offset(rightEyeX, eyeY))
                 }
+                val cheekY = eyeY + 4.dp.toPx()
+                drawCircle(color = blushColor, radius = 2.4.dp.toPx(), center = Offset(leftEyeX - 3.dp.toPx(), cheekY))
+                drawCircle(color = blushColor, radius = 2.4.dp.toPx(), center = Offset(rightEyeX + 3.dp.toPx(), cheekY))
 
-                // 2. 蓬松云朵（前景，遮挡太阳左下方，柔和左右飘动）
+                // 2. 云朵下方淡淡的悬浮投影
                 val cx = driftPx
+                drawOval(
+                    color = shadowColor,
+                    topLeft = Offset(w * 0.20f + cx * 0.6f, h * 0.87f),
+                    size = androidx.compose.ui.geometry.Size(w * 0.52f, h * 0.085f)
+                )
+
+                // 3. 莫兰迪主题色微染的蓬松磨砂云朵（前景）
                 val cloudPath = androidx.compose.ui.graphics.Path().apply {
-                    val bottomY = h * 0.85f
-                    val leftX = w * 0.27f + cx
-                    val rightX = w * 0.62f + cx
+                    val bottomY = h * 0.80f
+                    val leftX = w * 0.26f + cx
+                    val rightX = w * 0.63f + cx
                     moveTo(leftX, bottomY)
-                    // 底部直线
                     lineTo(rightX, bottomY)
-                    // 右侧圆润小弧肩
                     cubicTo(
-                        w * 0.78f + cx, bottomY,
-                        w * 0.79f + cx, h * 0.56f,
-                        w * 0.63f + cx, h * 0.53f
+                        w * 0.79f + cx, bottomY,
+                        w * 0.80f + cx, h * 0.52f,
+                        w * 0.64f + cx, h * 0.49f
                     )
-                    // 主大云顶
                     cubicTo(
-                        w * 0.57f + cx, h * 0.34f,
-                        w * 0.26f + cx, h * 0.35f,
-                        w * 0.21f + cx, h * 0.55f
+                        w * 0.58f + cx, h * 0.30f,
+                        w * 0.26f + cx, h * 0.31f,
+                        w * 0.21f + cx, h * 0.51f
                     )
-                    // 左侧圆润弧底
                     cubicTo(
-                        w * 0.11f + cx, h * 0.60f,
+                        w * 0.11f + cx, h * 0.56f,
                         w * 0.12f + cx, bottomY,
                         leftX, bottomY
                     )
                     close()
                 }
-                drawPath(path = cloudPath, color = fillColor)
                 drawPath(
                     path = cloudPath,
-                    color = outlineColor,
+                    brush = Brush.verticalGradient(
+                        colors = listOf(cloudTopColor, cloudBottomColor),
+                        startY = h * 0.32f,
+                        endY = h * 0.82f
+                    )
+                )
+                drawPath(
+                    path = cloudPath,
+                    color = cloudStrokeColor,
                     style = Stroke(
                         width = strokePx,
                         cap = StrokeCap.Round,
@@ -3303,7 +3353,7 @@ private fun WeatherLoadingAnimation(
                 )
             }
 
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(10.dp))
             Text(
                 text = message,
                 style = MaterialTheme.typography.bodyMedium,
