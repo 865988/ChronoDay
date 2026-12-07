@@ -347,25 +347,6 @@ fun WeatherScreen(
                             }
                         }
 
-                        if (state.isLocating) {
-                            item {
-                                Card(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(16.dp),
-                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(14.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                                        Spacer(Modifier.width(10.dp))
-                                        Text("正在通过百度定位获取当前位置...", style = MaterialTheme.typography.bodyMedium)
-                                    }
-                                }
-                            }
-                        }
-
                         if (state.cities.isEmpty() && !state.isLocating) {
                             item {
                                 Card(
@@ -453,16 +434,14 @@ fun WeatherScreen(
                             }
                         }
 
-                        if (weather == null && state.isLoading) {
+                        if (weather == null && (state.isLoading || state.isLocating)) {
                             item {
-                                Box(
+                                WeatherLoadingAnimation(
+                                    message = if (state.isLocating) "正在获取当前位置" else "正在努力加载",
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(220.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    CircularProgressIndicator()
-                                }
+                                        .fillParentMaxHeight(0.76f)
+                                )
                             }
                         } else if (weather != null) {
                             // 1. 沉浸式渐变天气主卡片
@@ -3144,3 +3123,193 @@ private fun parseHm(hm: String?): LocalTime? {
     val m = parts[1].toIntOrNull() ?: return null
     return runCatching { LocalTime.of(h, m) }.getOrNull()
 }
+
+@Composable
+private fun WeatherLoadingAnimation(
+    message: String,
+    modifier: Modifier = Modifier
+) {
+    val infiniteTransition = androidx.compose.animation.core.rememberInfiniteTransition(label = "weatherLoading")
+    val sunBob by infiniteTransition.animateFloat(
+        initialValue = -4.5f,
+        targetValue = 3.5f,
+        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+            animation = androidx.compose.animation.core.tween(
+                durationMillis = 1500,
+                easing = androidx.compose.animation.core.FastOutSlowInEasing
+            ),
+            repeatMode = androidx.compose.animation.core.RepeatMode.Reverse
+        ),
+        label = "sunBob"
+    )
+    val cloudDrift by infiniteTransition.animateFloat(
+        initialValue = -3.5f,
+        targetValue = 3.5f,
+        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+            animation = androidx.compose.animation.core.tween(
+                durationMillis = 2000,
+                easing = androidx.compose.animation.core.FastOutSlowInEasing
+            ),
+            repeatMode = androidx.compose.animation.core.RepeatMode.Reverse
+        ),
+        label = "cloudDrift"
+    )
+    val rayAngle by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+            animation = androidx.compose.animation.core.tween(
+                durationMillis = 14000,
+                easing = androidx.compose.animation.core.LinearEasing
+            ),
+            repeatMode = androidx.compose.animation.core.RepeatMode.Restart
+        ),
+        label = "rayAngle"
+    )
+    val blinkPhase by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+            animation = androidx.compose.animation.core.tween(
+                durationMillis = 3400,
+                easing = androidx.compose.animation.core.LinearEasing
+            ),
+            repeatMode = androidx.compose.animation.core.RepeatMode.Restart
+        ),
+        label = "blinkPhase"
+    )
+
+    val outlineColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.58f)
+    val fillColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f)
+    val sunFillColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)
+    val textColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f)
+
+    Box(
+        modifier = modifier,
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Canvas(
+                modifier = Modifier.size(width = 132.dp, height = 98.dp)
+            ) {
+                val w = size.width
+                val h = size.height
+                val strokePx = 2.2.dp.toPx()
+                val bobPx = sunBob.dp.toPx()
+                val driftPx = cloudDrift.dp.toPx()
+
+                // 1. 太阳（位于云朵右后方，轻轻上下探头 + 缓慢旋转光线）
+                val sunRadius = h * 0.23f
+                val sunCenter = Offset(w * 0.60f, h * 0.44f + bobPx)
+                val rayInner = sunRadius + 5.5.dp.toPx()
+                val rayOuter = sunRadius + 11.dp.toPx()
+
+                for (i in 0 until 8) {
+                    val deg = i * 45.0 + rayAngle
+                    val rad = deg * PI / 180.0
+                    val start = Offset(
+                        x = sunCenter.x + (rayInner * cos(rad)).toFloat(),
+                        y = sunCenter.y + (rayInner * sin(rad)).toFloat()
+                    )
+                    val end = Offset(
+                        x = sunCenter.x + (rayOuter * cos(rad)).toFloat(),
+                        y = sunCenter.y + (rayOuter * sin(rad)).toFloat()
+                    )
+                    drawLine(
+                        color = outlineColor,
+                        start = start,
+                        end = end,
+                        strokeWidth = strokePx * 0.9f,
+                        cap = StrokeCap.Round
+                    )
+                }
+
+                drawCircle(color = sunFillColor, radius = sunRadius, center = sunCenter)
+                drawCircle(
+                    color = outlineColor,
+                    radius = sunRadius,
+                    center = sunCenter,
+                    style = Stroke(width = strokePx)
+                )
+
+                // 探头小眼睛（偶发眨眼）
+                val eyeY = sunCenter.y - sunRadius * 0.08f
+                val leftEyeX = sunCenter.x - sunRadius * 0.28f
+                val rightEyeX = sunCenter.x + sunRadius * 0.24f
+                val isBlinking = blinkPhase in 0.92f..0.97f
+                if (isBlinking) {
+                    val halfW = 2.6.dp.toPx()
+                    drawLine(
+                        color = outlineColor,
+                        start = Offset(leftEyeX - halfW, eyeY),
+                        end = Offset(leftEyeX + halfW, eyeY),
+                        strokeWidth = 1.8.dp.toPx(),
+                        cap = StrokeCap.Round
+                    )
+                    drawLine(
+                        color = outlineColor,
+                        start = Offset(rightEyeX - halfW, eyeY),
+                        end = Offset(rightEyeX + halfW, eyeY),
+                        strokeWidth = 1.8.dp.toPx(),
+                        cap = StrokeCap.Round
+                    )
+                } else {
+                    val eyeR = 2.0.dp.toPx()
+                    drawCircle(color = outlineColor, radius = eyeR, center = Offset(leftEyeX, eyeY))
+                    drawCircle(color = outlineColor, radius = eyeR, center = Offset(rightEyeX, eyeY))
+                }
+
+                // 2. 蓬松云朵（前景，遮挡太阳左下方，柔和左右飘动）
+                val cx = driftPx
+                val cloudPath = androidx.compose.ui.graphics.Path().apply {
+                    val bottomY = h * 0.85f
+                    val leftX = w * 0.27f + cx
+                    val rightX = w * 0.62f + cx
+                    moveTo(leftX, bottomY)
+                    // 底部直线
+                    lineTo(rightX, bottomY)
+                    // 右侧圆润小弧肩
+                    cubicTo(
+                        w * 0.78f + cx, bottomY,
+                        w * 0.79f + cx, h * 0.56f,
+                        w * 0.63f + cx, h * 0.53f
+                    )
+                    // 主大云顶
+                    cubicTo(
+                        w * 0.57f + cx, h * 0.34f,
+                        w * 0.26f + cx, h * 0.35f,
+                        w * 0.21f + cx, h * 0.55f
+                    )
+                    // 左侧圆润弧底
+                    cubicTo(
+                        w * 0.11f + cx, h * 0.60f,
+                        w * 0.12f + cx, bottomY,
+                        leftX, bottomY
+                    )
+                    close()
+                }
+                drawPath(path = cloudPath, color = fillColor)
+                drawPath(
+                    path = cloudPath,
+                    color = outlineColor,
+                    style = Stroke(
+                        width = strokePx,
+                        cap = StrokeCap.Round,
+                        join = androidx.compose.ui.graphics.StrokeJoin.Round
+                    )
+                )
+            }
+
+            Spacer(Modifier.height(14.dp))
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodyMedium,
+                color = textColor
+            )
+        }
+    }
+}
+
