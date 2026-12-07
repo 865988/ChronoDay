@@ -443,21 +443,31 @@ fun SettingsScreen(
 
             // 2. 和风天气数据源配置
             item {
+                val isLocked = state.isQWeatherLocked
+                val isBusy = state.isSavingQWeather || state.isTestingConnection
+                val displayKeyValue = if (isLocked) maskApiKey(apiKeyInput) else apiKeyInput
+
                 SettingsSectionCard(title = "天气数据源（和风天气 / Open-Meteo）") {
                     Text(
                         text = if (state.preferences.isQWeatherConfigured) {
-                            "当前优先使用：和风天气（含生活指数与预警，异常时自动回退 Open-Meteo）"
+                            "当前优先使用：和风天气（已验证锁定，点击「修改配置」可解锁调整）"
                         } else {
-                            "当前使用：Open-Meteo 免费开源接口。填写和风天气 Key 后可解锁生活指数与天气预警。"
+                            "当前使用：Open-Meteo 免费开源接口。填写和风天气 Key 与专属 Host 后点击保存并验证即可启用。"
                         },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
 
                     OutlinedTextField(
-                        value = apiKeyInput,
-                        onValueChange = { apiKeyInput = it },
-                        label = { Text("和风天气 API Key") },
+                        value = displayKeyValue,
+                        onValueChange = {
+                            apiKeyInput = it
+                            viewModel.clearQWeatherError()
+                        },
+                        enabled = !isLocked && !isBusy,
+                        readOnly = isLocked,
+                        isError = !isLocked && state.qweatherError != null,
+                        label = { Text(if (isLocked) "和风天气 API Key（已锁定）" else "和风天气 API Key") },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
                         shape = RoundedCornerShape(12.dp)
@@ -465,44 +475,108 @@ fun SettingsScreen(
 
                     OutlinedTextField(
                         value = apiHostInput,
-                        onValueChange = { apiHostInput = it },
-                        label = { Text("API Host（如 devapi.qweather.com 或专属域名）") },
+                        onValueChange = {
+                            apiHostInput = it
+                            viewModel.clearQWeatherError()
+                        },
+                        enabled = !isLocked && !isBusy,
+                        readOnly = isLocked,
+                        isError = !isLocked && state.qweatherError != null,
+                        label = { Text(if (isLocked) "API Host（已锁定）" else "API Host（如专属域名 xxx.qweatherapi.com）") },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
                         shape = RoundedCornerShape(12.dp)
                     )
 
+                    state.qweatherError?.let { errMsg ->
+                        androidx.compose.material3.Surface(
+                            color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.75f),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = errMsg,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                            )
+                        }
+                    }
+
+                    // 两个按钮位置对调：左侧测试连接/重新测试，右侧保存并验证/修改配置
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Button(
-                            onClick = { viewModel.saveQWeatherConfig(apiKeyInput, apiHostInput) },
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text("保存配置")
-                        }
                         OutlinedButton(
                             onClick = { viewModel.testQWeatherConnection(apiKeyInput, apiHostInput) },
-                            enabled = !state.isTestingConnection,
+                            enabled = !isBusy,
                             modifier = Modifier.weight(1f)
                         ) {
                             if (state.isTestingConnection) {
                                 CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                                 Spacer(Modifier.width(6.dp))
                             }
-                            Text("测试连接")
+                            Text(if (isLocked) "重新测试" else "测试连接")
+                        }
+
+                        if (isLocked) {
+                            Button(
+                                onClick = viewModel::unlockQWeatherEdit,
+                                enabled = !isBusy,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("修改配置")
+                            }
+                        } else {
+                            Button(
+                                onClick = { viewModel.saveAndVerifyQWeatherConfig(apiKeyInput, apiHostInput) },
+                                enabled = !isBusy,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                if (state.isSavingQWeather) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(16.dp),
+                                        color = MaterialTheme.colorScheme.onPrimary,
+                                        strokeWidth = 2.dp
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("验证中...")
+                                } else {
+                                    Text("保存并验证")
+                                }
+                            }
                         }
                     }
 
                     if (state.preferences.isQWeatherConfigured) {
-                        TextButton(
-                            onClick = {
-                                apiKeyInput = ""
-                                viewModel.saveQWeatherConfig("", "devapi.qweather.com")
-                            }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("清除 Key 并切换回 Open-Meteo")
+                            TextButton(
+                                enabled = !isBusy,
+                                onClick = {
+                                    apiKeyInput = ""
+                                    apiHostInput = "devapi.qweather.com"
+                                    viewModel.clearQWeatherConfig()
+                                }
+                            ) {
+                                Text("清除 Key 并切换回 Open-Meteo")
+                            }
+                            if (!isLocked) {
+                                TextButton(
+                                    enabled = !isBusy,
+                                    onClick = {
+                                        apiKeyInput = state.preferences.qweatherApiKey
+                                        apiHostInput = state.preferences.qweatherApiHost
+                                        viewModel.cancelQWeatherEdit()
+                                    }
+                                ) {
+                                    Text("取消修改")
+                                }
+                            }
                         }
                     }
                 }
@@ -752,5 +826,15 @@ private fun SettingsSectionCard(
             Text(text = title, style = MaterialTheme.typography.titleMedium)
             content()
         }
+    }
+}
+
+private fun maskApiKey(raw: String): String {
+    val trimmed = raw.trim()
+    if (trimmed.isEmpty()) return ""
+    return if (trimmed.length > 8) {
+        "${trimmed.take(4)}••••••••${trimmed.takeLast(4)}"
+    } else {
+        "••••••••"
     }
 }

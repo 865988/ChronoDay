@@ -21,6 +21,9 @@ import kotlinx.coroutines.launch
 data class SettingsUiState(
     val preferences: UserPreferences = UserPreferences(),
     val isTestingConnection: Boolean = false,
+    val isSavingQWeather: Boolean = false,
+    val isQWeatherLocked: Boolean = false,
+    val qweatherError: String? = null,
     val isCheckingUpdate: Boolean = false,
     val availableUpdate: AppReleaseInfo? = null,
     val statusMessage: String? = null
@@ -32,11 +35,20 @@ class SettingsViewModel(
 
     private val _uiState = MutableStateFlow(SettingsUiState())
     val uiState: StateFlow<SettingsUiState> = _uiState.asStateFlow()
+    private var lockInitialized = false
 
     init {
         viewModelScope.launch {
             container.preferencesRepository.preferencesFlow.collect { prefs ->
-                _uiState.update { it.copy(preferences = prefs) }
+                _uiState.update { state ->
+                    val locked = if (!lockInitialized) {
+                        lockInitialized = true
+                        prefs.isQWeatherConfigured
+                    } else {
+                        state.isQWeatherLocked
+                    }
+                    state.copy(preferences = prefs, isQWeatherLocked = locked)
+                }
             }
         }
     }
@@ -104,33 +116,93 @@ class SettingsViewModel(
         }
     }
 
-    fun saveQWeatherConfig(apiKey: String, apiHost: String) {
+    fun saveAndVerifyQWeatherConfig(apiKey: String, apiHost: String) {
+        val cleanKey = apiKey.trim()
+        val cleanHost = apiHost.trim()
+        if (cleanKey.isBlank() || cleanHost.isBlank()) {
+            val msg = "请完整填写和风天气 API Key 与 API Host"
+            _uiState.update { it.copy(qweatherError = msg, statusMessage = msg) }
+            return
+        }
         viewModelScope.launch {
-            container.preferencesRepository.updateQWeatherConfig(apiKey, apiHost)
+            _uiState.update { it.copy(isSavingQWeather = true, qweatherError = null, statusMessage = null) }
+            val result = container.weatherRepository.testQWeatherConnection(cleanKey, cleanHost)
+            result.fold(
+                onSuccess = { msg ->
+                    container.preferencesRepository.updateQWeatherConfig(cleanKey, cleanHost)
+                    _uiState.update {
+                        it.copy(
+                            isSavingQWeather = false,
+                            isQWeatherLocked = true,
+                            qweatherError = null,
+                            statusMessage = "已保存并验证通过：$msg"
+                        )
+                    }
+                    WorkScheduler.triggerImmediateWidgetRefresh(container.appContext)
+                },
+                onFailure = { err ->
+                    val reason = err.message ?: "请检查 API Key 与专属 API Host 是否匹配"
+                    _uiState.update {
+                        it.copy(
+                            isSavingQWeather = false,
+                            isQWeatherLocked = false,
+                            qweatherError = "连接验证失败：$reason",
+                            statusMessage = "连接验证失败，配置未保存"
+                        )
+                    }
+                }
+            )
+        }
+    }
+
+    fun clearQWeatherConfig() {
+        viewModelScope.launch {
+            container.preferencesRepository.updateQWeatherConfig("", "devapi.qweather.com")
             _uiState.update {
                 it.copy(
-                    statusMessage = if (apiKey.isBlank()) {
-                        "已清除和风天气配置，将自动使用 Open-Meteo 免费接口"
-                    } else {
-                        "已保存和风天气配置"
-                    }
+                    isQWeatherLocked = false,
+                    qweatherError = null,
+                    statusMessage = "已清除和风天气配置，将自动使用 Open-Meteo 免费接口"
                 )
             }
             WorkScheduler.triggerImmediateWidgetRefresh(container.appContext)
         }
     }
 
+    fun unlockQWeatherEdit() {
+        _uiState.update { it.copy(isQWeatherLocked = false, qweatherError = null) }
+    }
+
+    fun cancelQWeatherEdit() {
+        _uiState.update {
+            it.copy(
+                isQWeatherLocked = it.preferences.isQWeatherConfigured,
+                qweatherError = null
+            )
+        }
+    }
+
+    fun clearQWeatherError() {
+        if (_uiState.value.qweatherError != null) {
+            _uiState.update { it.copy(qweatherError = null) }
+        }
+    }
+
     fun testQWeatherConnection(apiKey: String, apiHost: String) {
+        val cleanKey = apiKey.trim()
+        val cleanHost = apiHost.trim()
         viewModelScope.launch {
-            _uiState.update { it.copy(isTestingConnection = true, statusMessage = null) }
-            val result = container.weatherRepository.testQWeatherConnection(apiKey, apiHost)
+            _uiState.update { it.copy(isTestingConnection = true, qweatherError = null, statusMessage = null) }
+            val result = container.weatherRepository.testQWeatherConnection(cleanKey, cleanHost)
             _uiState.update {
-                it.copy(
-                    isTestingConnection = false,
-                    statusMessage = result.fold(
-                        onSuccess = { msg -> msg },
-                        onFailure = { err -> "连接失败：${err.message ?: "请检查 Key 与 Host"}" }
-                    )
+                result.fold(
+                    onSuccess = { msg ->
+                        it.copy(isTestingConnection = false, qweatherError = null, statusMessage = msg)
+                    },
+                    onFailure = { err ->
+                        val reason = "连接失败：${err.message ?: "请检查 Key 与 Host"}"
+                        it.copy(isTestingConnection = false, qweatherError = reason, statusMessage = reason)
+                    }
                 )
             }
         }
