@@ -1,21 +1,63 @@
 package com.chronoday.app.ui.navigation
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.EventNote
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -89,48 +131,99 @@ fun ChronoDayApp(
     }
 
     val navigateToTab: (MainTab) -> Unit = { tab ->
-        navController.navigate(tab.route) {
-            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-            launchSingleTop = true
-            restoreState = true
+        if (currentRoute != tab.route) {
+            navController.navigate(tab.route) {
+                popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                launchSingleTop = true
+                restoreState = true
+            }
         }
     }
 
     val showBottomBar = MainTab.entries.any { it.route == currentRoute } && visibleTabs.size > 1
     val glass = com.chronoday.app.ui.theme.LocalGlassTheme.current
+    val tabIndexOf: (String?) -> Int = { route ->
+        visibleTabs.indexOfFirst { it.route == route }
+    }
 
     com.chronoday.app.ui.theme.GlassBackdrop {
         Scaffold(
-            containerColor = androidx.compose.ui.graphics.Color.Transparent,
-            contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
+            containerColor = Color.Transparent,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
             bottomBar = {
-                if (showBottomBar) {
-                    androidx.compose.foundation.layout.Column {
-                        androidx.compose.material3.HorizontalDivider(
-                            thickness = androidx.compose.ui.unit.Dp(0.6f),
-                            color = glass.navBarBorderColor
-                        )
-                        NavigationBar(
-                            containerColor = glass.navBarColor,
-                            tonalElevation = androidx.compose.ui.unit.Dp(0f)
-                        ) {
-                            visibleTabs.forEach { tab ->
-                                NavigationBarItem(
-                                    selected = currentRoute == tab.route,
-                                    onClick = { navigateToTab(tab) },
-                                    icon = { Icon(tab.icon, contentDescription = tab.label) },
-                                    label = { Text(tab.label) }
-                                )
-                            }
-                        }
-                    }
+                AnimatedVisibility(
+                    visible = showBottomBar,
+                    enter = slideInVertically(
+                        animationSpec = tween(220, easing = FastOutSlowInEasing),
+                        initialOffsetY = { it / 2 }
+                    ) + fadeIn(tween(180)),
+                    exit = slideOutVertically(
+                        animationSpec = tween(180, easing = FastOutSlowInEasing),
+                        targetOffsetY = { it / 2 }
+                    ) + fadeOut(tween(140))
+                ) {
+                    FluidGlassNavigationBar(
+                        tabs = visibleTabs,
+                        currentRoute = currentRoute,
+                        containerColor = glass.navBarColor,
+                        borderColor = glass.navBarBorderColor,
+                        onSelectTab = navigateToTab
+                    )
                 }
             }
         ) { innerPadding ->
             NavHost(
                 navController = navController,
                 startDestination = MainTab.WEATHER.route,
-                modifier = Modifier.padding(innerPadding)
+                modifier = Modifier.padding(innerPadding),
+                enterTransition = {
+                    val fromIdx = tabIndexOf(initialState.destination.route)
+                    val toIdx = tabIndexOf(targetState.destination.route)
+                    when {
+                        targetState.destination.route == ROUTE_SETTINGS -> {
+                            slideInHorizontally(tween(240, easing = FastOutSlowInEasing)) { (it * 0.14f).toInt() } +
+                                fadeIn(tween(220, easing = FastOutSlowInEasing))
+                        }
+                        fromIdx >= 0 && toIdx >= 0 && fromIdx != toIdx -> {
+                            val dir = if (toIdx > fromIdx) 1 else -1
+                            slideInHorizontally(tween(220, easing = FastOutSlowInEasing)) { dir * (it * 0.08f).toInt() } +
+                                fadeIn(tween(220, easing = FastOutSlowInEasing))
+                        }
+                        else -> fadeIn(tween(200, easing = FastOutSlowInEasing))
+                    }
+                },
+                exitTransition = {
+                    val fromIdx = tabIndexOf(initialState.destination.route)
+                    val toIdx = tabIndexOf(targetState.destination.route)
+                    when {
+                        targetState.destination.route == ROUTE_SETTINGS -> {
+                            slideOutHorizontally(tween(220, easing = FastOutSlowInEasing)) { -(it * 0.08f).toInt() } +
+                                fadeOut(tween(180, easing = FastOutSlowInEasing))
+                        }
+                        fromIdx >= 0 && toIdx >= 0 && fromIdx != toIdx -> {
+                            val dir = if (toIdx > fromIdx) -1 else 1
+                            slideOutHorizontally(tween(180, easing = FastOutSlowInEasing)) { dir * (it * 0.06f).toInt() } +
+                                fadeOut(tween(170, easing = FastOutSlowInEasing))
+                        }
+                        else -> fadeOut(tween(160, easing = FastOutSlowInEasing))
+                    }
+                },
+                popEnterTransition = {
+                    if (initialState.destination.route == ROUTE_SETTINGS) {
+                        slideInHorizontally(tween(220, easing = FastOutSlowInEasing)) { -(it * 0.08f).toInt() } +
+                            fadeIn(tween(200, easing = FastOutSlowInEasing))
+                    } else {
+                        fadeIn(tween(200, easing = FastOutSlowInEasing))
+                    }
+                },
+                popExitTransition = {
+                    if (initialState.destination.route == ROUTE_SETTINGS) {
+                        slideOutHorizontally(tween(220, easing = FastOutSlowInEasing)) { (it * 0.14f).toInt() } +
+                            fadeOut(tween(180, easing = FastOutSlowInEasing))
+                    } else {
+                        fadeOut(tween(160, easing = FastOutSlowInEasing))
+                    }
+                }
             ) {
                 composable(MainTab.WEATHER.route) {
                     WeatherScreen(
@@ -172,6 +265,126 @@ fun ChronoDayApp(
                         viewModel = settingsViewModel,
                         onBack = { navController.popBackStack() }
                     )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 流体弹簧底部导航栏：
+ * - 选中胶囊指示条按弹簧曲线在标签间丝滑滑动；
+ * - 图标选中时轻微 Q 弹缩放并平滑过渡颜色，配合细腻轻触觉反馈。
+ */
+@Composable
+private fun FluidGlassNavigationBar(
+    tabs: List<MainTab>,
+    currentRoute: String?,
+    containerColor: Color,
+    borderColor: Color,
+    onSelectTab: (MainTab) -> Unit
+) {
+    val haptic = LocalHapticFeedback.current
+    val selectedIndex = tabs.indexOfFirst { it.route == currentRoute }.coerceAtLeast(0)
+    val pillColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.88f)
+    val activeContentColor = MaterialTheme.colorScheme.primary
+    val inactiveContentColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.82f)
+
+    Surface(
+        color = containerColor,
+        tonalElevation = 0.dp
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            HorizontalDivider(thickness = 0.6.dp, color = borderColor)
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .height(68.dp)
+                    .padding(horizontal = 8.dp)
+            ) {
+                val tabCount = tabs.size.coerceAtLeast(1)
+                val slotWidth = maxWidth / tabCount
+                val pillWidth = 58.dp
+                val pillOffsetX by animateDpAsState(
+                    targetValue = slotWidth * selectedIndex + (slotWidth - pillWidth) / 2f,
+                    animationSpec = spring(
+                        dampingRatio = 0.78f,
+                        stiffness = 420f
+                    ),
+                    label = "navPillOffset"
+                )
+
+                // 流体滑动选中胶囊背景
+                Box(
+                    modifier = Modifier
+                        .offset(x = pillOffsetX, y = 8.dp)
+                        .width(pillWidth)
+                        .height(32.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(pillColor)
+                )
+
+                Row(modifier = Modifier.fillMaxWidth().fillMaxHeight()) {
+                    tabs.forEach { tab ->
+                        val selected = tab.route == currentRoute
+                        val iconScale by animateFloatAsState(
+                            targetValue = if (selected) 1.12f else 1.0f,
+                            animationSpec = spring(
+                                dampingRatio = 0.55f,
+                                stiffness = Spring.StiffnessMedium
+                            ),
+                            label = "navIconScale"
+                        )
+                        val tint by animateColorAsState(
+                            targetValue = if (selected) activeContentColor else inactiveContentColor,
+                            animationSpec = tween(200),
+                            label = "navTint"
+                        )
+                        val interactionSource = remember { MutableInteractionSource() }
+
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .clickable(
+                                    interactionSource = interactionSource,
+                                    indication = null
+                                ) {
+                                    if (!selected) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onSelectTab(tab)
+                                    }
+                                },
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Box(
+                                modifier = Modifier.height(32.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = tab.icon,
+                                    contentDescription = tab.label,
+                                    tint = tint,
+                                    modifier = Modifier
+                                        .size(23.dp)
+                                        .graphicsLayer {
+                                            scaleX = iconScale
+                                            scaleY = iconScale
+                                        }
+                                )
+                            }
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = tab.label,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                color = tint,
+                                maxLines = 1
+                            )
+                        }
+                    }
                 }
             }
         }
