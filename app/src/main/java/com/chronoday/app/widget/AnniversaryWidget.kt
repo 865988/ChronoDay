@@ -1,7 +1,11 @@
 package com.chronoday.app.widget
 
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.os.Bundle
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -10,6 +14,7 @@ import androidx.glance.GlanceModifier
 import androidx.glance.GlanceTheme
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
+import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.action.actionStartActivity
@@ -31,7 +36,86 @@ import androidx.glance.unit.ColorProvider
 import com.chronoday.app.ChronoDayApplication
 import com.chronoday.app.MainActivity
 import com.chronoday.app.domain.model.AnniversaryComputed
+import com.chronoday.app.worker.WorkScheduler
 import java.time.LocalDate
+
+/**
+ * 纪念日桌面小组件独立绑定存储：支持为桌面上多个纪念日小组件分别绑定不同纪念日。
+ */
+object AnniversaryWidgetBindings {
+    private const val PREFS_NAME = "anniversary_widget_bindings"
+    private const val KEY_PREFIX = "widget_"
+    private const val KEY_PENDING_ID = "pending_anniversary_id"
+    private const val KEY_PENDING_AT = "pending_anniversary_at"
+    private const val PENDING_TTL_MS = 30_000L
+
+    const val ACTION_PINNED_ANNIVERSARY = "com.chronoday.app.ACTION_PINNED_ANNIVERSARY"
+    const val EXTRA_ANNIVERSARY_ID = "extra_anniversary_id"
+
+    private fun prefs(context: Context) =
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    fun setPending(context: Context, anniversaryId: Long) {
+        prefs(context).edit()
+            .putLong(KEY_PENDING_ID, anniversaryId)
+            .putLong(KEY_PENDING_AT, System.currentTimeMillis())
+            .apply()
+    }
+
+    fun consumePendingIfFresh(context: Context): Long? {
+        val p = prefs(context)
+        val id = p.getLong(KEY_PENDING_ID, -1L)
+        val ts = p.getLong(KEY_PENDING_AT, 0L)
+        if (id <= 0L) return null
+        if (System.currentTimeMillis() - ts > PENDING_TTL_MS) {
+            p.edit().remove(KEY_PENDING_ID).remove(KEY_PENDING_AT).apply()
+            return null
+        }
+        p.edit().remove(KEY_PENDING_ID).remove(KEY_PENDING_AT).apply()
+        return id
+    }
+
+    fun bind(context: Context, appWidgetId: Int, anniversaryId: Long) {
+        if (appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID || anniversaryId <= 0L) return
+        prefs(context).edit().putLong("$KEY_PREFIX$appWidgetId", anniversaryId).apply()
+    }
+
+    fun getBoundId(context: Context, appWidgetId: Int): Long? {
+        if (appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) return null
+        val id = prefs(context).getLong("$KEY_PREFIX$appWidgetId", -1L)
+        return id.takeIf { it > 0L }
+    }
+
+    fun unbind(context: Context, appWidgetIds: IntArray) {
+        val editor = prefs(context).edit()
+        appWidgetIds.forEach { editor.remove("$KEY_PREFIX$it") }
+        editor.apply()
+    }
+
+    /**
+     * 一键将指定纪念日固定到手机桌面小组件。
+     */
+    fun requestPinForAnniversary(context: Context, anniversaryId: Long): Boolean {
+        val manager = AppWidgetManager.getInstance(context)
+        if (!manager.isRequestPinAppWidgetSupported) return false
+        setPending(context, anniversaryId)
+        val provider = ComponentName(context, AnniversaryWidgetReceiver::class.java)
+        val reqCode = ((System.currentTimeMillis() xor anniversaryId) and 0x7FFFFFFF).toInt()
+        val callbackIntent = Intent(context, AnniversaryWidgetReceiver::class.java).apply {
+            action = ACTION_PINNED_ANNIVERSARY
+            putExtra(EXTRA_ANNIVERSARY_ID, anniversaryId)
+        }
+        val callback = PendingIntent.getBroadcast(
+            context,
+            reqCode,
+            callbackIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        return runCatching {
+            manager.requestPinAppWidget(provider, Bundle(), callback)
+        }.getOrDefault(false)
+    }
+}
 
 class AnniversaryWidget : GlanceAppWidget() {
 
@@ -40,7 +124,25 @@ class AnniversaryWidget : GlanceAppWidget() {
         val prefs = app.container.preferencesRepository.getPreferencesOnce()
         val palette = resolveWidgetThemePalette(context, prefs)
         val items = app.container.anniversaryRepository.getAllOnce()
-        val featured = (items.firstOrNull { it.isPinned } ?: items.firstOrNull())?.let {
+
+        val appWidgetId = runCatching {
+            GlanceAppWidgetManager(context).getAppWidgetId(id)
+        }.getOrDefault(AppWidgetManager.INVALID_APPWIDGET_ID)
+
+        var boundId = AnniversaryWidgetBindings.getBoundId(context, appWidgetId)
+        if (boundId == null && appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+            val pending = AnniversaryWidgetBindings.consumePendingIfFresh(context)
+            if (pending != null) {
+                AnniversaryWidgetBindings.bind(context, appWidgetId, pending)
+                boundId = pending
+            }
+        }
+
+        val target = boundId?.let { targetId -> items.firstOrNull { it.id == targetId } }
+            ?: items.firstOrNull { it.isPinned }
+            ?: items.firstOrNull()
+
+        val featured = target?.let {
             app.container.anniversaryCalculator.compute(it, LocalDate.now())
         }
 
@@ -209,4 +311,25 @@ private fun AnniversaryWidgetContent(
 
 class AnniversaryWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = AnniversaryWidget()
+
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == AnniversaryWidgetBindings.ACTION_PINNED_ANNIVERSARY) {
+            val appWidgetId = intent.getIntExtra(
+                AppWidgetManager.EXTRA_APPWIDGET_ID,
+                AppWidgetManager.INVALID_APPWIDGET_ID
+            )
+            val anniversaryId = intent.getLongExtra(AnniversaryWidgetBindings.EXTRA_ANNIVERSARY_ID, -1L)
+            if (appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID && anniversaryId > 0L) {
+                AnniversaryWidgetBindings.bind(context, appWidgetId, anniversaryId)
+                WorkScheduler.triggerImmediateWidgetRefresh(context)
+            }
+            return
+        }
+        super.onReceive(context, intent)
+    }
+
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+        AnniversaryWidgetBindings.unbind(context, appWidgetIds)
+        super.onDeleted(context, appWidgetIds)
+    }
 }

@@ -34,6 +34,8 @@ import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.Widgets
+import kotlinx.coroutines.launch
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -93,8 +95,19 @@ fun AnniversaryScreen(
     onOpenSettings: () -> Unit
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     var pendingDelete by remember { mutableStateOf<Anniversary?>(null) }
+    var toastMessage by remember { mutableStateOf<String?>(null) }
+    val showToast: (String) -> Unit = { msg ->
+        scope.launch {
+            toastMessage = null
+            kotlinx.coroutines.delay(16L)
+            toastMessage = msg
+        }
+    }
 
+    Box(modifier = Modifier.fillMaxSize()) {
     Scaffold(
         topBar = {
             TopAppBar(
@@ -167,6 +180,14 @@ fun AnniversaryScreen(
                 items(state.filteredItems, key = { it.anniversary.id }) { computed ->
                     AnniversaryItemCard(
                         computed = computed,
+                        onPinToWidget = {
+                            val ok = com.chronoday.app.widget.AnniversaryWidgetBindings
+                                .requestPinForAnniversary(context, computed.anniversary.id)
+                            showToast(
+                                if (ok) "已将「${computed.anniversary.title}」发送到桌面小组件"
+                                else "桌面暂未响应，可在桌面长按 → 添加小部件手动添加"
+                            )
+                        },
                         onTogglePin = { viewModel.togglePinned(computed.anniversary) },
                         onToggleFormat = { viewModel.toggleDisplayFormat(computed.anniversary) },
                         onEdit = { viewModel.openEditEditor(computed.anniversary) },
@@ -177,6 +198,13 @@ fun AnniversaryScreen(
 
             item { Spacer(modifier = Modifier.height(72.dp)) }
         }
+    }
+
+    com.chronoday.app.ui.components.TopFloatingToast(
+        message = toastMessage,
+        onDismiss = { toastMessage = null },
+        modifier = Modifier.align(Alignment.TopCenter)
+    )
     }
 
     pendingDelete?.let { target ->
@@ -213,6 +241,7 @@ fun AnniversaryScreen(
 @Composable
 private fun AnniversaryItemCard(
     computed: AnniversaryComputed,
+    onPinToWidget: () -> Unit,
     onTogglePin: () -> Unit,
     onToggleFormat: () -> Unit,
     onEdit: () -> Unit,
@@ -270,6 +299,14 @@ private fun AnniversaryItemCard(
                 }
 
                 Row {
+                    IconButton(onClick = onPinToWidget, modifier = Modifier.size(32.dp)) {
+                        Icon(
+                            Icons.Rounded.Widgets,
+                            contentDescription = "添加到桌面小组件",
+                            tint = accent,
+                            modifier = Modifier.size(17.dp)
+                        )
+                    }
                     IconButton(
                         onClick = {
                             runCatching {

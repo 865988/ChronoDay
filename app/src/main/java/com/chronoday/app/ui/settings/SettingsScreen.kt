@@ -423,36 +423,20 @@ fun SettingsScreen(
                 }
                 SettingsSectionCard(title = "桌面小组件") {
                     Text(
-                        text = "一键将小组件固定到手机桌面（也可在桌面长按 → 安卓小部件 / 窗口小工具中手动添加）。",
+                        text = "一键将天气与日期小组件添加到手机桌面；纪念日小组件请在「纪念日」页点击对应卡片一键发送到桌面（支持多个纪念日独立展示）。",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    Button(
+                        onClick = {
+                            pinWidget(
+                                com.chronoday.app.widget.WeatherDateWidgetReceiver::class.java,
+                                "今日天气与日期"
+                            )
+                        },
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Button(
-                            onClick = {
-                                pinWidget(
-                                    com.chronoday.app.widget.WeatherDateWidgetReceiver::class.java,
-                                    "今日天气与日期"
-                                )
-                            },
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text("添加天气小组件")
-                        }
-                        OutlinedButton(
-                            onClick = {
-                                pinWidget(
-                                    com.chronoday.app.widget.AnniversaryWidgetReceiver::class.java,
-                                    "置顶纪念日"
-                                )
-                            },
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text("添加纪念日小组件")
-                        }
+                        Text("添加天气小组件")
                     }
                 }
             }
