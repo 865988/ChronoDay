@@ -36,6 +36,7 @@ class AlarmRingingService : Service() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var mediaPlayer: MediaPlayer? = null
     private var crescendoJob: Job? = null
+    private var trimLoopJob: Job? = null
     private var autoStopJob: Job? = null
 
     private var activeAlarmId: Long = -1L
@@ -195,7 +196,8 @@ class AlarmRingingService : Service() {
         if (uriString == com.chronoday.app.domain.model.AlarmItem.SILENT_RINGTONE_URI) {
             return
         }
-        val uri: Uri = uriString.takeIf { it.isNotBlank() }?.let { runCatching { Uri.parse(it) }.getOrNull() }
+        val parsed = RingtoneUriHelper.parse(uriString)
+        val uri: Uri = parsed.baseUri.takeIf { it.isNotBlank() }?.let { runCatching { Uri.parse(it) }.getOrNull() }
             ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
             ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
             ?: return
@@ -209,11 +211,42 @@ class AlarmRingingService : Service() {
                         .build()
                 )
                 setDataSource(this@AlarmRingingService, uri)
-                isLooping = true
+                isLooping = !parsed.hasTrim
                 prepare()
+                val durationMs = duration.toLong().coerceAtLeast(0L)
+                val trimStart = if (parsed.hasTrim) {
+                    (parsed.startMs ?: 0L).coerceIn(0L, (durationMs - 500L).coerceAtLeast(0L))
+                } else 0L
+                val trimEnd = if (parsed.hasTrim) {
+                    (parsed.endMs ?: durationMs).coerceIn(trimStart + 500L, durationMs.coerceAtLeast(trimStart + 500L))
+                } else durationMs
+
+                if (parsed.hasTrim && trimStart > 0L) {
+                    seekTo(trimStart.toInt())
+                }
+                if (parsed.hasTrim) {
+                    setOnCompletionListener { mp ->
+                        runCatching {
+                            mp.seekTo(trimStart.toInt())
+                            mp.start()
+                        }
+                    }
+                }
                 val startVol = if (crescendo) 0.15f else 1.0f
                 setVolume(startVol, startVol)
                 start()
+
+                if (parsed.hasTrim && trimEnd > trimStart) {
+                    trimLoopJob = serviceScope.launch {
+                        while (true) {
+                            delay(120L)
+                            val pos = runCatching { currentPosition.toLong() }.getOrDefault(-1L)
+                            if (pos >= trimEnd) {
+                                runCatching { seekTo(trimStart.toInt()) }
+                            }
+                        }
+                    }
+                }
             }
             mediaPlayer = player
 
@@ -233,6 +266,8 @@ class AlarmRingingService : Service() {
     private fun stopRingtone() {
         crescendoJob?.cancel()
         crescendoJob = null
+        trimLoopJob?.cancel()
+        trimLoopJob = null
         runCatching {
             mediaPlayer?.let {
                 if (it.isPlaying) it.stop()

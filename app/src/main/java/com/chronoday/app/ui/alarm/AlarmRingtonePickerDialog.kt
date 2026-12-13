@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.chronoday.app.domain.model.AlarmItem
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private data class RingtoneOption(
@@ -77,15 +78,23 @@ fun AlarmRingtonePickerDialog(
     onConfirm: (uri: String, title: String) -> Unit
 ) {
     val context = LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     var selectedUri by remember { mutableStateOf(currentUri) }
     var selectedTitle by remember { mutableStateOf(currentTitle.ifBlank { "系统默认闹钟" }) }
     var systemRingtones by remember { mutableStateOf<List<RingtoneOption>>(emptyList()) }
     var isLoading by remember { mutableStateOf(true) }
     var playingUri by remember { mutableStateOf<String?>(null) }
 
+    // 待截取的本地音频状态：(baseUri, cleanTitle, initialStartMs, initialEndMs)
+    var trimTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var trimInitialRange by remember { mutableStateOf<Pair<Long?, Long?>>(null to null) }
+
     val previewPlayer = remember { mutableStateOf<MediaPlayer?>(null) }
+    val previewLoopJob = remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
 
     fun stopPreview() {
+        previewLoopJob.value?.cancel()
+        previewLoopJob.value = null
         runCatching {
             previewPlayer.value?.let {
                 if (it.isPlaying) it.stop()
@@ -99,7 +108,8 @@ fun AlarmRingtonePickerDialog(
     fun playPreview(uriString: String) {
         stopPreview()
         if (uriString == AlarmItem.SILENT_RINGTONE_URI) return
-        val resolvedUri: Uri = uriString.takeIf { it.isNotBlank() }
+        val parsed = com.chronoday.app.alarm.RingtoneUriHelper.parse(uriString)
+        val resolvedUri: Uri = parsed.baseUri.takeIf { it.isNotBlank() }
             ?.let { runCatching { Uri.parse(it) }.getOrNull() }
             ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
             ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
@@ -115,11 +125,40 @@ fun AlarmRingtonePickerDialog(
                 )
                 setDataSource(context, resolvedUri)
                 isLooping = false
-                setOnCompletionListener {
-                    playingUri = null
-                }
                 prepare()
+                val durationMs = duration.toLong().coerceAtLeast(0L)
+                val trimStart = if (parsed.hasTrim) {
+                    (parsed.startMs ?: 0L).coerceIn(0L, (durationMs - 500L).coerceAtLeast(0L))
+                } else 0L
+                val trimEnd = if (parsed.hasTrim) {
+                    (parsed.endMs ?: durationMs).coerceIn(trimStart + 500L, durationMs.coerceAtLeast(trimStart + 500L))
+                } else durationMs
+
+                if (parsed.hasTrim && trimStart > 0L) {
+                    seekTo(trimStart.toInt())
+                }
+                setOnCompletionListener {
+                    if (parsed.hasTrim) {
+                        runCatching {
+                            it.seekTo(trimStart.toInt())
+                            it.start()
+                        }
+                    } else {
+                        playingUri = null
+                    }
+                }
                 start()
+                if (parsed.hasTrim && trimEnd > trimStart) {
+                    previewLoopJob.value = scope.launch {
+                        while (true) {
+                            kotlinx.coroutines.delay(120L)
+                            val pos = runCatching { currentPosition.toLong() }.getOrDefault(-1L)
+                            if (pos >= trimEnd) {
+                                runCatching { seekTo(trimStart.toInt()) }
+                            }
+                        }
+                    }
+                }
             }
             previewPlayer.value = mp
             playingUri = uriString
@@ -148,9 +187,9 @@ fun AlarmRingtonePickerDialog(
                 )
             }
             val displayName = resolveAudioDisplayName(context, pickedUri)
-            selectedUri = pickedUri.toString()
-            selectedTitle = displayName
-            playPreview(pickedUri.toString())
+            stopPreview()
+            trimTarget = pickedUri.toString() to displayName
+            trimInitialRange = null to null
         }
     }
 
@@ -226,11 +265,19 @@ fun AlarmRingtonePickerDialog(
                 builtInOptions.any { it.uri == selectedUri } ||
                 systemRingtones.any { it.uri == selectedUri }
             if (!isKnown) {
+                val parsedLocal = com.chronoday.app.alarm.RingtoneUriHelper.parse(selectedUri)
+                val localSub = if (parsedLocal.hasTrim) {
+                    val s = com.chronoday.app.alarm.RingtoneUriHelper.formatMmSs(parsedLocal.startMs ?: 0L)
+                    val e = com.chronoday.app.alarm.RingtoneUriHelper.formatMmSs(parsedLocal.endMs ?: 0L)
+                    "本地音频 · $s~$e"
+                } else {
+                    "已选本地音频"
+                }
                 add(
                     RingtoneOption(
                         uri = selectedUri,
                         title = selectedTitle.ifBlank { "本地音乐" },
-                        subtitle = "已选本地音频",
+                        subtitle = localSub,
                         isLocalFile = true
                     )
                 )
@@ -372,6 +419,27 @@ fun AlarmRingtonePickerDialog(
                                                 )
                                             }
                                         }
+                                        if (option.isLocalFile) {
+                                            Spacer(Modifier.width(6.dp))
+                                            Surface(
+                                                onClick = {
+                                                    stopPreview()
+                                                    val parsed = com.chronoday.app.alarm.RingtoneUriHelper.parse(option.uri)
+                                                    trimTarget = parsed.baseUri to option.title
+                                                    trimInitialRange = parsed.startMs to parsed.endMs
+                                                },
+                                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                                                shape = RoundedCornerShape(50)
+                                            ) {
+                                                Text(
+                                                    text = "截取",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                                )
+                                            }
+                                        }
                                         if (isSelected) {
                                             Spacer(Modifier.width(8.dp))
                                             Icon(
@@ -415,6 +483,29 @@ fun AlarmRingtonePickerDialog(
                 }
             }
         }
+    }
+
+    trimTarget?.let { (baseUri, cleanTitle) ->
+        LocalAudioTrimDialog(
+            baseUri = baseUri,
+            displayName = cleanTitle,
+            initialStartMs = trimInitialRange.first,
+            initialEndMs = trimInitialRange.second,
+            onDismiss = { trimTarget = null },
+            onUseFull = {
+                selectedUri = baseUri
+                selectedTitle = cleanTitle
+                trimTarget = null
+                playPreview(baseUri)
+            },
+            onConfirmTrim = { startMs, endMs ->
+                val encoded = com.chronoday.app.alarm.RingtoneUriHelper.encode(baseUri, startMs, endMs)
+                selectedUri = encoded
+                selectedTitle = cleanTitle
+                trimTarget = null
+                playPreview(encoded)
+            }
+        )
     }
 }
 
