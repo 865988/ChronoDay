@@ -1,0 +1,828 @@
+package com.chronoday.app.ui.alarm
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.NightsStay
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.UnfoldMore
+import androidx.compose.material.icons.rounded.WbSunny
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.chronoday.app.domain.model.AlarmRepeatMode
+import com.chronoday.app.domain.model.SleepSchedule
+import java.time.DayOfWeek
+import java.time.format.DateTimeFormatter
+
+private val BedtimeAccent = Color(0xFF6C63FF)
+private val WakeAccent = Color(0xFFF59E0B)
+
+/**
+ * 闹钟页顶部的「作息」卡片：
+ * - 上半区：作息标题 + 睡眠时长/周期 + 设置入口 + 起床响铃开关；
+ * - 下半区：左右并列「就寝时间」与「起床时间」，点按数字直接唤起时分滚轮快速调整。
+ */
+@Composable
+fun SleepScheduleCard(
+    display: SleepScheduleDisplay,
+    onToggleWakeAlarm: (Boolean) -> Unit,
+    onEditBedtime: () -> Unit,
+    onEditWakeTime: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onCancelSnooze: () -> Unit
+) {
+    val schedule = display.schedule
+    val isActive = schedule.enabled || display.wakeSnoozeTriggerAtMillis != null
+    val wakeSwitchChecked = schedule.enabled && schedule.wakeAlarmEnabled
+    val isSnoozing = display.wakeSnoozeTriggerAtMillis != null
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(22.dp))
+            .clickable(onClick = onOpenSettings),
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = if (isActive) {
+                MaterialTheme.colorScheme.surface
+            } else {
+                MaterialTheme.colorScheme.surface.copy(alpha = 0.72f)
+            }
+        ),
+        border = BorderStroke(
+            width = if (isSnoozing) 1.5.dp else 1.dp,
+            color = when {
+                isSnoozing -> MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)
+                isActive -> MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+                else -> MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+            }
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = if (isActive) 2.dp else 0.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp, vertical = 14.dp)
+        ) {
+            // 顶部栏：标题 + 起床响铃开关 + 设置按钮
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "作息",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (isActive) 0.7f else 0.35f)
+                        ) {
+                            Text(
+                                text = "${schedule.repeatSummary()} · ${schedule.sleepDurationText()}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(2.dp))
+                    val subText = when {
+                        isSnoozing -> display.nextWakeTrigger?.holidayNote ?: "稍后提醒中"
+                        !schedule.enabled -> "点击开启就寝提醒与起床闹铃"
+                        wakeSwitchChecked -> display.nextWakeTrigger?.countdownText ?: "起床响铃已开启"
+                        else -> "仅开启就寝提醒"
+                    }
+                    Text(
+                        text = subText,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    IconButton(
+                        onClick = onOpenSettings,
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Settings,
+                            contentDescription = "作息设置",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Switch(
+                        checked = wakeSwitchChecked,
+                        onCheckedChange = onToggleWakeAlarm
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(10.dp))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.16f))
+            Spacer(Modifier.height(12.dp))
+
+            // 下半区：左右并列「就寝时间」与「起床时间」
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // 左：就寝时间
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable(onClick = onEditBedtime)
+                        .padding(vertical = 6.dp, horizontal = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.NightsStay,
+                            contentDescription = null,
+                            tint = BedtimeAccent.copy(alpha = if (isActive) 1f else 0.55f),
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Text(
+                            text = "就寝时间",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = schedule.formattedBedtime(),
+                        fontSize = 34.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (isActive) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    val bedtimeHint = if (!schedule.enabled || schedule.bedtimeRemindMinutesBefore < 0) {
+                        "提醒已关闭"
+                    } else {
+                        val nextTime = display.nextBedtimeReminder?.format(DateTimeFormatter.ofPattern("HH:mm"))
+                        if (nextTime != null) "${schedule.bedtimeRemindLabel()} ($nextTime)" else schedule.bedtimeRemindLabel()
+                    }
+                    Text(
+                        text = bedtimeHint,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                // 中央竖分隔线
+                Box(
+                    modifier = Modifier
+                        .width(1.dp)
+                        .height(52.dp)
+                        .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.22f))
+                )
+
+                // 右：起床时间
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable(onClick = onEditWakeTime)
+                        .padding(vertical = 6.dp, horizontal = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.WbSunny,
+                            contentDescription = null,
+                            tint = WakeAccent.copy(alpha = if (wakeSwitchChecked || isSnoozing) 1f else 0.5f),
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Text(
+                            text = "起床时间",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = schedule.formattedWakeTime(),
+                        fontSize = 34.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (wakeSwitchChecked || isSnoozing) {
+                            MaterialTheme.colorScheme.onSurface
+                        } else {
+                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
+                        }
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    val wakeHint = when {
+                        isSnoozing -> "稍后提醒中"
+                        !schedule.enabled || !schedule.wakeAlarmEnabled -> "起床响铃已关"
+                        else -> schedule.ringtoneTitle
+                    }
+                    Text(
+                        text = wakeHint,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (isSnoozing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            if (isSnoozing) {
+                Spacer(Modifier.height(10.dp))
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .clip(RoundedCornerShape(999.dp))
+                        .clickable(onClick = onCancelSnooze)
+                ) {
+                    Text(
+                        text = "取消稍后提醒",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 作息设置底部面板（参考系统作息设置页：作息管理总开关、起床响铃、就寝/起床时间、就寝提醒提前量、起床铃声、响铃振动、重复周期）。
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun SleepScheduleSettingsSheet(
+    initialSchedule: SleepSchedule,
+    onDismiss: () -> Unit,
+    onSave: (SleepSchedule) -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var enabled by remember(initialSchedule) { mutableStateOf(initialSchedule.enabled) }
+    var wakeAlarmEnabled by remember(initialSchedule) { mutableStateOf(initialSchedule.wakeAlarmEnabled) }
+    var bedtimeHour by remember(initialSchedule) { mutableIntStateOf(initialSchedule.bedtimeHour) }
+    var bedtimeMinute by remember(initialSchedule) { mutableIntStateOf(initialSchedule.bedtimeMinute) }
+    var wakeHour by remember(initialSchedule) { mutableIntStateOf(initialSchedule.wakeHour) }
+    var wakeMinute by remember(initialSchedule) { mutableIntStateOf(initialSchedule.wakeMinute) }
+    var remindBefore by remember(initialSchedule) { mutableIntStateOf(initialSchedule.bedtimeRemindMinutesBefore) }
+    var repeatMode by remember(initialSchedule) { mutableStateOf(initialSchedule.repeatMode) }
+    var weekdaysMask by remember(initialSchedule) { mutableIntStateOf(initialSchedule.weekdaysMask) }
+    var ringtoneUri by remember(initialSchedule) { mutableStateOf(initialSchedule.ringtoneUri) }
+    var ringtoneTitle by remember(initialSchedule) { mutableStateOf(initialSchedule.ringtoneTitle) }
+    var vibrate by remember(initialSchedule) { mutableStateOf(initialSchedule.vibrate) }
+
+    var pickingBedtime by remember { mutableStateOf(false) }
+    var pickingWakeTime by remember { mutableStateOf(false) }
+    var showRemindDialog by remember { mutableStateOf(false) }
+    var showRingtonePicker by remember { mutableStateOf(false) }
+
+    val draft = remember(
+        enabled, wakeAlarmEnabled, bedtimeHour, bedtimeMinute, wakeHour, wakeMinute,
+        remindBefore, repeatMode, weekdaysMask, ringtoneUri, ringtoneTitle, vibrate
+    ) {
+        initialSchedule.copy(
+            enabled = enabled,
+            wakeAlarmEnabled = wakeAlarmEnabled,
+            bedtimeHour = bedtimeHour,
+            bedtimeMinute = bedtimeMinute,
+            wakeHour = wakeHour,
+            wakeMinute = wakeMinute,
+            bedtimeRemindMinutesBefore = remindBefore,
+            repeatMode = repeatMode,
+            weekdaysMask = weekdaysMask,
+            ringtoneUri = ringtoneUri,
+            ringtoneTitle = ringtoneTitle,
+            vibrate = vibrate
+        )
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        modifier = Modifier.statusBarsPadding(),
+        containerColor = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            // 标题栏
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "作息设置",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold
+                )
+                IconButton(onClick = onDismiss) {
+                    Icon(Icons.Rounded.Close, contentDescription = "关闭")
+                }
+            }
+
+            // 卡片 1：作息管理总开关 + 起床响铃开关
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "作息管理",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = "按时提醒就寝，响铃唤醒起床",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(checked = enabled, onCheckedChange = { enabled = it })
+                    }
+
+                    HorizontalDivider(
+                        modifier = Modifier.padding(vertical = 10.dp),
+                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "起床响铃",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = "关闭后仅发送就寝提醒",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = wakeAlarmEnabled,
+                            onCheckedChange = {
+                                wakeAlarmEnabled = it
+                                if (it && !enabled) enabled = true
+                            }
+                        )
+                    }
+                }
+            }
+
+            // 卡片 2：就寝与起床时间
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable { pickingBedtime = true }
+                                .padding(vertical = 6.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.NightsStay,
+                                    contentDescription = null,
+                                    tint = BedtimeAccent,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Text("就寝时间", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = draft.formattedBedtime(),
+                                fontSize = 32.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .width(1.dp)
+                                .height(46.dp)
+                                .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.22f))
+                        )
+
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable { pickingWakeTime = true }
+                                .padding(vertical = 6.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.WbSunny,
+                                    contentDescription = null,
+                                    tint = WakeAccent,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Text("起床时间", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = draft.formattedWakeTime(),
+                                fontSize = 32.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+
+                    Text(
+                        text = "预计睡眠 ${draft.sleepDurationText()}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.align(Alignment.CenterHorizontally)
+                    )
+                }
+            }
+
+            // 卡片 3：就寝提醒、起床铃声、响铃振动
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                    // 就寝提醒
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { showRemindDialog = true }
+                            .padding(vertical = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "就寝提醒",
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = draft.bedtimeRemindLabel(),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Icon(
+                                imageVector = Icons.Rounded.UnfoldMore,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.14f))
+
+                    // 起床铃声
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { showRingtonePicker = true }
+                            .padding(vertical = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "起床铃声",
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(start = 12.dp)
+                        ) {
+                            Text(
+                                text = ringtoneTitle,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Icon(
+                                imageVector = Icons.Rounded.ChevronRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.14f))
+
+                    // 响铃时振动
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "响铃时振动",
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Switch(checked = vibrate, onCheckedChange = { vibrate = it })
+                    }
+                }
+            }
+
+            // 卡片 4：重复周期
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "重复周期",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        SleepSchedule.SUPPORTED_REPEAT_MODES.forEach { mode ->
+                            FilterChip(
+                                selected = repeatMode == mode,
+                                onClick = { repeatMode = mode },
+                                label = { Text(mode.shortLabel) },
+                                shape = RoundedCornerShape(999.dp)
+                            )
+                        }
+                    }
+
+                    if (repeatMode == AlarmRepeatMode.CUSTOM_WEEKDAYS) {
+                        val dayLabels = listOf(
+                            DayOfWeek.MONDAY to "一",
+                            DayOfWeek.TUESDAY to "二",
+                            DayOfWeek.WEDNESDAY to "三",
+                            DayOfWeek.THURSDAY to "四",
+                            DayOfWeek.FRIDAY to "五",
+                            DayOfWeek.SATURDAY to "六",
+                            DayOfWeek.SUNDAY to "日"
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            dayLabels.forEach { (dow, text) ->
+                                val bit = 1 shl (dow.value - 1)
+                                val selected = (weekdaysMask and bit) != 0
+                                Surface(
+                                    shape = CircleShape,
+                                    color = if (selected) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.surface
+                                    },
+                                    modifier = Modifier
+                                        .size(38.dp)
+                                        .clip(CircleShape)
+                                        .clickable {
+                                            weekdaysMask = if (selected) weekdaysMask and bit.inv() else weekdaysMask or bit
+                                        }
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text(
+                                            text = text,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = if (selected) {
+                                                MaterialTheme.colorScheme.onPrimary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurface
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 保存按钮
+            Button(
+                onClick = { onSave(draft) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp),
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                Text("保存作息", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+
+    if (pickingBedtime) {
+        AlarmTimeWheelPickerDialog(
+            initialHour = bedtimeHour,
+            initialMinute = bedtimeMinute,
+            title = "设置就寝时间",
+            showSeconds = false,
+            onDismiss = { pickingBedtime = false },
+            onConfirm = { h, m, _ ->
+                bedtimeHour = h
+                bedtimeMinute = m
+                pickingBedtime = false
+            }
+        )
+    }
+
+    if (pickingWakeTime) {
+        AlarmTimeWheelPickerDialog(
+            initialHour = wakeHour,
+            initialMinute = wakeMinute,
+            title = "设置起床时间",
+            showSeconds = false,
+            onDismiss = { pickingWakeTime = false },
+            onConfirm = { h, m, _ ->
+                wakeHour = h
+                wakeMinute = m
+                pickingWakeTime = false
+            }
+        )
+    }
+
+    if (showRemindDialog) {
+        AlertDialog(
+            onDismissRequest = { showRemindDialog = false },
+            title = { Text("就寝提醒") },
+            text = {
+                Column {
+                    SleepSchedule.REMIND_BEFORE_OPTIONS.forEach { minutes ->
+                        val label = when (minutes) {
+                            SleepSchedule.REMIND_OFF -> "关闭"
+                            0 -> "准时提醒"
+                            60 -> "提前1小时"
+                            else -> "提前${minutes}分钟"
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable {
+                                    remindBefore = minutes
+                                    showRemindDialog = false
+                                }
+                                .padding(vertical = 8.dp, horizontal = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(
+                                selected = remindBefore == minutes,
+                                onClick = {
+                                    remindBefore = minutes
+                                    showRemindDialog = false
+                                }
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(text = label, style = MaterialTheme.typography.bodyLarge)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showRemindDialog = false }) {
+                    Text("取消")
+                }
+            }
+        )
+    }
+
+    if (showRingtonePicker) {
+        AlarmRingtonePickerDialog(
+            currentUri = ringtoneUri,
+            currentTitle = ringtoneTitle,
+            onDismiss = { showRingtonePicker = false },
+            onConfirm = { uri, title ->
+                ringtoneUri = uri
+                ringtoneTitle = title
+                showRingtonePicker = false
+            }
+        )
+    }
+}

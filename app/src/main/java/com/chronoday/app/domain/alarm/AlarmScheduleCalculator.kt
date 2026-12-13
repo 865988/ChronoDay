@@ -162,6 +162,56 @@ class AlarmScheduleCalculator(
         }
     }
 
+    /**
+     * 计算作息闹钟的下一次「起床响铃」时间。
+     */
+    fun computeNextWakeAlarm(
+        schedule: com.chronoday.app.domain.model.SleepSchedule,
+        now: LocalDateTime = LocalDateTime.now()
+    ): NextAlarmResult? {
+        if (!schedule.enabled || !schedule.wakeAlarmEnabled) return null
+        return computeNextTrigger(schedule.toVirtualWakeAlarm(), now)
+    }
+
+    /**
+     * 计算作息闹钟的下一次「就寝提醒」时间：
+     * - 当就寝时间 >= 起床时间（如 23:00 睡、07:30 起），对应起床日前一晚就寝；
+     * - 当就寝时间 < 起床时间（如 00:30 睡、08:00 起），对应起床日当天凌晨就寝；
+     * - 最终再减去用户设定的提前提醒分钟数（如提前 15 分钟）。
+     */
+    fun computeNextBedtimeReminder(
+        schedule: com.chronoday.app.domain.model.SleepSchedule,
+        now: LocalDateTime = LocalDateTime.now()
+    ): LocalDateTime? {
+        if (!schedule.enabled || schedule.bedtimeRemindMinutesBefore < 0) return null
+        val virtualWake = schedule.toVirtualWakeAlarm()
+        if (virtualWake.repeatMode == AlarmRepeatMode.CUSTOM_WEEKDAYS && virtualWake.weekdaysMask == 0) {
+            return null
+        }
+        val bedtime = LocalTime.of(
+            schedule.bedtimeHour.coerceIn(0, 23),
+            schedule.bedtimeMinute.coerceIn(0, 59)
+        )
+        val wakeTime = LocalTime.of(
+            schedule.wakeHour.coerceIn(0, 23),
+            schedule.wakeMinute.coerceIn(0, 59)
+        )
+        val isPreviousEvening = !bedtime.isBefore(wakeTime)
+        val today = now.toLocalDate()
+
+        for (offset in 0L..370L) {
+            val wakeDate = today.plusDays(offset)
+            if (!matchesDate(virtualWake, wakeDate)) continue
+            val bedtimeDate = if (isPreviousEvening) wakeDate.minusDays(1) else wakeDate
+            val remindDt = LocalDateTime.of(bedtimeDate, bedtime)
+                .minusMinutes(schedule.bedtimeRemindMinutesBefore.toLong())
+            if (remindDt.isAfter(now)) {
+                return remindDt
+            }
+        }
+        return null
+    }
+
     companion object {
         fun formatCountdown(now: LocalDateTime, target: LocalDateTime): String {
             val totalSeconds = Duration.between(now, target).seconds.coerceAtLeast(1L)

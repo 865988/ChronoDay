@@ -64,13 +64,15 @@ import kotlin.math.sin
 fun AlarmTimeWheelPickerDialog(
     initialHour: Int,
     initialMinute: Int,
-    initialSecond: Int,
+    initialSecond: Int = 0,
+    title: String = "设置响铃时间",
+    showSeconds: Boolean = true,
     onDismiss: () -> Unit,
     onConfirm: (hour: Int, minute: Int, second: Int) -> Unit
 ) {
     var selectedHour by remember { mutableIntStateOf(initialHour.coerceIn(0, 23)) }
     var selectedMinute by remember { mutableIntStateOf(initialMinute.coerceIn(0, 59)) }
-    var selectedSecond by remember { mutableIntStateOf(initialSecond.coerceIn(0, 59)) }
+    var selectedSecond by remember { mutableIntStateOf(if (showSeconds) initialSecond.coerceIn(0, 59) else 0) }
 
     val context = LocalContext.current
     val view = LocalView.current
@@ -103,14 +105,18 @@ fun AlarmTimeWheelPickerDialog(
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        text = "设置响铃时间",
+                        text = title,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = "%02d:%02d:%02d".format(selectedHour, selectedMinute, selectedSecond),
+                        text = if (showSeconds) {
+                            "%02d:%02d:%02d".format(selectedHour, selectedMinute, selectedSecond)
+                        } else {
+                            "%02d:%02d".format(selectedHour, selectedMinute)
+                        },
                         style = MaterialTheme.typography.headlineMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary
@@ -137,17 +143,19 @@ fun AlarmTimeWheelPickerDialog(
                         modifier = Modifier.weight(1f),
                         textAlign = TextAlign.Center
                     )
-                    Spacer(Modifier.width(12.dp))
-                    Text(
-                        text = "秒",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f),
-                        textAlign = TextAlign.Center
-                    )
+                    if (showSeconds) {
+                        Spacer(Modifier.width(12.dp))
+                        Text(
+                            text = "秒",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f),
+                            textAlign = TextAlign.Center
+                        )
+                    }
                 }
 
-                // 三列滚轮 + 中央高亮指示条
+                // 滚轮 + 中央高亮指示条
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -193,21 +201,23 @@ fun AlarmTimeWheelPickerDialog(
                             },
                             modifier = Modifier.weight(1f)
                         )
-                        Text(
-                            text = ":",
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        LoopingNumberWheel(
-                            count = 60,
-                            initialValue = selectedSecond,
-                            onValueChanged = { v ->
-                                selectedSecond = v
-                                onWheelStep()
-                            },
-                            modifier = Modifier.weight(1f)
-                        )
+                        if (showSeconds) {
+                            Text(
+                                text = ":",
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            LoopingNumberWheel(
+                                count = 60,
+                                initialValue = selectedSecond,
+                                onValueChanged = { v ->
+                                    selectedSecond = v
+                                    onWheelStep()
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
                     }
                 }
 

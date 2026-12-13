@@ -139,6 +139,94 @@ object AlarmScheduler {
                 cancelAlarm(context, alarm.id)
             }
         }
+        scheduleSleepSchedule(context, SleepScheduleStore.get(context), now)
+    }
+
+    /**
+     * 调度「作息闹钟」：
+     * - 起床闹钟走正常精准闹钟通道（全屏响铃 + 铃声 + 贪睡）；
+     * - 就寝提醒走精准定时广播通道，到点发送带声音的通知提醒。
+     */
+    fun scheduleSleepSchedule(
+        context: Context,
+        schedule: com.chronoday.app.domain.model.SleepSchedule = SleepScheduleStore.get(context),
+        now: LocalDateTime = LocalDateTime.now()
+    ) {
+        val app = context.applicationContext as? ChronoDayApplication ?: return
+        val calc = app.container.alarmScheduleCalculator
+
+        // 1. 起床响铃
+        if (schedule.enabled && schedule.wakeAlarmEnabled) {
+            scheduleAlarm(context, schedule.toVirtualWakeAlarm(), now)
+        } else {
+            cancelAlarm(context, com.chronoday.app.domain.model.SleepSchedule.SLEEP_WAKE_ALARM_ID)
+        }
+
+        // 2. 就寝提醒（带声音通知）
+        val nextBedtime = calc.computeNextBedtimeReminder(schedule, now)
+        if (nextBedtime != null) {
+            val triggerAtMillis = nextBedtime
+                .atZone(ZoneId.systemDefault())
+                .toInstant()
+                .toEpochMilli()
+            val pi = buildBedtimePendingIntent(context, schedule)
+            scheduleExactReminderAt(context, triggerAtMillis, pi)
+        } else {
+            cancelBedtimeReminder(context)
+        }
+    }
+
+    fun cancelSleepSchedule(context: Context) {
+        cancelAlarm(context, com.chronoday.app.domain.model.SleepSchedule.SLEEP_WAKE_ALARM_ID)
+        cancelBedtimeReminder(context)
+    }
+
+    fun cancelBedtimeReminder(context: Context) {
+        val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+        val intent = Intent(context, AlarmTriggerReceiver::class.java).apply {
+            action = AlarmTriggerReceiver.ACTION_BEDTIME_REMINDER
+        }
+        PendingIntent.getBroadcast(
+            context,
+            BEDTIME_REQUEST_CODE,
+            intent,
+            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+        )?.let { pi ->
+            am.cancel(pi)
+            pi.cancel()
+        }
+    }
+
+    private fun scheduleExactReminderAt(context: Context, triggerAtMillis: Long, operation: PendingIntent) {
+        val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+        if (canScheduleExactAlarms(context)) {
+            runCatching {
+                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, operation)
+            }.onFailure {
+                runCatching { am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, operation) }
+            }
+        } else {
+            runCatching { am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, operation) }
+        }
+    }
+
+    private fun buildBedtimePendingIntent(
+        context: Context,
+        schedule: com.chronoday.app.domain.model.SleepSchedule
+    ): PendingIntent {
+        val intent = Intent(context, AlarmTriggerReceiver::class.java).apply {
+            action = AlarmTriggerReceiver.ACTION_BEDTIME_REMINDER
+            putExtra(EXTRA_BEDTIME_TEXT, schedule.formattedBedtime())
+            putExtra(EXTRA_WAKE_TEXT, schedule.formattedWakeTime())
+            putExtra(EXTRA_SLEEP_DURATION_TEXT, schedule.sleepDurationText())
+            putExtra(EXTRA_BEDTIME_LEAD_MINUTES, schedule.bedtimeRemindMinutesBefore)
+        }
+        return PendingIntent.getBroadcast(
+            context,
+            BEDTIME_REQUEST_CODE,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
     }
 
     private fun scheduleExactAt(context: Context, triggerAtMillis: Long, operation: PendingIntent) {
@@ -188,6 +276,12 @@ object AlarmScheduler {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
     }
+
+    const val EXTRA_BEDTIME_TEXT = "extra_bedtime_text"
+    const val EXTRA_WAKE_TEXT = "extra_wake_text"
+    const val EXTRA_SLEEP_DURATION_TEXT = "extra_sleep_duration_text"
+    const val EXTRA_BEDTIME_LEAD_MINUTES = "extra_bedtime_lead_minutes"
+    private const val BEDTIME_REQUEST_CODE = 88001
 
     private fun normalRequestCode(alarmId: Long): Int = (40000 + (alarmId % 20000L)).toInt()
     private fun snoozeRequestCode(alarmId: Long): Int = (60000 + (alarmId % 20000L)).toInt()

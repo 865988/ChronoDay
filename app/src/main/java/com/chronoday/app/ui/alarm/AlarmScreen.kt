@@ -96,6 +96,9 @@ fun AlarmScreen(
     val context = LocalContext.current
     var pendingDelete by remember { mutableStateOf<AlarmItem?>(null) }
     var quickTimePickTarget by remember { mutableStateOf<AlarmItem?>(null) }
+    var showSleepSettings by remember { mutableStateOf(false) }
+    var quickPickSleepBedtime by remember { mutableStateOf(false) }
+    var quickPickSleepWake by remember { mutableStateOf(false) }
     var exactAlarmAllowed by remember { mutableStateOf(AlarmScheduler.canScheduleExactAlarms(context)) }
     var ignoringBatteryOpt by remember { mutableStateOf(isIgnoringBatteryOptimizations(context)) }
     var autoStartDone by remember { mutableStateOf(!needsOemAutoStartPermission() || isAutoStartConfirmed(context)) }
@@ -260,6 +263,18 @@ fun AlarmScreen(
                     NextAlarmSummaryCard(soonest = state.soonestAlarm)
                 }
 
+                // 作息闹钟卡片（就寝带声音提醒 + 起床正常闹铃）
+                item {
+                    SleepScheduleCard(
+                        display = state.sleepDisplay,
+                        onToggleWakeAlarm = viewModel::toggleSleepWakeAlarm,
+                        onEditBedtime = { quickPickSleepBedtime = true },
+                        onEditWakeTime = { quickPickSleepWake = true },
+                        onOpenSettings = { showSleepSettings = true },
+                        onCancelSnooze = viewModel::cancelSleepSnooze
+                    )
+                }
+
                 if (state.items.isEmpty()) {
                     item {
                         Card(
@@ -356,6 +371,47 @@ fun AlarmScreen(
             previewNextTrigger = viewModel::previewNextTrigger,
             onSave = viewModel::saveAlarm,
             onDismiss = viewModel::closeEditor
+        )
+    }
+
+    if (quickPickSleepBedtime) {
+        val sleep = state.sleepDisplay.schedule
+        AlarmTimeWheelPickerDialog(
+            initialHour = sleep.bedtimeHour,
+            initialMinute = sleep.bedtimeMinute,
+            title = "设置就寝时间",
+            showSeconds = false,
+            onDismiss = { quickPickSleepBedtime = false },
+            onConfirm = { h, m, _ ->
+                viewModel.quickUpdateSleepBedtime(h, m)
+                quickPickSleepBedtime = false
+            }
+        )
+    }
+
+    if (quickPickSleepWake) {
+        val sleep = state.sleepDisplay.schedule
+        AlarmTimeWheelPickerDialog(
+            initialHour = sleep.wakeHour,
+            initialMinute = sleep.wakeMinute,
+            title = "设置起床时间",
+            showSeconds = false,
+            onDismiss = { quickPickSleepWake = false },
+            onConfirm = { h, m, _ ->
+                viewModel.quickUpdateSleepWakeTime(h, m)
+                quickPickSleepWake = false
+            }
+        )
+    }
+
+    if (showSleepSettings) {
+        SleepScheduleSettingsSheet(
+            initialSchedule = state.sleepDisplay.schedule,
+            onDismiss = { showSleepSettings = false },
+            onSave = { updated ->
+                viewModel.saveSleepSchedule(updated)
+                showSleepSettings = false
+            }
         )
     }
 }
