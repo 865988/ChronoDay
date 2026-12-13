@@ -401,7 +401,7 @@ fun WeatherScreen(
                                             fontWeight = FontWeight.SemiBold
                                         )
                                         Text(
-                                            text = state.errorMessage ?: "请授予位置权限进行精确定位，或手动搜索添加城市。",
+                                            text = state.errorMessage ?: "开启位置权限可自动获取本地天气，或手动搜索添加城市",
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )

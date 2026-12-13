@@ -298,9 +298,10 @@ private fun FluidGlassNavigationBar(
 ) {
     val haptic = LocalHapticFeedback.current
     val selectedIndex = tabs.indexOfFirst { it.route == currentRoute }.coerceAtLeast(0)
-    val pillColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.88f)
+    val pillColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f)
+    val pillBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
     val activeContentColor = MaterialTheme.colorScheme.primary
-    val inactiveContentColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.82f)
+    val inactiveContentColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.80f)
 
     Surface(
         color = containerColor,
@@ -317,33 +318,36 @@ private fun FluidGlassNavigationBar(
             ) {
                 val tabCount = tabs.size.coerceAtLeast(1)
                 val slotWidth = maxWidth / tabCount
-                val pillWidth = 58.dp
+                val pillWidth = (slotWidth - 10.dp).coerceIn(60.dp, 82.dp)
+                val pillHeight = 52.dp
                 val pillOffsetX by animateDpAsState(
                     targetValue = slotWidth * selectedIndex + (slotWidth - pillWidth) / 2f,
                     animationSpec = spring(
-                        dampingRatio = 0.78f,
-                        stiffness = 420f
+                        dampingRatio = 0.76f,
+                        stiffness = 400f
                     ),
                     label = "navPillOffset"
                 )
 
-                // 流体滑动选中胶囊背景
-                Box(
+                // 流体滑动选中大胶囊背景（整体包裹图标 + 文字，带微弱玻璃高光描边）
+                Surface(
                     modifier = Modifier
-                        .offset(x = pillOffsetX, y = 8.dp)
+                        .offset(x = pillOffsetX, y = (68.dp - pillHeight) / 2f)
                         .width(pillWidth)
-                        .height(32.dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(pillColor)
-                )
+                        .height(pillHeight),
+                    color = pillColor,
+                    shape = RoundedCornerShape(26.dp),
+                    border = androidx.compose.foundation.BorderStroke(0.8.dp, pillBorderColor),
+                    tonalElevation = 0.dp
+                ) {}
 
                 Row(modifier = Modifier.fillMaxWidth().fillMaxHeight()) {
                     tabs.forEach { tab ->
                         val selected = tab.route == currentRoute
                         val iconScale by animateFloatAsState(
-                            targetValue = if (selected) 1.12f else 1.0f,
+                            targetValue = if (selected) 1.08f else 1.0f,
                             animationSpec = spring(
-                                dampingRatio = 0.55f,
+                                dampingRatio = 0.58f,
                                 stiffness = Spring.StiffnessMedium
                             ),
                             label = "navIconScale"
@@ -371,23 +375,18 @@ private fun FluidGlassNavigationBar(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center
                         ) {
-                            Box(
-                                modifier = Modifier.height(32.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = tab.icon,
-                                    contentDescription = tab.label,
-                                    tint = tint,
-                                    modifier = Modifier
-                                        .size(23.dp)
-                                        .graphicsLayer {
-                                            scaleX = iconScale
-                                            scaleY = iconScale
-                                        }
-                                )
-                            }
-                            Spacer(Modifier.height(2.dp))
+                            Icon(
+                                imageVector = tab.icon,
+                                contentDescription = tab.label,
+                                tint = tint,
+                                modifier = Modifier
+                                    .size(22.dp)
+                                    .graphicsLayer {
+                                        scaleX = iconScale
+                                        scaleY = iconScale
+                                    }
+                            )
+                            Spacer(Modifier.height(3.dp))
                             Text(
                                 text = tab.label,
                                 style = MaterialTheme.typography.labelSmall,
