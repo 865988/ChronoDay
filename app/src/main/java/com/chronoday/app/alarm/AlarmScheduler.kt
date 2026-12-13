@@ -86,7 +86,26 @@ object AlarmScheduler {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         scheduleExactAt(context, triggerAtMillis, operation)
+        AlarmSnoozeStore.setSnooze(context, alarmId, triggerAtMillis)
         return triggerAtMillis
+    }
+
+    fun cancelSnooze(context: Context, alarmId: Long) {
+        if (alarmId <= 0L) return
+        val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
+        val normalIntent = Intent(context, AlarmTriggerReceiver::class.java).apply {
+            action = AlarmTriggerReceiver.ACTION_ALARM_TRIGGER
+        }
+        PendingIntent.getBroadcast(
+            context,
+            snoozeRequestCode(alarmId),
+            normalIntent,
+            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+        )?.let { pi ->
+            am?.cancel(pi)
+            pi.cancel()
+        }
+        AlarmSnoozeStore.clearSnooze(context, alarmId)
     }
 
     fun cancelAlarm(context: Context, alarmId: Long) {
@@ -106,15 +125,7 @@ object AlarmScheduler {
             pi.cancel()
         }
 
-        PendingIntent.getBroadcast(
-            context,
-            snoozeRequestCode(alarmId),
-            normalIntent,
-            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
-        )?.let { pi ->
-            am.cancel(pi)
-            pi.cancel()
-        }
+        cancelSnooze(context, alarmId)
     }
 
     suspend fun rescheduleAllEnabled(context: Context) {

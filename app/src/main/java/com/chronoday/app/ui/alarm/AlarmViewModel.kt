@@ -18,7 +18,8 @@ import java.time.LocalDateTime
 
 data class AlarmDisplayItem(
     val alarm: AlarmItem,
-    val nextTrigger: NextAlarmResult?
+    val nextTrigger: NextAlarmResult?,
+    val snoozeTriggerAtMillis: Long? = null
 )
 
 data class AlarmUiState(
@@ -37,12 +38,19 @@ class AlarmViewModel(
     val uiState: StateFlow<AlarmUiState> = _uiState.asStateFlow()
 
     private var latestAlarms: List<AlarmItem> = emptyList()
+    private var latestSnoozes: Map<Long, Long> = emptyMap()
 
     init {
         viewModelScope.launch {
             container.alarmRepository.alarmsFlow.collect { alarms ->
                 latestAlarms = alarms
-                recomputeDisplay(alarms)
+                recomputeDisplay(alarms, latestSnoozes)
+            }
+        }
+        viewModelScope.launch {
+            com.chronoday.app.alarm.AlarmSnoozeStore.observe(container.appContext).collect { snoozes ->
+                latestSnoozes = snoozes
+                recomputeDisplay(latestAlarms, snoozes)
             }
         }
         // 每 30 秒刷新一次倒计时文本，保持精准
@@ -50,24 +58,36 @@ class AlarmViewModel(
             while (true) {
                 delay(30_000L)
                 if (latestAlarms.isNotEmpty()) {
-                    recomputeDisplay(latestAlarms)
+                    recomputeDisplay(latestAlarms, latestSnoozes)
                 }
             }
         }
     }
 
-    private fun recomputeDisplay(alarms: List<AlarmItem>) {
+    private fun recomputeDisplay(alarms: List<AlarmItem>, snoozes: Map<Long, Long>) {
         val now = LocalDateTime.now()
+        val nowMs = System.currentTimeMillis()
         val displayItems = alarms.map { alarm ->
-            val next = if (alarm.enabled) {
+            val snoozeMs = snoozes[alarm.id]?.takeIf { it > nowMs }
+            val next = if (snoozeMs != null) {
+                val snoozeDt = java.time.Instant.ofEpochMilli(snoozeMs)
+                    .atZone(java.time.ZoneId.systemDefault())
+                    .toLocalDateTime()
+                val timeStr = snoozeDt.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
+                NextAlarmResult(
+                    triggerDateTime = snoozeDt,
+                    countdownText = com.chronoday.app.domain.alarm.AlarmScheduleCalculator.formatCountdown(now, snoozeDt),
+                    holidayNote = "稍后提醒中 · 将于 $timeStr 再次响铃"
+                )
+            } else if (alarm.enabled) {
                 container.alarmScheduleCalculator.computeNextTrigger(alarm, now)
             } else {
                 null
             }
-            AlarmDisplayItem(alarm = alarm, nextTrigger = next)
+            AlarmDisplayItem(alarm = alarm, nextTrigger = next, snoozeTriggerAtMillis = snoozeMs)
         }
         val soonest = displayItems
-            .filter { it.alarm.enabled && it.nextTrigger != null }
+            .filter { (it.alarm.enabled || it.snoozeTriggerAtMillis != null) && it.nextTrigger != null }
             .minByOrNull { it.nextTrigger!!.triggerDateTime }
 
         _uiState.update {
@@ -157,6 +177,11 @@ class AlarmViewModel(
                 _uiState.update { it.copy(statusMessage = "已关闭 ${updated.formattedTime()} 闹钟") }
             }
         }
+    }
+
+    fun cancelSnooze(alarm: AlarmItem) {
+        AlarmScheduler.cancelSnooze(container.appContext, alarm.id)
+        _uiState.update { it.copy(statusMessage = "已取消稍后提醒") }
     }
 
     fun toggleSkipNext(alarm: AlarmItem) {

@@ -26,6 +26,9 @@ class AlarmTriggerReceiver : BroadcastReceiver() {
         val crescendo = intent.getBooleanExtra(AlarmScheduler.EXTRA_CRESCENDO, true)
         val snoozeMinutes = intent.getIntExtra(AlarmScheduler.EXTRA_SNOOZE_MINUTES, 10)
         val isSnooze = intent.getBooleanExtra(AlarmScheduler.EXTRA_IS_SNOOZE, false)
+        if (isSnooze && alarmId > 0L) {
+            AlarmSnoozeStore.clearSnooze(context, alarmId)
+        }
 
         // 1. 立即拉起前台响铃服务（播放铃声、震动、弹全屏响铃页）
         val serviceIntent = Intent(context, AlarmRingingService::class.java).apply {

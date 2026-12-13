@@ -297,6 +297,7 @@ fun AlarmScreen(
                             onTapTime = { quickTimePickTarget = display.alarm },
                             onToggle = { enabled -> viewModel.toggleEnabled(display.alarm, enabled) },
                             onToggleSkip = { viewModel.toggleSkipNext(display.alarm) },
+                            onCancelSnooze = { viewModel.cancelSnooze(display.alarm) },
                             onEdit = { viewModel.openEditEditor(display.alarm) },
                             onDelete = { pendingDelete = display.alarm }
                         )
@@ -436,19 +437,29 @@ private fun AlarmItemCard(
     onTapTime: () -> Unit,
     onToggle: (Boolean) -> Unit,
     onToggleSkip: () -> Unit,
+    onCancelSnooze: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
     val alarm = display.alarm
     val next = display.nextTrigger
-    val contentAlpha = if (alarm.enabled) 1f else 0.52f
+    val isSnoozing = display.snoozeTriggerAtMillis != null
+    val isActive = alarm.enabled || isSnoozing
+    val contentAlpha = if (isActive) 1f else 0.52f
 
     Card(
         onClick = onEdit,
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (isSnoozing) {
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
+            } else {
+                MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
+            }
+        )
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
@@ -477,12 +488,12 @@ private fun AlarmItemCard(
                             )
                         }
                         Surface(
-                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (alarm.enabled) 0.78f else 0.4f),
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (isActive) 0.78f else 0.4f),
                             shape = RoundedCornerShape(8.dp),
                             modifier = Modifier.padding(bottom = 5.dp)
                         ) {
                             Text(
-                                text = alarm.repeatMode.shortLabel,
+                                text = if (isSnoozing) "稍后提醒中" else alarm.repeatMode.shortLabel,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.primary.copy(alpha = contentAlpha),
                                 fontWeight = FontWeight.SemiBold,
@@ -514,7 +525,7 @@ private fun AlarmItemCard(
                 )
             }
 
-            if (alarm.enabled && next != null) {
+            if (isActive && next != null) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -545,20 +556,36 @@ private fun AlarmItemCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                if (alarm.enabled && alarm.repeatMode != AlarmRepeatMode.ONCE) {
-                    TextButton(
-                        onClick = onToggleSkip,
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
-                    ) {
-                        Icon(Icons.Rounded.SkipNext, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text(
-                            text = if (alarm.skipNextDateIso != null) "取消跳过" else "跳过下一次",
-                            style = MaterialTheme.typography.labelMedium
-                        )
+                when {
+                    isSnoozing -> {
+                        TextButton(
+                            onClick = onCancelSnooze,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                        ) {
+                            Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = "取消稍后提醒",
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        }
                     }
-                } else {
-                    Spacer(Modifier.width(4.dp))
+                    alarm.enabled && alarm.repeatMode != AlarmRepeatMode.ONCE -> {
+                        TextButton(
+                            onClick = onToggleSkip,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                        ) {
+                            Icon(Icons.Rounded.SkipNext, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = if (alarm.skipNextDateIso != null) "取消跳过" else "跳过下一次",
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        }
+                    }
+                    else -> {
+                        Spacer(Modifier.width(4.dp))
+                    }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     TextButton(
