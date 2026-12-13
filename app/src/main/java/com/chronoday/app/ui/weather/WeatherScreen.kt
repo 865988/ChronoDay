@@ -306,22 +306,21 @@ fun WeatherScreen(
                             item {
                                 val context = androidx.compose.ui.platform.LocalContext.current
                                 Card(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable {
-                                            runCatching {
-                                                val targetUrl = release.apkDownloadUrl?.takeIf { it.isNotBlank() } ?: release.htmlUrl
-                                                if (targetUrl.isNotBlank()) {
-                                                    context.startActivity(
-                                                        android.content.Intent(
-                                                            android.content.Intent.ACTION_VIEW,
-                                                            android.net.Uri.parse(targetUrl)
-                                                        )
+                                    onClick = {
+                                        runCatching {
+                                            val targetUrl = release.apkDownloadUrl?.takeIf { it.isNotBlank() } ?: release.htmlUrl
+                                            if (targetUrl.isNotBlank()) {
+                                                context.startActivity(
+                                                    android.content.Intent(
+                                                        android.content.Intent.ACTION_VIEW,
+                                                        android.net.Uri.parse(targetUrl)
                                                     )
-                                                }
+                                                )
                                             }
-                                            viewModel.dismissUpdateBanner()
-                                        },
+                                        }
+                                        viewModel.dismissUpdateBanner()
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
                                     shape = RoundedCornerShape(18.dp),
                                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
                                 ) {
@@ -536,9 +535,8 @@ fun WeatherScreen(
                             if (state.isQWeatherConfigured) {
                                 item {
                                     Card(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable(onClick = viewModel::openTimeMachine),
+                                        onClick = viewModel::openTimeMachine,
+                                        modifier = Modifier.fillMaxWidth(),
                                         shape = RoundedCornerShape(22.dp),
                                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
@@ -590,9 +588,8 @@ fun WeatherScreen(
                             if (!state.isQWeatherConfigured) {
                                 item {
                                     Card(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable(onClick = onOpenSettings),
+                                        onClick = onOpenSettings,
+                                        modifier = Modifier.fillMaxWidth(),
                                         shape = RoundedCornerShape(20.dp),
                                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f))
                                     ) {
@@ -1422,7 +1419,10 @@ private fun DailyForecastCard(
                         text = if (expanded) "收起" else "共 ${daily.size} 天",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.clickable { expanded = !expanded }
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .clickable { expanded = !expanded }
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
                     )
                 }
             }
@@ -2440,8 +2440,9 @@ private fun CityManagementBottomSheet(
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
+                                            .clip(RoundedCornerShape(10.dp))
                                             .clickable { onAddCity(candidate) }
-                                            .padding(vertical = 10.dp),
+                                            .padding(vertical = 10.dp, horizontal = 4.dp),
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
@@ -3090,10 +3091,10 @@ private fun WeatherTimeMachineSheet(
                                                 val itemColor = aqiColor(item.aqi)
                                                 val isSelected = idx == safeIdx
                                                 Surface(
+                                                    onClick = { selectedAirIdx = idx },
                                                     color = if (isSelected) itemColor.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
                                                     shape = RoundedCornerShape(12.dp),
-                                                    border = if (isSelected) BorderStroke(1.2.dp, itemColor.copy(alpha = 0.7f)) else null,
-                                                    modifier = Modifier.clickable { selectedAirIdx = idx }
+                                                    border = if (isSelected) BorderStroke(1.2.dp, itemColor.copy(alpha = 0.7f)) else null
                                                 ) {
                                                     Column(
                                                         horizontalAlignment = Alignment.CenterHorizontally,

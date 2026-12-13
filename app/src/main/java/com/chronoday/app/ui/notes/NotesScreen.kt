@@ -381,6 +381,7 @@ private fun TemplateQuickChip(
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier
                         .size(15.dp)
+                        .clip(CircleShape)
                         .clickable(onClick = onDelete)
                 )
             }
@@ -402,9 +403,8 @@ private fun NoteGlassCard(
     val totalCount = note.checklist.size
 
     Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
@@ -893,6 +893,7 @@ private fun NoteEditorSheet(
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier
                                             .size(15.dp)
+                                            .clip(CircleShape)
                                             .clickable { reminderTimes.removeAt(idx) }
                                     )
                                 }

@@ -92,6 +92,7 @@ fun TopFloatingToast(
             .padding(top = 56.dp)
     ) {
         Surface(
+            onClick = onDismiss,
             shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
             tonalElevation = 6.dp,
@@ -100,7 +101,6 @@ fun TopFloatingToast(
             modifier = Modifier
                 .padding(horizontal = 20.dp)
                 .widthIn(max = 360.dp)
-                .clickable(onClick = onDismiss)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
