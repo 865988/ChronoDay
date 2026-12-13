@@ -45,6 +45,18 @@ object SleepScheduleStore {
         stateFlow.value = schedule
     }
 
+    fun isDndActivatedByApp(context: Context): Boolean {
+        val prefs = context.applicationContext.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        return prefs.getBoolean(KEY_DND_BY_APP, false)
+    }
+
+    fun setDndActivatedByApp(context: Context, active: Boolean) {
+        val prefs = context.applicationContext.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        prefs.edit().putBoolean(KEY_DND_BY_APP, active).apply()
+    }
+
+    private const val KEY_DND_BY_APP = "sleep_dnd_activated_by_app"
+
     private fun read(context: Context): SleepSchedule {
         val prefs = context.applicationContext.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
         val raw = prefs.getString(KEY_JSON, null) ?: return SleepSchedule()

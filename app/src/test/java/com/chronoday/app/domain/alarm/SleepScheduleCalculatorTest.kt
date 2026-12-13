@@ -73,4 +73,32 @@ class SleepScheduleCalculatorTest {
         assertNull(calculator.computeNextBedtimeReminder(schedule, LocalDateTime.of(2026, 12, 13, 20, 0)))
         assertEquals("8小时30分钟", schedule.sleepDurationText())
     }
+
+    @Test
+    fun `skipNextWakeDateIso skips both paired bedtime and sleep DND window`() {
+        val schedule = SleepSchedule(
+            enabled = true,
+            wakeAlarmEnabled = true,
+            bedtimeHour = 23,
+            bedtimeMinute = 0,
+            wakeHour = 7,
+            wakeMinute = 30,
+            bedtimeRemindMinutesBefore = 15,
+            repeatMode = AlarmRepeatMode.CHINA_WORKDAY,
+            sleepDndEnabled = true,
+            skipNextWakeDateIso = "2026-12-14" // 跳过周一
+        )
+
+        val sundayEvening = LocalDateTime.of(2026, 12, 13, 20, 0)
+        // 周一被跳过 -> 周日晚不提醒，顺延至周一晚 22:45
+        assertEquals(
+            LocalDateTime.of(2026, 12, 14, 22, 45),
+            calculator.computeNextBedtimeReminder(schedule, sundayEvening)
+        )
+        // 睡眠勿扰同步顺延至周一 23:00 ~ 周二 07:30
+        assertEquals(
+            LocalDateTime.of(2026, 12, 14, 23, 0) to LocalDateTime.of(2026, 12, 15, 7, 30),
+            calculator.computeNextSleepDndWindow(schedule, sundayEvening)
+        )
+    }
 }

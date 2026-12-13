@@ -1,9 +1,11 @@
 package com.chronoday.app.domain.backup
 
+import com.chronoday.app.domain.model.AlarmItem
 import com.chronoday.app.domain.model.Anniversary
 import com.chronoday.app.domain.model.City
 import com.chronoday.app.domain.model.NoteItem
 import com.chronoday.app.domain.model.NoteTemplate
+import com.chronoday.app.domain.model.SleepSchedule
 import com.chronoday.app.domain.model.UserPreferences
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -17,6 +19,8 @@ data class ChronoDayBackupPayload(
     val cities: List<City> = emptyList(),
     val notes: List<NoteItem> = emptyList(),
     val customNoteTemplates: List<NoteTemplate> = emptyList(),
+    val alarms: List<AlarmItem> = emptyList(),
+    val sleepSchedule: SleepSchedule? = null,
     val preferences: UserPreferences? = null
 ) {
     companion object {
@@ -42,7 +46,9 @@ class BackupManager {
         preferences: UserPreferences,
         includeApiKey: Boolean = false,
         notes: List<NoteItem> = emptyList(),
-        customNoteTemplates: List<NoteTemplate> = emptyList()
+        customNoteTemplates: List<NoteTemplate> = emptyList(),
+        alarms: List<AlarmItem> = emptyList(),
+        sleepSchedule: SleepSchedule? = null
     ): String {
         val sanitizedPrefs = if (includeApiKey) {
             preferences
@@ -56,6 +62,8 @@ class BackupManager {
             cities = cities,
             notes = notes,
             customNoteTemplates = customNoteTemplates,
+            alarms = alarms,
+            sleepSchedule = sleepSchedule,
             preferences = sanitizedPrefs
         )
         return json.encodeToString(payload)

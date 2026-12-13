@@ -321,6 +321,30 @@ class AlarmViewModel(
         _uiState.update { it.copy(statusMessage = "已取消稍后提醒") }
     }
 
+    fun toggleSleepSkipNext() {
+        val current = latestSleep
+        if (!current.enabled) return
+        val newSkipIso = if (current.skipNextWakeDateIso != null) {
+            null
+        } else {
+            container.alarmScheduleCalculator.computeRawNextWakeDate(current)?.toString()
+        }
+        val updated = current.copy(skipNextWakeDateIso = newSkipIso)
+        saveSleepSchedule(
+            schedule = updated,
+            customToast = if (newSkipIso != null) {
+                "已跳过 $newSkipIso 的就寝与起床"
+            } else {
+                "已恢复正常作息提醒"
+            }
+        )
+    }
+
+    fun sendTestBedtimeReminder(schedule: SleepSchedule) {
+        com.chronoday.app.alarm.AlarmTriggerReceiver.sendTestBedtimeNotification(container.appContext, schedule)
+        _uiState.update { it.copy(statusMessage = "已发送一条测试就寝提醒") }
+    }
+
     private fun buildSleepToast(schedule: SleepSchedule): String {
         if (!schedule.enabled) return "已关闭作息管理"
         val nextWake = container.alarmScheduleCalculator.computeNextWakeAlarm(schedule)

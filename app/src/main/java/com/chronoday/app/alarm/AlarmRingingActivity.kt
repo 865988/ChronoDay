@@ -12,11 +12,17 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -82,6 +88,8 @@ import java.time.format.DateTimeFormatter
  */
 class AlarmRingingActivity : ComponentActivity() {
 
+    private var triggerSnoozeAction: (() -> Unit)? = null
+
     private val stopReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action == AlarmRingingService.ACTION_ALARM_STOPPED) {
@@ -111,6 +119,22 @@ class AlarmRingingActivity : ComponentActivity() {
         val crescendo = intent.getBooleanExtra(AlarmScheduler.EXTRA_CRESCENDO, true)
         val snoozeMinutes = intent.getIntExtra(AlarmScheduler.EXTRA_SNOOZE_MINUTES, 10)
         val isSnooze = intent.getBooleanExtra(AlarmScheduler.EXTRA_IS_SNOOZE, false)
+
+        val performSnooze: () -> Unit = {
+            startService(
+                Intent(this, AlarmRingingService::class.java).apply {
+                    action = AlarmRingingService.ACTION_SNOOZE
+                    putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)
+                    putExtra(AlarmScheduler.EXTRA_ALARM_LABEL, label)
+                    putExtra(AlarmScheduler.EXTRA_RINGTONE_URI, ringtoneUri)
+                    putExtra(AlarmScheduler.EXTRA_VIBRATE, vibrate)
+                    putExtra(AlarmScheduler.EXTRA_CRESCENDO, crescendo)
+                    putExtra(AlarmScheduler.EXTRA_SNOOZE_MINUTES, snoozeMinutes)
+                }
+            )
+            finish()
+        }
+        triggerSnoozeAction = performSnooze
 
         val app = application as ChronoDayApplication
         val container = app.container
@@ -153,20 +177,7 @@ class AlarmRingingActivity : ComponentActivity() {
                         },
                         weather = weather,
                         unit = prefs.temperatureUnit,
-                        onSnooze = {
-                            startService(
-                                Intent(this, AlarmRingingService::class.java).apply {
-                                    action = AlarmRingingService.ACTION_SNOOZE
-                                    putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)
-                                    putExtra(AlarmScheduler.EXTRA_ALARM_LABEL, label)
-                                    putExtra(AlarmScheduler.EXTRA_RINGTONE_URI, ringtoneUri)
-                                    putExtra(AlarmScheduler.EXTRA_VIBRATE, vibrate)
-                                    putExtra(AlarmScheduler.EXTRA_CRESCENDO, crescendo)
-                                    putExtra(AlarmScheduler.EXTRA_SNOOZE_MINUTES, snoozeMinutes)
-                                }
-                            )
-                            finish()
-                        },
+                        onSnooze = performSnooze,
                         onDismiss = {
                             startService(
                                 Intent(this, AlarmRingingService::class.java).apply {
@@ -181,7 +192,18 @@ class AlarmRingingActivity : ComponentActivity() {
         }
     }
 
+    override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent?): Boolean {
+        if (keyCode == android.view.KeyEvent.KEYCODE_VOLUME_UP ||
+            keyCode == android.view.KeyEvent.KEYCODE_VOLUME_DOWN
+        ) {
+            triggerSnoozeAction?.invoke()
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
     override fun onDestroy() {
+        triggerSnoozeAction = null
         runCatching { unregisterReceiver(stopReceiver) }
         super.onDestroy()
     }
@@ -304,13 +326,13 @@ private fun AlarmRingingContent(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = w.current.condition.toIcon(true),
-                            contentDescription = w.current.conditionText,
-                            tint = w.current.condition.toIconTint(true),
-                            modifier = Modifier.size(40.dp)
+                        com.chronoday.app.ui.components.AnimatedWeatherHeroIcon(
+                            condition = w.current.condition,
+                            isDay = w.current.isDay,
+                            animate = true,
+                            modifier = Modifier.size(52.dp)
                         )
-                        Spacer(Modifier.width(14.dp))
+                        Spacer(Modifier.width(12.dp))
                         Column {
                             Text(
                                 text = "${w.cityName} · ${w.current.conditionText}",
@@ -345,19 +367,20 @@ private fun AlarmRingingContent(
             }
         }
 
-        // 底部：防误触大按钮（稍后提醒 / 关闭闹钟）
+        // 底部：防误触交互（点按/按音量键稍后提醒 + 右滑关闭闹钟）
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(bottom = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
             OutlinedButton(
                 onClick = onSnooze,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(56.dp),
-                shape = RoundedCornerShape(18.dp)
+                    .height(54.dp),
+                shape = RoundedCornerShape(999.dp)
             ) {
                 Icon(Icons.Rounded.Snooze, contentDescription = null, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(8.dp))
@@ -368,21 +391,101 @@ private fun AlarmRingingContent(
                 )
             }
 
-            Button(
-                onClick = onDismiss,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(58.dp),
-                shape = RoundedCornerShape(18.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
-            ) {
-                Icon(Icons.Rounded.AlarmOff, contentDescription = null, modifier = Modifier.size(22.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = "关闭闹钟",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center
+            SlideToDismissAlarmBar(onDismiss = onDismiss)
+
+            Text(
+                text = "按侧边音量键可快速稍后提醒",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f)
+            )
+        }
+    }
+}
+
+/**
+ * 向右滑动关闭闹钟滑块（防迷糊误触）：
+ * 拖动滑块超过 80% 行程并触发触觉反馈后关闭闹钟，未达阈值则平滑弹回起点。
+ */
+@Composable
+private fun SlideToDismissAlarmBar(
+    onDismiss: () -> Unit
+) {
+    val density = LocalDensity.current
+    val view = LocalView.current
+    val thumbSizeDp = 52.dp
+    val trackPaddingDp = 5.dp
+    var trackWidthPx by remember { mutableStateOf(0f) }
+    var dragOffsetPx by remember { mutableStateOf(0f) }
+    var dismissed by remember { mutableStateOf(false) }
+
+    val thumbSizePx = with(density) { thumbSizeDp.toPx() }
+    val trackPaddingPx = with(density) { trackPaddingDp.toPx() }
+    val maxOffsetPx = (trackWidthPx - thumbSizePx - trackPaddingPx * 2f).coerceAtLeast(1f)
+    val animatedOffset by animateFloatAsState(
+        targetValue = dragOffsetPx,
+        label = "slideDismissOffset"
+    )
+    val progress = (animatedOffset / maxOffsetPx).coerceIn(0f, 1f)
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(62.dp)
+            .clip(RoundedCornerShape(999.dp))
+            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f + 0.24f * progress))
+            .onSizeChanged { trackWidthPx = it.width.toFloat() }
+            .padding(trackPaddingDp),
+        contentAlignment = Alignment.CenterStart
+    ) {
+        Text(
+            text = if (progress > 0.78f) "松手关闭闹钟" else "向右滑动关闭闹钟  >>>",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.primary.copy(alpha = (1f - progress * 0.55f).coerceIn(0.35f, 1f)),
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 24.dp)
+        )
+
+        Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.primary,
+            shadowElevation = 4.dp,
+            modifier = Modifier
+                .size(thumbSizeDp)
+                .graphicsLayer { translationX = animatedOffset }
+                .pointerInput(maxOffsetPx) {
+                    detectHorizontalDragGestures(
+                        onDragEnd = {
+                            if (!dismissed) {
+                                if (dragOffsetPx >= maxOffsetPx * 0.78f) {
+                                    dismissed = true
+                                    dragOffsetPx = maxOffsetPx
+                                    view.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM)
+                                    onDismiss()
+                                } else {
+                                    dragOffsetPx = 0f
+                                }
+                            }
+                        },
+                        onDragCancel = {
+                            if (!dismissed) dragOffsetPx = 0f
+                        },
+                        onHorizontalDrag = { _, dragAmount ->
+                            if (!dismissed) {
+                                dragOffsetPx = (dragOffsetPx + dragAmount).coerceIn(0f, maxOffsetPx)
+                            }
+                        }
+                    )
+                }
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = Icons.Rounded.AlarmOff,
+                    contentDescription = "滑动关闭闹钟",
+                    tint = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.size(24.dp)
                 )
             }
         }

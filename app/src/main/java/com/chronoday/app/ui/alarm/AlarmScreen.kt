@@ -271,7 +271,8 @@ fun AlarmScreen(
                         onEditBedtime = { quickPickSleepBedtime = true },
                         onEditWakeTime = { quickPickSleepWake = true },
                         onOpenSettings = { showSleepSettings = true },
-                        onCancelSnooze = viewModel::cancelSleepSnooze
+                        onCancelSnooze = viewModel::cancelSleepSnooze,
+                        onToggleSkipNext = viewModel::toggleSleepSkipNext
                     )
                 }
 
@@ -411,7 +412,8 @@ fun AlarmScreen(
             onSave = { updated ->
                 viewModel.saveSleepSchedule(updated)
                 showSleepSettings = false
-            }
+            },
+            onTestBedtimeReminder = viewModel::sendTestBedtimeReminder
         )
     }
 }

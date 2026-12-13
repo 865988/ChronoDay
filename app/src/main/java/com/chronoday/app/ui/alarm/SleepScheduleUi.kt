@@ -78,7 +78,8 @@ fun SleepScheduleCard(
     onEditBedtime: () -> Unit,
     onEditWakeTime: () -> Unit,
     onOpenSettings: () -> Unit,
-    onCancelSnooze: () -> Unit
+    onCancelSnooze: () -> Unit,
+    onToggleSkipNext: () -> Unit
 ) {
     val schedule = display.schedule
     val isActive = schedule.enabled || display.wakeSnoozeTriggerAtMillis != null
@@ -317,22 +318,57 @@ fun SleepScheduleCard(
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
                     )
                 }
+            } else if (schedule.enabled) {
+                Spacer(Modifier.height(10.dp))
+                val isSkipped = schedule.skipNextWakeDateIso != null
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = if (isSkipped) {
+                        MaterialTheme.colorScheme.tertiaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
+                    },
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .clip(RoundedCornerShape(999.dp))
+                        .clickable(onClick = onToggleSkipNext)
+                ) {
+                    Text(
+                        text = if (isSkipped) "已跳过下次 · 点此恢复" else "跳过下次",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (isSkipped) {
+                            MaterialTheme.colorScheme.onTertiaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp)
+                    )
+                }
             }
         }
     }
 }
 
 /**
- * 作息设置底部面板（参考系统作息设置页：作息管理总开关、起床响铃、就寝/起床时间、就寝提醒提前量、起床铃声、响铃振动、重复周期）。
+ * 作息设置底部面板：
+ * - 完全不透明且禁止下滑关闭（防止滚动时误触退出），仅支持点按右上角关闭或「保存作息」；
+ * - 支持作息管理总开关、起床响铃、就寝/起床时间、就寝提醒提前量 + 测试提醒、起床铃声、响铃振动、睡眠勿扰与重复周期。
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun SleepScheduleSettingsSheet(
     initialSchedule: SleepSchedule,
     onDismiss: () -> Unit,
-    onSave: (SleepSchedule) -> Unit
+    onSave: (SleepSchedule) -> Unit,
+    onTestBedtimeReminder: (SleepSchedule) -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    val sheetState = rememberModalBottomSheetState(
+        skipPartiallyExpanded = true,
+        confirmValueChange = { it != androidx.compose.material3.SheetValue.Hidden }
+    )
     var enabled by remember(initialSchedule) { mutableStateOf(initialSchedule.enabled) }
     var wakeAlarmEnabled by remember(initialSchedule) { mutableStateOf(initialSchedule.wakeAlarmEnabled) }
     var bedtimeHour by remember(initialSchedule) { mutableIntStateOf(initialSchedule.bedtimeHour) }
@@ -345,6 +381,28 @@ fun SleepScheduleSettingsSheet(
     var ringtoneUri by remember(initialSchedule) { mutableStateOf(initialSchedule.ringtoneUri) }
     var ringtoneTitle by remember(initialSchedule) { mutableStateOf(initialSchedule.ringtoneTitle) }
     var vibrate by remember(initialSchedule) { mutableStateOf(initialSchedule.vibrate) }
+    var sleepDndEnabled by remember(initialSchedule) { mutableStateOf(initialSchedule.sleepDndEnabled) }
+    var dndAccessGranted by remember {
+        mutableStateOf(
+            (context.getSystemService(android.content.Context.NOTIFICATION_SERVICE) as? android.app.NotificationManager)
+                ?.isNotificationPolicyAccessGranted == true
+        )
+    }
+
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner, context) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                val nm = context.getSystemService(android.content.Context.NOTIFICATION_SERVICE) as? android.app.NotificationManager
+                val granted = nm?.isNotificationPolicyAccessGranted == true
+                if (granted && !dndAccessGranted) {
+                    sleepDndEnabled = true
+                }
+                dndAccessGranted = granted
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     var pickingBedtime by remember { mutableStateOf(false) }
     var pickingWakeTime by remember { mutableStateOf(false) }
@@ -353,7 +411,7 @@ fun SleepScheduleSettingsSheet(
 
     val draft = remember(
         enabled, wakeAlarmEnabled, bedtimeHour, bedtimeMinute, wakeHour, wakeMinute,
-        remindBefore, repeatMode, weekdaysMask, ringtoneUri, ringtoneTitle, vibrate
+        remindBefore, repeatMode, weekdaysMask, ringtoneUri, ringtoneTitle, vibrate, sleepDndEnabled
     ) {
         initialSchedule.copy(
             enabled = enabled,
@@ -367,13 +425,18 @@ fun SleepScheduleSettingsSheet(
             weekdaysMask = weekdaysMask,
             ringtoneUri = ringtoneUri,
             ringtoneTitle = ringtoneTitle,
-            vibrate = vibrate
+            vibrate = vibrate,
+            sleepDndEnabled = sleepDndEnabled && dndAccessGranted
         )
     }
+
+    val opaqueCardColor = MaterialTheme.colorScheme.surfaceContainerLow
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        dragHandle = null,
+        scrimColor = Color.Black.copy(alpha = 0.62f),
         modifier = Modifier.statusBarsPadding(),
         containerColor = MaterialTheme.colorScheme.surface,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
@@ -381,9 +444,10 @@ fun SleepScheduleSettingsSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.surface)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp),
+                .padding(top = 18.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             // 标题栏
@@ -405,7 +469,7 @@ fun SleepScheduleSettingsSheet(
             // 卡片 1：作息管理总开关 + 起床响铃开关
             Surface(
                 shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                color = opaqueCardColor,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
@@ -465,7 +529,7 @@ fun SleepScheduleSettingsSheet(
             // 卡片 2：就寝与起床时间
             Surface(
                 shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                color = opaqueCardColor,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -551,14 +615,14 @@ fun SleepScheduleSettingsSheet(
                 }
             }
 
-            // 卡片 3：就寝提醒、起床铃声、响铃振动
+            // 卡片 3：就寝提醒（+测试提醒）、起床铃声、响铃振动、睡眠勿扰
             Surface(
                 shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                color = opaqueCardColor,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
-                    // 就寝提醒
+                    // 就寝提醒 + 测试提醒
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -568,11 +632,30 @@ fun SleepScheduleSettingsSheet(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = "就寝提醒",
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = FontWeight.Medium
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "就寝提醒",
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .clickable { onTestBedtimeReminder(draft) }
+                            ) {
+                                Text(
+                                    text = "测试",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 text = draft.bedtimeRemindLabel(),
@@ -644,13 +727,55 @@ fun SleepScheduleSettingsSheet(
                         )
                         Switch(checked = vibrate, onCheckedChange = { vibrate = it })
                     }
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.14f))
+
+                    // 睡眠勿扰
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                            Text(
+                                text = "睡眠勿扰",
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text(
+                                text = if (dndAccessGranted) {
+                                    "就寝自动进入勿扰，起床自动退出"
+                                } else {
+                                    "需授予系统勿扰权限后生效"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = sleepDndEnabled && dndAccessGranted,
+                            onCheckedChange = { checked ->
+                                if (checked && !dndAccessGranted) {
+                                    runCatching {
+                                        context.startActivity(
+                                            android.content.Intent(android.provider.Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
+                                        )
+                                    }
+                                } else {
+                                    sleepDndEnabled = checked
+                                }
+                            }
+                        )
+                    }
                 }
             }
 
             // 卡片 4：重复周期
             Surface(
                 shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                color = opaqueCardColor,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(

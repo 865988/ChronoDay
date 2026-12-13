@@ -48,13 +48,23 @@ object AlarmScheduler {
             .toInstant()
             .toEpochMilli()
 
+        val scheduledDateIso = next.triggerDateTime.toLocalDate().toString()
         val operation = buildTriggerPendingIntent(
             context = context,
             alarm = alarm,
             isSnooze = false,
-            scheduledDateIso = next.triggerDateTime.toLocalDate().toString()
+            scheduledDateIso = scheduledDateIso
         )
         scheduleExactAt(context, triggerAtMillis, operation)
+
+        // 响铃前 30 分钟静默预告通知（带「提前关闭」按钮）
+        val preNoticeAt = triggerAtMillis - PRE_ALARM_LEAD_MS
+        if (preNoticeAt > System.currentTimeMillis() + 60_000L) {
+            val prePi = buildPreAlarmNoticePendingIntent(context, alarm, scheduledDateIso)
+            scheduleExactReminderAt(context, preNoticeAt, prePi)
+        } else {
+            cancelPreAlarmNotice(context, alarm.id)
+        }
         return triggerAtMillis
     }
 
@@ -125,7 +135,26 @@ object AlarmScheduler {
             pi.cancel()
         }
 
+        cancelPreAlarmNotice(context, alarmId)
         cancelSnooze(context, alarmId)
+    }
+
+    fun cancelPreAlarmNotice(context: Context, alarmId: Long) {
+        if (alarmId <= 0L) return
+        val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
+        val intent = Intent(context, AlarmTriggerReceiver::class.java).apply {
+            action = AlarmTriggerReceiver.ACTION_PRE_ALARM_NOTICE
+        }
+        PendingIntent.getBroadcast(
+            context,
+            preNoticeRequestCode(alarmId),
+            intent,
+            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+        )?.let { pi ->
+            am?.cancel(pi)
+            pi.cancel()
+        }
+        AlarmTriggerReceiver.cancelPreAlarmNotification(context, alarmId)
     }
 
     suspend fun rescheduleAllEnabled(context: Context) {
@@ -144,8 +173,9 @@ object AlarmScheduler {
 
     /**
      * 调度「作息闹钟」：
-     * - 起床闹钟走正常精准闹钟通道（全屏响铃 + 铃声 + 贪睡）；
-     * - 就寝提醒走精准定时广播通道，到点发送带声音的通知提醒。
+     * - 起床闹钟走正常精准闹钟通道（全屏响铃 + 铃声 + 贪睡 + 30 分钟前静默预告）；
+     * - 就寝提醒走精准定时广播通道，到点发送带声音的通知提醒；
+     * - 睡眠勿扰（已授权时）在就寝时间自动开启系统勿扰、起床时间自动退出。
      */
     fun scheduleSleepSchedule(
         context: Context,
@@ -174,11 +204,36 @@ object AlarmScheduler {
         } else {
             cancelBedtimeReminder(context)
         }
+
+        // 3. 睡眠勿扰（需用户授予系统勿扰权限）
+        val dndWindow = calc.computeNextSleepDndWindow(schedule, now)
+        if (dndWindow != null) {
+            val (startDt, endDt) = dndWindow
+            val startMs = startDt.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+            val endMs = endDt.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+            if (startMs > System.currentTimeMillis()) {
+                scheduleExactReminderAt(context, startMs, buildSleepDndPendingIntent(context, isStart = true))
+            } else {
+                cancelSleepDndAlarm(context, isStart = true)
+            }
+            if (endMs > System.currentTimeMillis()) {
+                scheduleExactReminderAt(context, endMs, buildSleepDndPendingIntent(context, isStart = false))
+            } else {
+                cancelSleepDndAlarm(context, isStart = false)
+            }
+        } else {
+            cancelSleepDndAlarm(context, isStart = true)
+            cancelSleepDndAlarm(context, isStart = false)
+            AlarmTriggerReceiver.exitSleepDndIfActive(context)
+        }
     }
 
     fun cancelSleepSchedule(context: Context) {
         cancelAlarm(context, com.chronoday.app.domain.model.SleepSchedule.SLEEP_WAKE_ALARM_ID)
         cancelBedtimeReminder(context)
+        cancelSleepDndAlarm(context, isStart = true)
+        cancelSleepDndAlarm(context, isStart = false)
+        AlarmTriggerReceiver.exitSleepDndIfActive(context)
     }
 
     fun cancelBedtimeReminder(context: Context) {
@@ -195,6 +250,56 @@ object AlarmScheduler {
             am.cancel(pi)
             pi.cancel()
         }
+    }
+
+    private fun cancelSleepDndAlarm(context: Context, isStart: Boolean) {
+        val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+        val intent = Intent(context, AlarmTriggerReceiver::class.java).apply {
+            action = if (isStart) AlarmTriggerReceiver.ACTION_SLEEP_DND_START else AlarmTriggerReceiver.ACTION_SLEEP_DND_END
+        }
+        val reqCode = if (isStart) SLEEP_DND_START_REQUEST_CODE else SLEEP_DND_END_REQUEST_CODE
+        PendingIntent.getBroadcast(
+            context,
+            reqCode,
+            intent,
+            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+        )?.let { pi ->
+            am.cancel(pi)
+            pi.cancel()
+        }
+    }
+
+    private fun buildSleepDndPendingIntent(context: Context, isStart: Boolean): PendingIntent {
+        val intent = Intent(context, AlarmTriggerReceiver::class.java).apply {
+            action = if (isStart) AlarmTriggerReceiver.ACTION_SLEEP_DND_START else AlarmTriggerReceiver.ACTION_SLEEP_DND_END
+        }
+        val reqCode = if (isStart) SLEEP_DND_START_REQUEST_CODE else SLEEP_DND_END_REQUEST_CODE
+        return PendingIntent.getBroadcast(
+            context,
+            reqCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
+    private fun buildPreAlarmNoticePendingIntent(
+        context: Context,
+        alarm: AlarmItem,
+        scheduledDateIso: String
+    ): PendingIntent {
+        val intent = Intent(context, AlarmTriggerReceiver::class.java).apply {
+            action = AlarmTriggerReceiver.ACTION_PRE_ALARM_NOTICE
+            putExtra(EXTRA_ALARM_ID, alarm.id)
+            putExtra(EXTRA_ALARM_LABEL, alarm.label)
+            putExtra(EXTRA_ALARM_TIME_TEXT, alarm.formattedTime())
+            putExtra(EXTRA_SCHEDULED_DATE_ISO, scheduledDateIso)
+        }
+        return PendingIntent.getBroadcast(
+            context,
+            preNoticeRequestCode(alarm.id),
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
     }
 
     private fun scheduleExactReminderAt(context: Context, triggerAtMillis: Long, operation: PendingIntent) {
@@ -277,12 +382,17 @@ object AlarmScheduler {
         )
     }
 
+    const val EXTRA_ALARM_TIME_TEXT = "extra_alarm_time_text"
     const val EXTRA_BEDTIME_TEXT = "extra_bedtime_text"
     const val EXTRA_WAKE_TEXT = "extra_wake_text"
     const val EXTRA_SLEEP_DURATION_TEXT = "extra_sleep_duration_text"
     const val EXTRA_BEDTIME_LEAD_MINUTES = "extra_bedtime_lead_minutes"
+    private const val PRE_ALARM_LEAD_MS = 30 * 60_000L
     private const val BEDTIME_REQUEST_CODE = 88001
+    private const val SLEEP_DND_START_REQUEST_CODE = 88010
+    private const val SLEEP_DND_END_REQUEST_CODE = 88011
 
     private fun normalRequestCode(alarmId: Long): Int = (40000 + (alarmId % 20000L)).toInt()
     private fun snoozeRequestCode(alarmId: Long): Int = (60000 + (alarmId % 20000L)).toInt()
+    private fun preNoticeRequestCode(alarmId: Long): Int = (70000 + (alarmId % 15000L)).toInt()
 }

@@ -232,7 +232,12 @@ class AlarmRingingService : Service() {
                         }
                     }
                 }
-                val startVol = if (crescendo) 0.15f else 1.0f
+                val inCall = isInPhoneCall()
+                val startVol = when {
+                    inCall -> 0.14f
+                    crescendo -> 0.15f
+                    else -> 1.0f
+                }
                 setVolume(startVol, startVol)
                 start()
 
@@ -250,17 +255,29 @@ class AlarmRingingService : Service() {
             }
             mediaPlayer = player
 
-            if (crescendo) {
+            // 通话中保持低音量柔和提醒，不执行渐强以免打断通话
+            if (crescendo && !isInPhoneCall()) {
                 crescendoJob = serviceScope.launch {
                     val steps = 25
                     for (i in 1..steps) {
                         delay(1000L)
+                        if (isInPhoneCall()) {
+                            runCatching { player.setVolume(0.14f, 0.14f) }
+                            break
+                        }
                         val vol = (0.15f + 0.85f * (i.toFloat() / steps)).coerceIn(0.15f, 1.0f)
                         runCatching { player.setVolume(vol, vol) }
                     }
                 }
             }
         }
+    }
+
+    private fun isInPhoneCall(): Boolean {
+        val am = getSystemService(Context.AUDIO_SERVICE) as? android.media.AudioManager ?: return false
+        return am.mode == android.media.AudioManager.MODE_IN_CALL ||
+            am.mode == android.media.AudioManager.MODE_IN_COMMUNICATION ||
+            am.mode == android.media.AudioManager.MODE_RINGTONE
     }
 
     private fun stopRingtone() {
@@ -280,7 +297,12 @@ class AlarmRingingService : Service() {
     private fun startVibration() {
         runCatching {
             val vm = getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager ?: return
-            val pattern = longArrayOf(0L, 550L, 450L, 550L, 950L)
+            val pattern = if (isInPhoneCall()) {
+                // 通话中采用柔和短脉冲，不打断交谈
+                longArrayOf(0L, 200L, 900L, 200L, 1400L)
+            } else {
+                longArrayOf(0L, 550L, 450L, 550L, 950L)
+            }
             val effect = VibrationEffect.createWaveform(pattern, 0)
             vm.defaultVibrator.vibrate(effect)
         }

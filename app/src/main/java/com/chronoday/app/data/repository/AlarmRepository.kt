@@ -20,4 +20,23 @@ class AlarmRepository(private val dao: AlarmDao) {
     suspend fun setEnabled(id: Long, enabled: Boolean) = dao.setEnabled(id, enabled)
 
     suspend fun setSkipNextDate(id: Long, dateIso: String?) = dao.setSkipNextDate(id, dateIso)
+
+    suspend fun restore(alarms: List<AlarmItem>, mode: com.chronoday.app.domain.backup.RestoreMode) {
+        if (mode == com.chronoday.app.domain.backup.RestoreMode.OVERWRITE) {
+            dao.getAllOnce().forEach { dao.deleteById(it.id) }
+        }
+        val existing = dao.getAllOnce().map { it.toDomain() }
+        alarms.forEach { incoming ->
+            val duplicate = existing.any {
+                it.hour == incoming.hour &&
+                    it.minute == incoming.minute &&
+                    it.second == incoming.second &&
+                    it.label == incoming.label &&
+                    it.repeatMode == incoming.repeatMode
+            }
+            if (!duplicate) {
+                dao.upsert(AlarmEntity.fromDomain(incoming.copy(id = 0L)))
+            }
+        }
+    }
 }

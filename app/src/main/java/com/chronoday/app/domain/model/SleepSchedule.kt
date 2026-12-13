@@ -26,7 +26,11 @@ data class SleepSchedule(
     val ringtoneTitle: String = "系统默认闹钟",
     val vibrate: Boolean = true,
     val crescendo: Boolean = true,
-    val snoozeMinutes: Int = 10
+    val snoozeMinutes: Int = 10,
+    /** 开启后，在就寝时间自动进入系统勿扰模式，起床时间自动退出 */
+    val sleepDndEnabled: Boolean = false,
+    /** 若设置了「跳过下次」，记录被跳过的起床日期 ISO（同时跳过对应就寝提醒与睡眠勿扰） */
+    val skipNextWakeDateIso: String? = null
 ) {
     fun formattedBedtime(): String = "%02d:%02d".format(bedtimeHour.coerceIn(0, 23), bedtimeMinute.coerceIn(0, 59))
 
@@ -82,7 +86,7 @@ data class SleepSchedule(
         vibrate = vibrate,
         crescendo = crescendo,
         snoozeMinutes = snoozeMinutes,
-        skipNextDateIso = null
+        skipNextDateIso = skipNextWakeDateIso
     )
 
     companion object {

@@ -300,6 +300,8 @@ class SettingsViewModel(
         val cities = container.cityRepository.getAllOnce()
         val notes = container.noteRepository.getAllNotesOnce()
         val customTemplates = container.noteRepository.getAllCustomTemplatesOnce()
+        val alarms = container.alarmRepository.getAllOnce()
+        val sleepSchedule = com.chronoday.app.alarm.SleepScheduleStore.get(container.appContext)
         val prefs = container.preferencesRepository.getPreferencesOnce()
         return container.backupManager.exportToJson(
             anniversaries = anniversaries,
@@ -307,7 +309,9 @@ class SettingsViewModel(
             preferences = prefs,
             includeApiKey = includeApiKey,
             notes = notes,
-            customNoteTemplates = customTemplates
+            customNoteTemplates = customTemplates,
+            alarms = alarms,
+            sleepSchedule = sleepSchedule
         )
     }
 
@@ -320,6 +324,13 @@ class SettingsViewModel(
                     container.cityRepository.restore(payload.cities, mode)
                     container.noteRepository.restoreNotes(payload.notes, mode)
                     container.noteRepository.restoreCustomTemplates(payload.customNoteTemplates, mode)
+                    if (payload.alarms.isNotEmpty() || mode == RestoreMode.OVERWRITE) {
+                        container.alarmRepository.restore(payload.alarms, mode)
+                    }
+                    payload.sleepSchedule?.let { restoredSleep ->
+                        com.chronoday.app.alarm.SleepScheduleStore.save(container.appContext, restoredSleep)
+                    }
+                    com.chronoday.app.alarm.AlarmScheduler.rescheduleAllEnabled(container.appContext)
                     payload.preferences?.let { restoredPrefs ->
                         container.preferencesRepository.applyRestoredPreferences(restoredPrefs)
                         WorkScheduler.scheduleDailyAnniversaryReminder(
@@ -337,7 +348,7 @@ class SettingsViewModel(
                     val modeLabel = if (mode == RestoreMode.OVERWRITE) "覆盖还原" else "合并导入"
                     _uiState.update {
                         it.copy(
-                            statusMessage = "${modeLabel}成功：恢复 ${payload.anniversaries.size} 条纪念日、${payload.notes.size} 条记事、${payload.cities.size} 个城市及全部设置"
+                            statusMessage = "${modeLabel}成功：恢复 ${payload.anniversaries.size} 条纪念日、${payload.notes.size} 条记事、${payload.alarms.size} 个闹钟、作息及全部设置"
                         )
                     }
                 },

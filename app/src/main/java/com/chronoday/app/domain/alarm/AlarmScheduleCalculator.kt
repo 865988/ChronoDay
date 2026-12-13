@@ -177,6 +177,7 @@ class AlarmScheduleCalculator(
      * 计算作息闹钟的下一次「就寝提醒」时间：
      * - 当就寝时间 >= 起床时间（如 23:00 睡、07:30 起），对应起床日前一晚就寝；
      * - 当就寝时间 < 起床时间（如 00:30 睡、08:00 起），对应起床日当天凌晨就寝；
+     * - 若该起床日已被用户「跳过下次」，则同步跳过对应就寝提醒；
      * - 最终再减去用户设定的提前提醒分钟数（如提前 15 分钟）。
      */
     fun computeNextBedtimeReminder(
@@ -188,6 +189,7 @@ class AlarmScheduleCalculator(
         if (virtualWake.repeatMode == AlarmRepeatMode.CUSTOM_WEEKDAYS && virtualWake.weekdaysMask == 0) {
             return null
         }
+        val skipDate = schedule.skipNextWakeDateIso?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
         val bedtime = LocalTime.of(
             schedule.bedtimeHour.coerceIn(0, 23),
             schedule.bedtimeMinute.coerceIn(0, 59)
@@ -202,11 +204,60 @@ class AlarmScheduleCalculator(
         for (offset in 0L..370L) {
             val wakeDate = today.plusDays(offset)
             if (!matchesDate(virtualWake, wakeDate)) continue
+            if (skipDate != null && wakeDate == skipDate) continue
             val bedtimeDate = if (isPreviousEvening) wakeDate.minusDays(1) else wakeDate
             val remindDt = LocalDateTime.of(bedtimeDate, bedtime)
                 .minusMinutes(schedule.bedtimeRemindMinutesBefore.toLong())
             if (remindDt.isAfter(now)) {
                 return remindDt
+            }
+        }
+        return null
+    }
+
+    /**
+     * 计算作息闹钟「未跳过时的下一次起床日期」（用于「跳过下次」操作）。
+     */
+    fun computeRawNextWakeDate(
+        schedule: com.chronoday.app.domain.model.SleepSchedule,
+        now: LocalDateTime = LocalDateTime.now()
+    ): LocalDate? {
+        return computeRawNextTriggerDate(schedule.toVirtualWakeAlarm().copy(skipNextDateIso = null), now)
+    }
+
+    /**
+     * 计算作息「睡眠勿扰」下一次开始与结束时间（Pair<开始时间, 结束时间>）。
+     */
+    fun computeNextSleepDndWindow(
+        schedule: com.chronoday.app.domain.model.SleepSchedule,
+        now: LocalDateTime = LocalDateTime.now()
+    ): Pair<LocalDateTime, LocalDateTime>? {
+        if (!schedule.enabled || !schedule.sleepDndEnabled) return null
+        val virtualWake = schedule.toVirtualWakeAlarm()
+        if (virtualWake.repeatMode == AlarmRepeatMode.CUSTOM_WEEKDAYS && virtualWake.weekdaysMask == 0) {
+            return null
+        }
+        val skipDate = schedule.skipNextWakeDateIso?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+        val bedtime = LocalTime.of(
+            schedule.bedtimeHour.coerceIn(0, 23),
+            schedule.bedtimeMinute.coerceIn(0, 59)
+        )
+        val wakeTime = LocalTime.of(
+            schedule.wakeHour.coerceIn(0, 23),
+            schedule.wakeMinute.coerceIn(0, 59)
+        )
+        val isPreviousEvening = !bedtime.isBefore(wakeTime)
+        val today = now.toLocalDate()
+
+        for (offset in 0L..370L) {
+            val wakeDate = today.plusDays(offset)
+            if (!matchesDate(virtualWake, wakeDate)) continue
+            if (skipDate != null && wakeDate == skipDate) continue
+            val bedtimeDate = if (isPreviousEvening) wakeDate.minusDays(1) else wakeDate
+            val startDt = LocalDateTime.of(bedtimeDate, bedtime)
+            val endDt = LocalDateTime.of(wakeDate, wakeTime)
+            if (endDt.isAfter(now)) {
+                return startDt to endDt
             }
         }
         return null
