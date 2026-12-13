@@ -44,8 +44,19 @@ class CityRepository(
         val existing = dao.getCurrentLocationCity()
         dao.clearDefaultFlag()
         return if (existing != null) {
+            // 同区域（1.5km 内）防降级覆盖保护：若本次定位未拿到中文地址或街道详情，保留原有效名称与详情
+            val sameArea = haversineKm(existing.latitude, existing.longitude, city.latitude, city.longitude) <= 1.5
+            val incomingNameDegraded = city.name.isBlank() || city.name == "当前位置"
+            val existingNameValid = existing.name.isNotBlank() && existing.name != "当前位置"
+            val keepOldName = sameArea && incomingNameDegraded && existingNameValid
+            val keepOldDetail = sameArea && city.locationDetail.isBlank() && existing.locationDetail.isNotBlank()
+
             val updated = city.copy(
                 id = existing.id,
+                name = if (keepOldName) existing.name else city.name,
+                adminArea = if (keepOldName && city.adminArea.isBlank()) existing.adminArea else city.adminArea,
+                qweatherLocationId = city.qweatherLocationId ?: if (sameArea) existing.qweatherLocationId else null,
+                locationDetail = if (keepOldDetail) existing.locationDetail else city.locationDetail,
                 isCurrentLocation = true,
                 isDefault = true,
                 sortOrder = -1
@@ -62,6 +73,17 @@ class CityRepository(
             val id = dao.insert(toInsert.toEntity())
             toInsert.copy(id = id)
         }
+    }
+
+    private fun haversineKm(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
+        val r = 6371.0
+        val dLat = Math.toRadians(lat2 - lat1)
+        val dLon = Math.toRadians(lon2 - lon1)
+        val a = kotlin.math.sin(dLat / 2) * kotlin.math.sin(dLat / 2) +
+            kotlin.math.cos(Math.toRadians(lat1)) * kotlin.math.cos(Math.toRadians(lat2)) *
+            kotlin.math.sin(dLon / 2) * kotlin.math.sin(dLon / 2)
+        val c = 2 * kotlin.math.atan2(kotlin.math.sqrt(a), kotlin.math.sqrt(1 - a))
+        return r * c
     }
 
     suspend fun setDefaultCity(cityId: Long) {

@@ -163,12 +163,17 @@ class DeviceLocationProvider(
     }
 
     /**
-     * 调用百度定位 SDK 单次高精度定位（自动融合 GPS + Wi-Fi + 基站，返回街道、社区/小区 POI 与语义位置）。
+     * 调用百度定位 SDK 高精度定位（自动融合 GPS + Wi-Fi + 基站，返回街道、社区/小区 POI 与语义位置）。
+     * 注意：高精度模式下首帧回调常为无逆地理编码地址的纯 GPS(61) 或离线(66)定位，
+     * 因此启用 1s 轮询，遇到无地址坐标时先暂存并继续等待最多 4 次回调以获取完整中文地址与 POI，拿到后立即停止。
      */
     private suspend fun locateViaBaiduSdk(): BDLocation? = withContext(Dispatchers.Main) {
+        var bestCoordOnly: BDLocation? = null
         val result = withTimeoutOrNull(BAIDU_TIMEOUT_MS) {
             suspendCancellableCoroutine<BDLocation?> { cont ->
                 var client: LocationClient? = null
+                var coordOnlyCount = 0
+                var errorCount = 0
                 runCatching {
                     LocationClient.setAgreePrivacy(true)
                     val lc = LocationClient(context.applicationContext)
@@ -176,7 +181,7 @@ class DeviceLocationProvider(
                     val option = LocationClientOption().apply {
                         locationMode = LocationClientOption.LocationMode.Hight_Accuracy
                         setCoorType("gcj02")
-                        setScanSpan(0)
+                        setScanSpan(1000)
                         setOpenGnss(true)
                         setIsNeedAddress(true)
                         setIsNeedLocationDescribe(true)
@@ -188,20 +193,43 @@ class DeviceLocationProvider(
 
                     val listener = object : BDAbstractLocationListener() {
                         override fun onReceiveLocation(location: BDLocation?) {
-                            lc.unRegisterLocationListener(this)
-                            runCatching { lc.stop() }
-                            val valid = location != null &&
+                            val validCoord = location != null &&
                                 (location.locType == BDLocation.TypeGpsLocation ||
                                     location.locType == BDLocation.TypeNetWorkLocation ||
                                     location.locType == BDLocation.TypeOffLineLocation) &&
                                 location.latitude != 0.0 &&
                                 location.longitude != 0.0 &&
                                 location.latitude != 4.9E-324
-                            if (!valid) {
-                                lastBaiduDiagnostic = formatBaiduError(location?.locType)
+
+                            if (validCoord && location != null) {
+                                val hasAddress = !location.city.isNullOrBlank() ||
+                                    !location.district.isNullOrBlank() ||
+                                    !location.province.isNullOrBlank()
+                                if (hasAddress) {
+                                    lc.unRegisterLocationListener(this)
+                                    runCatching { lc.stop() }
+                                    if (cont.isActive) cont.resume(location)
+                                    return
+                                }
+                                // 仅拿到纯坐标（如首帧 GPS/离线定位），暂存并继续等待逆地理编码结果
+                                bestCoordOnly = location
+                                coordOnlyCount++
+                                if (coordOnlyCount >= MAX_COORD_ONLY_ATTEMPTS) {
+                                    lc.unRegisterLocationListener(this)
+                                    runCatching { lc.stop() }
+                                    if (cont.isActive) cont.resume(bestCoordOnly)
+                                }
+                                return
                             }
-                            if (cont.isActive) {
-                                cont.resume(if (valid) location else null)
+
+                            val locType = location?.locType
+                            lastBaiduDiagnostic = formatBaiduError(locType)
+                            errorCount++
+                            val isFatalError = locType == 167 || locType == 505
+                            if (isFatalError || errorCount >= MAX_TRANSIENT_ERROR_ATTEMPTS) {
+                                lc.unRegisterLocationListener(this)
+                                runCatching { lc.stop() }
+                                if (cont.isActive) cont.resume(bestCoordOnly)
                             }
                         }
                     }
@@ -217,14 +245,15 @@ class DeviceLocationProvider(
                 }.onFailure { err ->
                     lastBaiduDiagnostic = "百度定位异常(${err.javaClass.simpleName})"
                     runCatching { client?.stop() }
-                    if (cont.isActive) cont.resume(null)
+                    if (cont.isActive) cont.resume(bestCoordOnly)
                 }
             }
         }
-        if (result == null && lastBaiduDiagnostic == null) {
+        val finalResult = result ?: bestCoordOnly
+        if (finalResult == null && lastBaiduDiagnostic == null) {
             lastBaiduDiagnostic = "百度定位超时"
         }
-        result
+        finalResult
     }
 
     private fun formatBaiduError(locType: Int?): String = when (locType) {
@@ -245,7 +274,7 @@ class DeviceLocationProvider(
 
         val cityRaw = bd.city.orEmpty().ifBlank { bd.province.orEmpty() }
         val districtRaw = bd.district.orEmpty()
-        val displayName = formatCityDistrict(cityRaw, districtRaw).ifBlank { "当前位置" }
+        val baiduDisplayName = formatCityDistrict(cityRaw, districtRaw)
         val topPoi = bd.poiList?.firstOrNull { !it.name.isNullOrBlank() }?.name.orEmpty()
         val detail = formatCommunityDetail(
             townRaw = bd.town.orEmpty(),
@@ -256,23 +285,29 @@ class DeviceLocationProvider(
             districtRaw = districtRaw
         )
 
-        // 若用户配置了和风天气，顺手查一下官方 LocationID（时光机/天文接口更精准）
-        var qLocationId: String? = null
+        // 若用户配置了和风天气，顺手查一下官方 LocationID（同时在百度仅返回纯坐标时补全中文城市名）
+        var matched: City? = null
         if (prefs.isQWeatherConfigured) {
             val coordQuery = String.format(Locale.US, "%.2f,%.2f", wgsLon, wgsLat)
-            qLocationId = runCatching {
+            matched = runCatching {
                 qWeatherSource.searchCities(coordQuery, prefs.qweatherApiKey, prefs.qweatherApiHost)
-                    .firstOrNull()?.qweatherLocationId
+                    .firstOrNull()
             }.getOrNull()
         }
 
+        val finalName = baiduDisplayName
+            .ifBlank { matched?.name.orEmpty() }
+            .ifBlank { "当前位置" }
+        val finalAdmin = toSimplifiedChinese(bd.province.orEmpty())
+            .ifBlank { matched?.adminArea.orEmpty() }
+
         return City(
-            name = displayName,
-            adminArea = toSimplifiedChinese(bd.province.orEmpty()),
-            country = toSimplifiedChinese(bd.country.orEmpty().ifBlank { "中国" }),
+            name = finalName,
+            adminArea = finalAdmin,
+            country = toSimplifiedChinese(bd.country.orEmpty().ifBlank { matched?.country.orEmpty().ifBlank { "中国" } }),
             latitude = wgsLat,
             longitude = wgsLon,
-            qweatherLocationId = qLocationId,
+            qweatherLocationId = matched?.qweatherLocationId,
             isCurrentLocation = true,
             isDefault = true,
             locationDetail = detail
@@ -281,6 +316,8 @@ class DeviceLocationProvider(
 
     companion object {
         private const val BAIDU_TIMEOUT_MS = 10_000L
+        private const val MAX_COORD_ONLY_ATTEMPTS = 4
+        private const val MAX_TRANSIENT_ERROR_ATTEMPTS = 3
         private const val SYSTEM_TIMEOUT_MS = 5_000L
         private const val SYSTEM_CACHE_MAX_AGE_MS = 10 * 60 * 1000L
 
