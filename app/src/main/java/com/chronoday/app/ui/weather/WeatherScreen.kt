@@ -1049,7 +1049,10 @@ private fun WeatherAlertCard(alert: WeatherAlert) {
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    val tags = listOf(alert.typeName, alert.severity).filter { it.isNotBlank() }
+                    val tags = listOf(
+                        alert.typeName,
+                        formatAlertSeverity(alert.severity)
+                    ).filter { it.isNotBlank() }.distinct()
                     if (tags.isNotEmpty()) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             tags.forEach { tag ->
@@ -1081,6 +1084,21 @@ private fun WeatherAlertCard(alert: WeatherAlert) {
                 }
             }
         )
+    }
+}
+
+private fun formatAlertSeverity(raw: String): String {
+    return when (raw.trim().lowercase()) {
+        "" -> ""
+        "cancel" -> "已解除"
+        "none", "unknown" -> ""
+        "standard" -> "标准"
+        "minor" -> "轻微"
+        "moderate" -> "中等"
+        "major" -> "较重"
+        "severe" -> "严重"
+        "extreme" -> "特别严重"
+        else -> raw.trim()
     }
 }
 
