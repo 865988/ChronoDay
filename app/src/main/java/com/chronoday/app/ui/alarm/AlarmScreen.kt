@@ -97,9 +97,10 @@ fun AlarmScreen(
     var pendingDelete by remember { mutableStateOf<AlarmItem?>(null) }
     var quickTimePickTarget by remember { mutableStateOf<AlarmItem?>(null) }
     var exactAlarmAllowed by remember { mutableStateOf(AlarmScheduler.canScheduleExactAlarms(context)) }
+    var ignoringBatteryOpt by remember { mutableStateOf(isIgnoringBatteryOptimizations(context)) }
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
 
-    // 从系统设置页返回（ON_RESUME）或分屏实时授权时，立即重新检测精准闹钟权限并重调已开启闹钟
+    // 从系统设置页返回（ON_RESUME）或分屏实时授权时，立即重新检测精准闹钟与电池优化权限
     androidx.compose.runtime.DisposableEffect(lifecycleOwner, context) {
         val recheckPermission: () -> Unit = {
             val granted = AlarmScheduler.canScheduleExactAlarms(context)
@@ -107,6 +108,7 @@ fun AlarmScreen(
                 viewModel.onExactAlarmPermissionGranted()
             }
             exactAlarmAllowed = granted
+            ignoringBatteryOpt = isIgnoringBatteryOptimizations(context)
         }
         val lifecycleObserver = androidx.lifecycle.LifecycleEventObserver { _, event ->
             if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
@@ -202,6 +204,51 @@ fun AlarmScreen(
                                     }
                                 ) {
                                     Text("去开启")
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 忽略电池优化 / 后台保活快捷入口（授权后自动隐藏）
+                if (!ignoringBatteryOpt) {
+                    item {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(18.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.78f))
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "忽略电池优化 · 后台保活",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        text = "防止后台查杀导致闹钟不响",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f)
+                                    )
+                                }
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    TextButton(
+                                        onClick = { openAppDetailsSettings(context) }
+                                    ) {
+                                        Text("后台权限")
+                                    }
+                                    TextButton(
+                                        onClick = { requestIgnoreBatteryOptimizations(context) }
+                                    ) {
+                                        Text("去开启")
+                                    }
                                 }
                             }
                         }
@@ -887,6 +934,39 @@ private fun AlarmEditorSheet(
                 ringtoneUri = uri
                 ringtoneTitle = title
                 showRingtonePicker = false
+            }
+        )
+    }
+}
+
+private fun isIgnoringBatteryOptimizations(context: android.content.Context): Boolean {
+    val pm = context.getSystemService(android.content.Context.POWER_SERVICE) as? android.os.PowerManager
+    return pm?.isIgnoringBatteryOptimizations(context.packageName) ?: true
+}
+
+private fun requestIgnoreBatteryOptimizations(context: android.content.Context) {
+    val opened = runCatching {
+        context.startActivity(
+            Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                data = Uri.parse("package:${context.packageName}")
+            }
+        )
+    }.isSuccess
+    if (!opened) {
+        val openedList = runCatching {
+            context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+        }.isSuccess
+        if (!openedList) {
+            openAppDetailsSettings(context)
+        }
+    }
+}
+
+private fun openAppDetailsSettings(context: android.content.Context) {
+    runCatching {
+        context.startActivity(
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                data = Uri.parse("package:${context.packageName}")
             }
         )
     }
