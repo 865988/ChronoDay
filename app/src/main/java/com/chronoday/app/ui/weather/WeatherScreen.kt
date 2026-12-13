@@ -152,6 +152,23 @@ fun WeatherScreen(
         }
     }
 
+    // App 从后台切回前台（ON_RESUME）时自动检查缓存是否超过 20 分钟并静默刷新
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
+        var skippedFirstResume = false
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                if (skippedFirstResume) {
+                    viewModel.onAppResumed()
+                } else {
+                    skippedFirstResume = true
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     // 首次进入首页且尚未授予定位权限时，自动弹出系统定位权限请求
     LaunchedEffect(Unit) {
         if (!autoPermissionRequested) {
@@ -268,7 +285,7 @@ fun WeatherScreen(
             }
 
             PullToRefreshBox(
-                isRefreshing = state.isLoading && state.weather != null,
+                isRefreshing = (state.isLoading || state.isLocating) && state.weather != null,
                 onRefresh = viewModel::refresh,
                 modifier = Modifier.weight(1f)
             ) {

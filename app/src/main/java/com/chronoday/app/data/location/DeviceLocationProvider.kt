@@ -1,8 +1,12 @@
 package com.chronoday.app.data.location
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
+import android.location.Location
+import android.location.LocationManager
+import android.os.CancellationSignal
 import androidx.core.content.ContextCompat
 import com.baidu.location.BDAbstractLocationListener
 import com.baidu.location.BDLocation
@@ -25,9 +29,10 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * 纯百度定位 SDK 高精度定位器：
- * 1. 仅使用百度定位 SDK（融合 Wi-Fi / 基站 / GPS），室内室外秒定并直出「市·区 + 街道·社区/小区 POI」；
- * 2. 自动将百度 GCJ-02 坐标转为标准 WGS-84 经纬度供和风天气 / Open-Meteo 精准查询。
+ * 百度优先 + 系统定位纯坐标兜底高精度定位器：
+ * 1. 主通道：百度定位 SDK（融合 Wi-Fi / 基站 / GPS），室内室外秒定并直出「市·区 + 街道·社区/小区 POI」，自动将 GCJ-02 转为 WGS-84；
+ * 2. 兜底通道：仅当百度定位失败或超时时，使用系统 LocationManager 获取纯 WGS-84 坐标（优先 10 分钟内缓存，其次 5 秒单次定位），
+ *    不依赖国产机型易失效的系统 Geocoder，直接通过和风 GeoAPI 反查中文城市名。
  */
 class DeviceLocationProvider(
     private val context: Context,
@@ -53,12 +58,108 @@ class DeviceLocationProvider(
             return Result.failure(IllegalStateException("未授予位置权限，请允许定位权限或手动搜索城市"))
         }
 
+        // 1. 主通道：百度定位 SDK
         val baiduLoc = locateViaBaiduSdk()
-            ?: return Result.failure(
-                IllegalStateException(lastBaiduDiagnostic ?: "百度定位超时，请检查手机定位开关与网络")
-            )
+        if (baiduLoc != null) {
+            return Result.success(buildCityFromBaiduLocation(baiduLoc, prefs))
+        }
 
-        return Result.success(buildCityFromBaiduLocation(baiduLoc, prefs))
+        // 2. 兜底通道：系统原生 LocationManager 纯坐标定位（仅百度失败/超时时触发）
+        val sysLoc = locateViaSystemCoordinates()
+        if (sysLoc != null) {
+            return Result.success(buildCityFromSystemCoordinates(sysLoc.latitude, sysLoc.longitude, prefs))
+        }
+
+        return Result.failure(
+            IllegalStateException(lastBaiduDiagnostic ?: "定位超时，请检查手机定位开关与网络")
+        )
+    }
+
+    /**
+     * 系统定位纯坐标兜底：优先取 10 分钟内有效缓存坐标，否则请求一次短超时（5 秒）系统融合/网络/GPS 定位。
+     */
+    @SuppressLint("MissingPermission")
+    private suspend fun locateViaSystemCoordinates(): Location? {
+        if (!hasLocationPermission()) return null
+        val lm = context.applicationContext.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
+            ?: return null
+
+        val providers = buildList {
+            if (lm.allProviders.contains(LocationManager.FUSED_PROVIDER)) add(LocationManager.FUSED_PROVIDER)
+            if (lm.allProviders.contains(LocationManager.NETWORK_PROVIDER)) add(LocationManager.NETWORK_PROVIDER)
+            if (lm.allProviders.contains(LocationManager.GPS_PROVIDER)) add(LocationManager.GPS_PROVIDER)
+        }
+        val nowMs = System.currentTimeMillis()
+
+        // 2.1 优先使用 10 分钟内的有效系统缓存位置（毫秒级响应）
+        val freshCached = providers.mapNotNull { provider ->
+            runCatching { lm.getLastKnownLocation(provider) }.getOrNull()
+        }.filter { loc ->
+            loc.latitude != 0.0 && loc.longitude != 0.0 && (nowMs - loc.time) in 0L..SYSTEM_CACHE_MAX_AGE_MS
+        }.maxByOrNull { it.time }
+
+        if (freshCached != null) return freshCached
+
+        // 2.2 触发一次短超时单次系统定位（Android 11+ getCurrentLocation，minSdk 33 原生支持）
+        val activeProvider = providers.firstOrNull { provider ->
+            runCatching { lm.isProviderEnabled(provider) }.getOrDefault(false)
+        } ?: providers.firstOrNull() ?: return null
+
+        val liveLoc = withTimeoutOrNull(SYSTEM_TIMEOUT_MS) {
+            suspendCancellableCoroutine<Location?> { cont ->
+                val signal = CancellationSignal()
+                cont.invokeOnCancellation { signal.cancel() }
+                runCatching {
+                    lm.getCurrentLocation(
+                        activeProvider,
+                        signal,
+                        context.mainExecutor
+                    ) { loc ->
+                        if (cont.isActive) {
+                            val valid = loc != null && loc.latitude != 0.0 && loc.longitude != 0.0
+                            cont.resume(if (valid) loc else null)
+                        }
+                    }
+                }.onFailure {
+                    if (cont.isActive) cont.resume(null)
+                }
+            }
+        }
+        if (liveLoc != null) return liveLoc
+
+        // 2.3 实在超时时，若有任意历史缓存坐标也作为最后兜底
+        return providers.mapNotNull { provider ->
+            runCatching { lm.getLastKnownLocation(provider) }.getOrNull()
+        }.filter { it.latitude != 0.0 && it.longitude != 0.0 }.maxByOrNull { it.time }
+    }
+
+    /**
+     * 系统纯 WGS-84 坐标组装 City：不走国产机型易失效的系统 Geocoder，直接用和风 GeoAPI 反查中文城市名与 LocationID。
+     */
+    private suspend fun buildCityFromSystemCoordinates(
+        wgsLat: Double,
+        wgsLon: Double,
+        prefs: UserPreferences
+    ): City {
+        var matched: City? = null
+        if (prefs.isQWeatherConfigured) {
+            val coordQuery = String.format(Locale.US, "%.2f,%.2f", wgsLon, wgsLat)
+            matched = runCatching {
+                qWeatherSource.searchCities(coordQuery, prefs.qweatherApiKey, prefs.qweatherApiHost).firstOrNull()
+            }.getOrNull()
+        }
+
+        return City(
+            name = matched?.name?.ifBlank { "当前位置" } ?: "当前位置",
+            adminArea = matched?.adminArea.orEmpty(),
+            country = matched?.country?.ifBlank { "中国" } ?: "中国",
+            latitude = wgsLat,
+            longitude = wgsLon,
+            qweatherLocationId = matched?.qweatherLocationId,
+            isCurrentLocation = true,
+            isDefault = true,
+            locationDetail = ""
+        )
     }
 
     /**
@@ -180,6 +281,8 @@ class DeviceLocationProvider(
 
     companion object {
         private const val BAIDU_TIMEOUT_MS = 10_000L
+        private const val SYSTEM_TIMEOUT_MS = 5_000L
+        private const val SYSTEM_CACHE_MAX_AGE_MS = 10 * 60 * 1000L
 
         private val TRADITIONAL_TO_SIMPLIFIED: Map<Char, Char> = mapOf(
             '區' to '区', '縣' to '县', '鄉' to '乡', '鎮' to '镇', '島' to '岛',

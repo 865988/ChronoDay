@@ -128,7 +128,30 @@ class WeatherViewModel(
 
     fun refresh() {
         val city = _uiState.value.selectedCity ?: return
-        loadWeather(city, forceRefresh = true)
+        if (city.isCurrentLocation && container.locationProvider.hasLocationPermission()) {
+            // 定位城市页下拉刷新时联动静默重新定位；定位失败则自动回退用原坐标刷新天气
+            locateCurrentCity(silent = true)
+        } else {
+            loadWeather(city, forceRefresh = true)
+        }
+    }
+
+    /**
+     * App 从后台切回前台（ON_RESUME）时自动检查当前城市缓存是否超过 20 分钟，过期则静默刷新。
+     */
+    fun onAppResumed() {
+        val state = _uiState.value
+        if (state.isLoading || state.isLocating) return
+        val city = state.selectedCity ?: return
+        val currentWeather = state.weatherByCityId[city.id] ?: state.weather
+        val ageMs = if (currentWeather != null) {
+            System.currentTimeMillis() - currentWeather.updatedAtEpochMs
+        } else {
+            Long.MAX_VALUE
+        }
+        if (ageMs >= AUTO_REFRESH_TTL_MS) {
+            refresh()
+        }
     }
 
     fun locateCurrentCity(silent: Boolean = false) {
@@ -385,6 +408,8 @@ class WeatherViewModel(
     }
 
     companion object {
+        private const val AUTO_REFRESH_TTL_MS = 20 * 60 * 1000L
+
         fun factory(container: AppContainer): ViewModelProvider.Factory =
             object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
