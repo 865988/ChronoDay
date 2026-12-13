@@ -773,14 +773,14 @@ private fun WeatherHeroCard(
                     )
                 }
 
-                // 右上角天气主图标，与背景太阳/月亮/云雾动效精准呼应
-                Icon(
-                    imageVector = weather.current.condition.toIcon(weather.current.isDay),
-                    contentDescription = weather.current.conditionText,
-                    tint = Color.White,
+                // 右上角彩色立体动态天气主图标，与背景太阳/月亮/云雾/雨雪动效精准呼应
+                com.chronoday.app.ui.components.AnimatedWeatherHeroIcon(
+                    condition = weather.current.condition,
+                    isDay = weather.current.isDay,
+                    animate = animationEnabled,
                     modifier = Modifier
-                        .padding(top = 4.dp)
-                        .size(74.dp)
+                        .padding(top = 2.dp)
+                        .size(84.dp)
                 )
             }
 

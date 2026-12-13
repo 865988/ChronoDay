@@ -4,18 +4,17 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.DirectionsRun
 import androidx.compose.material.icons.rounded.AcUnit
 import androidx.compose.material.icons.rounded.Air
-import androidx.compose.material.icons.rounded.BlurOn
 import androidx.compose.material.icons.rounded.Checkroom
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.FilterDrama
-import androidx.compose.material.icons.rounded.Grain
 import androidx.compose.material.icons.rounded.HealthAndSafety
 import androidx.compose.material.icons.rounded.NightlightRound
 import androidx.compose.material.icons.rounded.SentimentSatisfied
 import androidx.compose.material.icons.rounded.Spa
 import androidx.compose.material.icons.rounded.Thunderstorm
 import androidx.compose.material.icons.rounded.WaterDrop
+import androidx.compose.material.icons.rounded.Waves
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -31,8 +30,8 @@ fun WeatherCondition.toIcon(isDay: Boolean = true): ImageVector = when (this) {
     WeatherCondition.CLEAR -> if (isDay) Icons.Rounded.WbSunny else Icons.Rounded.NightlightRound
     WeatherCondition.PARTLY_CLOUDY -> Icons.Rounded.FilterDrama
     WeatherCondition.CLOUDY -> Icons.Rounded.Cloud
-    WeatherCondition.FOG -> Icons.Rounded.BlurOn
-    WeatherCondition.DRIZZLE -> Icons.Rounded.Grain
+    WeatherCondition.FOG -> Icons.Rounded.Waves
+    WeatherCondition.DRIZZLE -> Icons.Rounded.WaterDrop
     WeatherCondition.RAIN, WeatherCondition.HEAVY_RAIN -> Icons.Rounded.WaterDrop
     WeatherCondition.THUNDERSTORM -> Icons.Rounded.Thunderstorm
     WeatherCondition.SNOW -> Icons.Rounded.AcUnit
