@@ -17,11 +17,14 @@ class WidgetRefreshWorker(
         val app = applicationContext as? ChronoDayApplication ?: return Result.success()
         val container = app.container
         val forceRefresh = inputData.getBoolean(KEY_FORCE_REFRESH, false)
-        runCatching {
-            val defaultCity = container.cityRepository.getDefaultCityOrNull()
-            if (defaultCity != null) {
-                val prefs = container.preferencesRepository.getPreferencesOnce()
-                container.weatherRepository.getWeather(defaultCity, prefs, forceRefresh = forceRefresh)
+        val isNightQuietHours = java.time.LocalTime.now().hour in 0..5
+        if (forceRefresh || !isNightQuietHours) {
+            runCatching {
+                val defaultCity = container.cityRepository.getDefaultCityOrNull()
+                if (defaultCity != null) {
+                    val prefs = container.preferencesRepository.getPreferencesOnce()
+                    container.weatherRepository.getWeather(defaultCity, prefs, forceRefresh = forceRefresh)
+                }
             }
         }
         runCatching { AnniversaryWidget().updateAll(applicationContext) }

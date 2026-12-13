@@ -63,7 +63,14 @@ class WeatherRepository(
             return Result.success(cached)
         }
 
-        val remoteResult = fetchFromRemote(city, prefs)
+        val sameDayQWeatherCache = cached?.takeIf {
+            it.providerName == "和风天气" &&
+                java.time.Instant.ofEpochMilli(it.updatedAtEpochMs)
+                    .atZone(java.time.ZoneId.systemDefault())
+                    .toLocalDate() == java.time.LocalDate.now()
+        }
+
+        val remoteResult = fetchFromRemote(city, prefs, sameDayQWeatherCache)
         return remoteResult.fold(
             onSuccess = { fresh ->
                 if (city.id > 0L) {
@@ -115,10 +122,19 @@ class WeatherRepository(
         return qWeatherSource.fetchHistoricalDay(city, date, prefs.qweatherApiKey, prefs.qweatherApiHost)
     }
 
-    private suspend fun fetchFromRemote(city: City, prefs: UserPreferences): Result<WeatherBundle> {
+    private suspend fun fetchFromRemote(
+        city: City,
+        prefs: UserPreferences,
+        sameDayQWeatherCache: WeatherBundle? = null
+    ): Result<WeatherBundle> {
         if (prefs.isQWeatherConfigured) {
             val qResult = runCatching {
-                qWeatherSource.fetchWeather(city, prefs.qweatherApiKey, prefs.qweatherApiHost)
+                qWeatherSource.fetchWeather(
+                    city = city,
+                    apiKey = prefs.qweatherApiKey,
+                    apiHost = prefs.qweatherApiHost,
+                    sameDayCache = sameDayQWeatherCache
+                )
             }
             if (qResult.isSuccess) return qResult
             // 和风天气请求失败时自动降级到 Open-Meteo

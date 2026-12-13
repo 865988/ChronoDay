@@ -21,7 +21,12 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 interface QWeatherRemoteSource {
-    suspend fun fetchWeather(city: City, apiKey: String, apiHost: String): WeatherBundle
+    suspend fun fetchWeather(
+        city: City,
+        apiKey: String,
+        apiHost: String,
+        sameDayCache: WeatherBundle? = null
+    ): WeatherBundle
     suspend fun searchCities(keyword: String, apiKey: String, apiHost: String): List<City>
     suspend fun testConnection(apiKey: String, apiHost: String): Result<String>
     suspend fun fetchHistoricalDay(
@@ -32,14 +37,24 @@ interface QWeatherRemoteSource {
     ): Result<HistoricalDayWeather> = Result.failure(UnsupportedOperationException("不支持历史天气查询"))
 }
 
+private data class DailyStaticCacheEntry(
+    val dateYmd: String,
+    val astronomy: AstronomyInfo?,
+    val yesterdayComparison: com.chronoday.app.domain.model.YesterdayComparison?,
+    val lifeIndices: List<LifeIndex>
+)
+
 class QWeatherDataSource(
     private val api: QWeatherApi
 ) : QWeatherRemoteSource {
 
+    private val dailyStaticCache = java.util.concurrent.ConcurrentHashMap<String, DailyStaticCacheEntry>()
+
     override suspend fun fetchWeather(
         city: City,
         apiKey: String,
-        apiHost: String
+        apiHost: String,
+        sameDayCache: WeatherBundle?
     ): WeatherBundle = coroutineScope {
         val baseUrl = normalizeHost(apiHost)
         val lonLat = String.format(Locale.US, "%.2f,%.2f", city.longitude, city.latitude)
@@ -48,6 +63,18 @@ class QWeatherDataSource(
         val locParam = city.qweatherLocationId?.takeIf { it.isNotBlank() } ?: lonLat
         val todayYmd = LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE)
         val yesterdayYmd = LocalDate.now().minusDays(1).format(DateTimeFormatter.BASIC_ISO_DATE)
+
+        // 当日低频变化数据（日出日落、月出月落、昨日对比、生活指数）按天缓存，同一天后续刷新跳过重复请求
+        val dailyCacheKey = "$locParam|$todayYmd"
+        val memEntry = dailyStaticCache[dailyCacheKey]
+        val cachedAstronomy = memEntry?.astronomy ?: sameDayCache?.astronomy
+        val hasCachedSun = !cachedAstronomy?.sunrise.isNullOrBlank() && !cachedAstronomy?.sunset.isNullOrBlank()
+        val hasCachedMoon = !cachedAstronomy?.moonrise.isNullOrBlank() ||
+            !cachedAstronomy?.moonset.isNullOrBlank() ||
+            !cachedAstronomy?.moonPhase.isNullOrBlank()
+        val cachedYesterday = memEntry?.yesterdayComparison ?: sameDayCache?.yesterdayComparison
+        val cachedIndices = memEntry?.lifeIndices?.takeIf { it.isNotEmpty() }
+            ?: sameDayCache?.lifeIndices?.takeIf { it.isNotEmpty() }
 
         val nowDeferred = async { api.getWeatherNow("$baseUrl/v7/weather/now", apiKey, locParam) }
         val hourlyDeferred = async {
@@ -67,18 +94,31 @@ class QWeatherDataSource(
             // 仅在 v1 不可用时作为后备
             null as QWeatherAirResponse?
         }
-        val sunDeferred = async { runCatching { api.getAstronomySun("$baseUrl/v7/astronomy/sun", apiKey, locParam, todayYmd) }.getOrNull() }
-        val moonDeferred = async { runCatching { api.getAstronomyMoon("$baseUrl/v7/astronomy/moon", apiKey, locParam, todayYmd) }.getOrNull() }
+        val sunDeferred = async {
+            if (hasCachedSun) null
+            else runCatching { api.getAstronomySun("$baseUrl/v7/astronomy/sun", apiKey, locParam, todayYmd) }.getOrNull()
+        }
+        val moonDeferred = async {
+            if (hasCachedMoon) null
+            else runCatching { api.getAstronomyMoon("$baseUrl/v7/astronomy/moon", apiKey, locParam, todayYmd) }.getOrNull()
+        }
         val historyDeferred = async {
-            val histLoc = city.qweatherLocationId?.takeIf { it.isNotBlank() }
-                ?: resolveLocationId(baseUrl, apiKey, lonLat)
-            if (histLoc != null) {
-                runCatching { api.getHistoricalWeather("$baseUrl/v7/historical/weather", apiKey, histLoc, yesterdayYmd) }.getOrNull()
-            } else {
+            if (cachedYesterday != null) {
                 null
+            } else {
+                val histLoc = city.qweatherLocationId?.takeIf { it.isNotBlank() }
+                    ?: resolveLocationId(baseUrl, apiKey, lonLat)
+                if (histLoc != null) {
+                    runCatching { api.getHistoricalWeather("$baseUrl/v7/historical/weather", apiKey, histLoc, yesterdayYmd) }.getOrNull()
+                } else {
+                    null
+                }
             }
         }
-        val indicesDeferred = async { runCatching { api.getIndices1d("$baseUrl/v7/indices/1d", apiKey, locParam) }.getOrNull() }
+        val indicesDeferred = async {
+            if (cachedIndices != null) null
+            else runCatching { api.getIndices1d("$baseUrl/v7/indices/1d", apiKey, locParam) }.getOrNull()
+        }
         val alertV1Deferred = async { runCatching { api.getWeatherAlertV1("$baseUrl/weatheralert/v1/current/$latStr/$lonStr", apiKey) }.getOrNull() }
 
         val nowResp = nowDeferred.await()
@@ -95,7 +135,7 @@ class QWeatherDataSource(
         val sunResp = sunDeferred.await()?.takeIf { it.code == "200" }
         val moonResp = moonDeferred.await()?.takeIf { it.code == "200" }
         val historyDaily = historyDeferred.await()?.takeIf { it.code == "200" }?.weatherDaily
-        val indicesList = indicesDeferred.await()?.takeIf { it.code == "200" }?.daily.orEmpty()
+        val fetchedIndicesList = indicesDeferred.await()?.takeIf { it.code == "200" }?.daily.orEmpty()
         val alertV1 = alertV1Deferred.await()
 
         val airQuality = mapAirQualityV1(airV1, airDailyV1) ?: run {
@@ -141,7 +181,7 @@ class QWeatherDataSource(
         }
 
         val firstDaily = dailyList.firstOrNull()
-        val yesterdayComparison = if (historyDaily != null && firstDaily != null) {
+        val yesterdayComparison = cachedYesterday ?: if (historyDaily != null && firstDaily != null) {
             val yMax = historyDaily.tempMax.toDoubleOrNull()
             val yMin = historyDaily.tempMin.toDoubleOrNull()
             val tMax = firstDaily.tempMax.toDoubleOrNull()
@@ -162,13 +202,40 @@ class QWeatherDataSource(
             } else null
         } else null
         val astronomy = AstronomyInfo(
-            sunrise = extractHourMinute(sunResp?.sunrise) ?: firstDaily?.sunrise,
-            sunset = extractHourMinute(sunResp?.sunset) ?: firstDaily?.sunset,
-            moonrise = extractHourMinute(moonResp?.moonrise) ?: firstDaily?.moonrise,
-            moonset = extractHourMinute(moonResp?.moonset) ?: firstDaily?.moonset,
-            moonPhase = moonResp?.moonPhase?.firstOrNull()?.name?.takeIf { it.isNotBlank() }
+            sunrise = cachedAstronomy?.sunrise?.takeIf { it.isNotBlank() }
+                ?: extractHourMinute(sunResp?.sunrise)
+                ?: firstDaily?.sunrise,
+            sunset = cachedAstronomy?.sunset?.takeIf { it.isNotBlank() }
+                ?: extractHourMinute(sunResp?.sunset)
+                ?: firstDaily?.sunset,
+            moonrise = cachedAstronomy?.moonrise?.takeIf { it.isNotBlank() }
+                ?: extractHourMinute(moonResp?.moonrise)
+                ?: firstDaily?.moonrise,
+            moonset = cachedAstronomy?.moonset?.takeIf { it.isNotBlank() }
+                ?: extractHourMinute(moonResp?.moonset)
+                ?: firstDaily?.moonset,
+            moonPhase = cachedAstronomy?.moonPhase?.takeIf { it.isNotBlank() }
+                ?: moonResp?.moonPhase?.firstOrNull()?.name?.takeIf { it.isNotBlank() }
                 ?: firstDaily?.moonPhase
         ).takeIf { !it.sunrise.isNullOrBlank() || !it.sunset.isNullOrBlank() || !it.moonPhase.isNullOrBlank() }
+
+        val resolvedLifeIndices = cachedIndices ?: fetchedIndicesList.map {
+            LifeIndex(
+                type = it.type,
+                name = it.name,
+                category = it.category,
+                description = it.text
+            )
+        }
+
+        // 写入当日静态数据缓存并清理过往日期键
+        dailyStaticCache.entries.removeIf { it.value.dateYmd != todayYmd }
+        dailyStaticCache[dailyCacheKey] = DailyStaticCacheEntry(
+            dateYmd = todayYmd,
+            astronomy = astronomy,
+            yesterdayComparison = yesterdayComparison,
+            lifeIndices = resolvedLifeIndices
+        )
 
         val minutely = minutelyResp?.takeIf { it.summary.isNotBlank() || it.minutely.isNotEmpty() }?.let { m ->
             MinutelyPrecip(
@@ -246,14 +313,7 @@ class QWeatherDataSource(
             minutelyPrecip = minutely,
             astronomy = astronomy,
             yesterdayComparison = yesterdayComparison,
-            lifeIndices = indicesList.map {
-                LifeIndex(
-                    type = it.type,
-                    name = it.name,
-                    category = it.category,
-                    description = it.text
-                )
-            },
+            lifeIndices = resolvedLifeIndices,
             alerts = alerts,
             isFromCache = false
         )
