@@ -98,10 +98,11 @@ fun AlarmScreen(
     var quickTimePickTarget by remember { mutableStateOf<AlarmItem?>(null) }
     var exactAlarmAllowed by remember { mutableStateOf(AlarmScheduler.canScheduleExactAlarms(context)) }
     var ignoringBatteryOpt by remember { mutableStateOf(isIgnoringBatteryOptimizations(context)) }
+    var autoStartDone by remember { mutableStateOf(!needsOemAutoStartPermission() || isAutoStartConfirmed(context)) }
     var permHintDismissed by remember { mutableStateOf(false) }
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
 
-    // 从系统设置页返回（ON_RESUME）或分屏实时授权时，立即重新检测精准闹钟与电池优化权限
+    // 从系统设置页返回（ON_RESUME）或分屏实时授权时，立即重新检测各项权限状态
     androidx.compose.runtime.DisposableEffect(lifecycleOwner, context) {
         val recheckPermission: () -> Unit = {
             val granted = AlarmScheduler.canScheduleExactAlarms(context)
@@ -110,6 +111,7 @@ fun AlarmScreen(
             }
             exactAlarmAllowed = granted
             ignoringBatteryOpt = isIgnoringBatteryOptimizations(context)
+            autoStartDone = !needsOemAutoStartPermission() || isAutoStartConfirmed(context)
         }
         val lifecycleObserver = androidx.lifecycle.LifecycleEventObserver { _, event ->
             if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
@@ -165,8 +167,8 @@ fun AlarmScreen(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // 柔和的响铃保障小贴士（合并精准闹铃与电池优化，授权后自动消失，亦可随手收起）
-                if (!permHintDismissed && (!exactAlarmAllowed || !ignoringBatteryOpt)) {
+                // 柔和的响铃保障小贴士（1/2/3 各占一行，按钮统一显示「开启」，全部完成后自动隐藏）
+                if (!permHintDismissed && (!exactAlarmAllowed || !ignoringBatteryOpt || !autoStartDone)) {
                     item {
                         Card(
                             modifier = Modifier.fillMaxWidth(),
@@ -180,7 +182,7 @@ fun AlarmScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = 14.dp, vertical = 12.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -218,84 +220,35 @@ fun AlarmScreen(
                                 }
 
                                 if (!exactAlarmAllowed) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Text(
-                                            text = "精准闹铃权限 · 避免息屏延迟",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                        Surface(
-                                            onClick = {
-                                                runCatching {
-                                                    context.startActivity(
-                                                        Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
-                                                            data = Uri.parse("package:${context.packageName}")
-                                                        }
-                                                    )
-                                                }
-                                            },
-                                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
-                                            shape = RoundedCornerShape(50)
-                                        ) {
-                                            Text(
-                                                text = "开启",
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = MaterialTheme.colorScheme.primary,
-                                                fontWeight = FontWeight.SemiBold,
-                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
-                                            )
+                                    PermissionGuideRow(
+                                        label = "1. 精准闹铃权限",
+                                        onEnable = {
+                                            runCatching {
+                                                context.startActivity(
+                                                    Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
+                                                        data = Uri.parse("package:${context.packageName}")
+                                                    }
+                                                )
+                                            }
                                         }
-                                    }
+                                    )
                                 }
 
                                 if (!ignoringBatteryOpt) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Text(
-                                            text = "忽略电池优化与后台自启",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                        Row(
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Surface(
-                                                onClick = { openAppDetailsSettings(context) },
-                                                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.7f),
-                                                shape = RoundedCornerShape(50)
-                                            ) {
-                                                Text(
-                                                    text = "应用设置",
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                                                )
-                                            }
-                                            Surface(
-                                                onClick = { requestIgnoreBatteryOptimizations(context) },
-                                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
-                                                shape = RoundedCornerShape(50)
-                                            ) {
-                                                Text(
-                                                    text = "开启",
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    color = MaterialTheme.colorScheme.primary,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
-                                                )
-                                            }
+                                    PermissionGuideRow(
+                                        label = "2. 忽略电池优化",
+                                        onEnable = { requestIgnoreBatteryOptimizations(context) }
+                                    )
+                                }
+
+                                if (!autoStartDone) {
+                                    PermissionGuideRow(
+                                        label = "3. 后台自启动",
+                                        onEnable = {
+                                            markAutoStartConfirmed(context)
+                                            openOemAutoStartSettings(context)
                                         }
-                                    }
+                                    )
                                 }
                             }
                         }
@@ -1008,9 +961,62 @@ private fun AlarmEditorSheet(
     }
 }
 
+private const val PREF_ALARM_PERM = "alarm_permission_prefs"
+private const val KEY_AUTOSTART_CONFIRMED = "autostart_confirmed"
+
+@Composable
+private fun PermissionGuideRow(
+    label: String,
+    onEnable: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f)
+        )
+        Surface(
+            onClick = onEnable,
+            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
+            shape = RoundedCornerShape(50)
+        ) {
+            Text(
+                text = "开启",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+            )
+        }
+    }
+}
+
 private fun isIgnoringBatteryOptimizations(context: android.content.Context): Boolean {
     val pm = context.getSystemService(android.content.Context.POWER_SERVICE) as? android.os.PowerManager
     return pm?.isIgnoringBatteryOptimizations(context.packageName) ?: true
+}
+
+private fun needsOemAutoStartPermission(): Boolean {
+    val brand = "${android.os.Build.MANUFACTURER} ${android.os.Build.BRAND}".lowercase()
+    return listOf("xiaomi", "redmi", "poco", "oppo", "oneplus", "realme", "vivo", "iqoo", "huawei", "honor", "meizu")
+        .any { brand.contains(it) }
+}
+
+private fun isAutoStartConfirmed(context: android.content.Context): Boolean {
+    return context.getSharedPreferences(PREF_ALARM_PERM, android.content.Context.MODE_PRIVATE)
+        .getBoolean(KEY_AUTOSTART_CONFIRMED, false)
+}
+
+private fun markAutoStartConfirmed(context: android.content.Context) {
+    context.getSharedPreferences(PREF_ALARM_PERM, android.content.Context.MODE_PRIVATE)
+        .edit()
+        .putBoolean(KEY_AUTOSTART_CONFIRMED, true)
+        .apply()
 }
 
 private fun requestIgnoreBatteryOptimizations(context: android.content.Context) {
@@ -1029,6 +1035,53 @@ private fun requestIgnoreBatteryOptimizations(context: android.content.Context) 
             openAppDetailsSettings(context)
         }
     }
+}
+
+/**
+ * 后台按手机品牌智能匹配国产 ROM 自启动管理页一键直达，失败自动兜底跳转应用详情页。
+ */
+private fun openOemAutoStartSettings(context: android.content.Context) {
+    val brand = "${android.os.Build.MANUFACTURER} ${android.os.Build.BRAND}".lowercase()
+    val candidates: List<Pair<String, String>> = when {
+        brand.contains("xiaomi") || brand.contains("redmi") || brand.contains("poco") -> listOf(
+            "com.miui.securitycenter" to "com.miui.permcenter.autostart.AutoStartManagementActivity"
+        )
+        brand.contains("oppo") || brand.contains("oneplus") || brand.contains("realme") -> listOf(
+            "com.oplus.safecenter" to "com.oplus.safecenter.permission.startup.StartupAppListActivity",
+            "com.coloros.safecenter" to "com.coloros.safecenter.permission.startup.StartupAppListActivity",
+            "com.coloros.safecenter" to "com.coloros.safecenter.startupapp.StartupAppListActivity",
+            "com.oppo.safe" to "com.oppo.safe.permission.startup.StartupAppListActivity"
+        )
+        brand.contains("vivo") || brand.contains("iqoo") -> listOf(
+            "com.vivo.permissionmanager" to "com.vivo.permissionmanager.activity.BgStartUpManagerActivity",
+            "com.iqoo.secure" to "com.iqoo.secure.ui.phoneoptimize.BgStartUpManager",
+            "com.iqoo.secure" to "com.iqoo.secure.ui.phoneoptimize.AddWhiteListActivity"
+        )
+        brand.contains("huawei") || brand.contains("honor") -> listOf(
+            "com.hihonor.systemmanager" to "com.hihonor.systemmanager.startupmgr.ui.StartupNormalAppListActivity",
+            "com.huawei.systemmanager" to "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity",
+            "com.huawei.systemmanager" to "com.huawei.systemmanager.optimize.process.ProtectActivity"
+        )
+        brand.contains("meizu") -> listOf(
+            "com.meizu.safe" to "com.meizu.safe.security.SHOW_APPSEC"
+        )
+        else -> emptyList()
+    }
+
+    for ((pkg, cls) in candidates) {
+        val launched = runCatching {
+            val intent = Intent().apply {
+                component = android.content.ComponentName(pkg, cls)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                if (pkg == "com.meizu.safe") {
+                    putExtra("packageName", context.packageName)
+                }
+            }
+            context.startActivity(intent)
+        }.isSuccess
+        if (launched) return
+    }
+    openAppDetailsSettings(context)
 }
 
 private fun openAppDetailsSettings(context: android.content.Context) {
