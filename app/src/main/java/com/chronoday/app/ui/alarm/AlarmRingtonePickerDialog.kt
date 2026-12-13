@@ -158,29 +158,54 @@ fun AlarmRingtonePickerDialog(
         val pkg = context.packageName
         listOf(
             RingtoneOption(
-                uri = "android.resource://$pkg/${com.chronoday.app.R.raw.alarm_morning_chime}",
-                title = "晨光风铃",
-                subtitle = "内置精选"
+                uri = "android.resource://$pkg/${com.chronoday.app.R.raw.alarm_classical_morning}",
+                title = "晨曲 · 格里格",
+                subtitle = "经典古典"
             ),
             RingtoneOption(
-                uri = "android.resource://$pkg/${com.chronoday.app.R.raw.alarm_radar_classic}",
-                title = "经典雷达",
-                subtitle = "内置精选"
+                uri = "android.resource://$pkg/${com.chronoday.app.R.raw.alarm_classical_canon}",
+                title = "卡农 · 钢琴版",
+                subtitle = "经典古典"
             ),
             RingtoneOption(
-                uri = "android.resource://$pkg/${com.chronoday.app.R.raw.alarm_forest_birds}",
-                title = "林间鸟鸣",
-                subtitle = "内置精选"
+                uri = "android.resource://$pkg/${com.chronoday.app.R.raw.alarm_piano_dawn_light}",
+                title = "微光清晨",
+                subtitle = "温柔钢琴"
             ),
             RingtoneOption(
-                uri = "android.resource://$pkg/${com.chronoday.app.R.raw.alarm_piano_dawn}",
-                title = "拂晓钢琴",
-                subtitle = "内置精选"
+                uri = "android.resource://$pkg/${com.chronoday.app.R.raw.alarm_piano_cloud_walk}",
+                title = "云端漫步",
+                subtitle = "温柔钢琴"
             ),
             RingtoneOption(
-                uri = "android.resource://$pkg/${com.chronoday.app.R.raw.alarm_crisp_digital}",
-                title = "清脆电子",
-                subtitle = "内置精选"
+                uri = "android.resource://$pkg/${com.chronoday.app.R.raw.alarm_guitar_sunlight}",
+                title = "窗台阳光",
+                subtitle = "木吉他指弹"
+            ),
+            RingtoneOption(
+                uri = "android.resource://$pkg/${com.chronoday.app.R.raw.alarm_guitar_breeze}",
+                title = "午后微风",
+                subtitle = "木吉他指弹"
+            ),
+            RingtoneOption(
+                uri = "android.resource://$pkg/${com.chronoday.app.R.raw.alarm_musicbox_starlight}",
+                title = "星光八音盒",
+                subtitle = "空灵八音盒"
+            ),
+            RingtoneOption(
+                uri = "android.resource://$pkg/${com.chronoday.app.R.raw.alarm_harp_morning_dew}",
+                title = "晨露竖琴",
+                subtitle = "空灵竖琴"
+            ),
+            RingtoneOption(
+                uri = "android.resource://$pkg/${com.chronoday.app.R.raw.alarm_rhythm_marimba}",
+                title = "活力马林巴",
+                subtitle = "活力节奏"
+            ),
+            RingtoneOption(
+                uri = "android.resource://$pkg/${com.chronoday.app.R.raw.alarm_rhythm_morning_jazz}",
+                title = "早安轻爵士",
+                subtitle = "活力节奏"
             )
         )
     }
