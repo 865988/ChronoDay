@@ -32,10 +32,42 @@ data class AppReleaseInfo(
     val releaseNotes: String,
     val htmlUrl: String,
     val apkDownloadUrl: String?,
+    val proxyDownloadUrl: String?,
     val apkFileName: String?,
     val apkSizeBytes: Long,
     val remoteBuildNumber: Int?
-)
+) {
+    /** 优先返回国内加速代理下载链接，回退至 GitHub 直连或 Release 页面 */
+    fun bestDownloadUrl(preferProxy: Boolean = true): String {
+        return if (preferProxy) {
+            proxyDownloadUrl?.takeIf { it.isNotBlank() }
+                ?: apkDownloadUrl?.takeIf { it.isNotBlank() }
+                ?: htmlUrl
+        } else {
+            apkDownloadUrl?.takeIf { it.isNotBlank() } ?: htmlUrl
+        }
+    }
+}
+
+object GitHubProxyHelper {
+    const val PRIMARY_PROXY = "https://gh-proxy.com/"
+
+    val FALLBACK_API_PROXIES = listOf(
+        "https://gh-proxy.com/",
+        "https://ghfast.top/"
+    )
+
+    fun wrapDownloadUrl(rawUrl: String?, proxyBase: String = PRIMARY_PROXY): String? {
+        val trimmed = rawUrl?.trim().orEmpty()
+        if (trimmed.isBlank()) return null
+        if (trimmed.startsWith("https://github.com/", ignoreCase = true) ||
+            trimmed.startsWith("https://objects.githubusercontent.com/", ignoreCase = true)
+        ) {
+            return "${proxyBase.trimEnd('/')}/$trimmed"
+        }
+        return trimmed
+    }
+}
 
 sealed interface UpdateCheckResult {
     data class UpdateAvailable(val release: AppReleaseInfo) : UpdateCheckResult
@@ -86,37 +118,55 @@ class AppUpdateRepository(
     private val json = Json { ignoreUnknownKeys = true }
 
     suspend fun checkForUpdates(): UpdateCheckResult = withContext(Dispatchers.IO) {
-        val url = "https://api.github.com/repos/${BuildConfig.GITHUB_REPO}/releases/latest"
-        val request = Request.Builder()
-            .url(url)
-            .header("Accept", "application/vnd.github+json")
-            .header("User-Agent", "ChronoDay-Android/${BuildConfig.VERSION_NAME}")
-            .build()
+        val directApiUrl = "https://api.github.com/repos/${BuildConfig.GITHUB_REPO}/releases/latest"
+        val candidateUrls = buildList {
+            add(directApiUrl)
+            GitHubProxyHelper.FALLBACK_API_PROXIES.forEach { proxy ->
+                add("${proxy.trimEnd('/')}/$directApiUrl")
+            }
+        }
 
-        runCatching {
-            okHttpClient.newCall(request).execute().use { resp ->
-                if (!resp.isSuccessful) {
-                    return@withContext UpdateCheckResult.Error("检查更新失败（HTTP ${resp.code}）")
+        var lastError: String? = null
+        for (url in candidateUrls) {
+            val request = Request.Builder()
+                .url(url)
+                .header("Accept", "application/vnd.github+json")
+                .header("User-Agent", "ChronoDay-Android/${BuildConfig.VERSION_NAME}")
+                .build()
+
+            val attempt = runCatching {
+                okHttpClient.newCall(request).execute().use { resp ->
+                    if (!resp.isSuccessful) {
+                        lastError = "HTTP ${resp.code}"
+                        return@use null
+                    }
+                    val raw = resp.body?.string().orEmpty()
+                    json.decodeFromString<GitHubReleaseDto>(raw)
                 }
-                val raw = resp.body?.string().orEmpty()
-                val dto = json.decodeFromString<GitHubReleaseDto>(raw)
-                val apkAsset = dto.assets.firstOrNull { it.name.endsWith(".apk", ignoreCase = true) }
-                val remoteBuild = UpdateVersionParser.extractBuildNumber(dto.tagName)
+            }.onFailure { err ->
+                lastError = err.message ?: "请检查网络"
+            }.getOrNull()
+
+            if (attempt != null) {
+                val apkAsset = attempt.assets.firstOrNull { it.name.endsWith(".apk", ignoreCase = true) }
+                val remoteBuild = UpdateVersionParser.extractBuildNumber(attempt.tagName)
                 val isNewer = UpdateVersionParser.isRemoteNewer(
-                    remoteTag = dto.tagName,
+                    remoteTag = attempt.tagName,
                     localBuildNumber = BuildConfig.BUILD_NUMBER,
                     localVersionName = BuildConfig.VERSION_NAME
                 )
-                if (!isNewer) {
+                return@withContext if (!isNewer) {
                     UpdateCheckResult.UpToDate("v${BuildConfig.VERSION_NAME}")
                 } else {
+                    val directApkUrl = apkAsset?.browserDownloadUrl
                     UpdateCheckResult.UpdateAvailable(
                         AppReleaseInfo(
-                            tagName = dto.tagName,
-                            title = dto.name.ifBlank { dto.tagName },
-                            releaseNotes = dto.body.ifBlank { "包含最新功能改进与问题修复。" },
-                            htmlUrl = dto.htmlUrl,
-                            apkDownloadUrl = apkAsset?.browserDownloadUrl,
+                            tagName = attempt.tagName,
+                            title = attempt.name.ifBlank { attempt.tagName },
+                            releaseNotes = attempt.body.ifBlank { "包含最新功能改进与问题修复。" },
+                            htmlUrl = attempt.htmlUrl,
+                            apkDownloadUrl = directApkUrl,
+                            proxyDownloadUrl = GitHubProxyHelper.wrapDownloadUrl(directApkUrl),
                             apkFileName = apkAsset?.name,
                             apkSizeBytes = apkAsset?.size ?: 0L,
                             remoteBuildNumber = remoteBuild
@@ -124,8 +174,8 @@ class AppUpdateRepository(
                     )
                 }
             }
-        }.getOrElse { err ->
-            UpdateCheckResult.Error("无法连接更新服务器：${err.message ?: "请检查网络"}")
         }
+
+        UpdateCheckResult.Error("无法连接更新服务器：${lastError ?: "请检查网络"}")
     }
 }

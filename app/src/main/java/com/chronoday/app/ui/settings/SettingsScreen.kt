@@ -738,9 +738,18 @@ fun SettingsScreen(
     state.availableUpdate?.let { release ->
         UpdateAvailableDialog(
             release = release,
-            onOpenBrowser = {
+            onDownloadProxy = {
                 runCatching {
-                    val targetUrl = release.apkDownloadUrl?.takeIf { it.isNotBlank() } ?: release.htmlUrl
+                    val targetUrl = release.bestDownloadUrl(preferProxy = true)
+                    if (targetUrl.isNotBlank()) {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)))
+                    }
+                }
+                viewModel.dismissUpdateDialog()
+            },
+            onDownloadDirect = {
+                runCatching {
+                    val targetUrl = release.bestDownloadUrl(preferProxy = false)
                     if (targetUrl.isNotBlank()) {
                         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)))
                     }
@@ -755,7 +764,8 @@ fun SettingsScreen(
 @Composable
 private fun UpdateAvailableDialog(
     release: AppReleaseInfo,
-    onOpenBrowser: () -> Unit,
+    onDownloadProxy: () -> Unit,
+    onDownloadDirect: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val sizeText = if (release.apkSizeBytes > 0L) {
@@ -771,7 +781,7 @@ private fun UpdateAvailableDialog(
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (sizeText.isNotBlank()) {
                     Text(
-                        text = "安装包大小：$sizeText（已签名，支持无损覆盖安装）",
+                        text = "安装包大小：$sizeText",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -783,8 +793,15 @@ private fun UpdateAvailableDialog(
             }
         },
         confirmButton = {
-            Button(onClick = onOpenBrowser) {
-                Text("浏览器下载")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (!release.apkDownloadUrl.isNullOrBlank()) {
+                    OutlinedButton(onClick = onDownloadDirect) {
+                        Text("GitHub 直连")
+                    }
+                }
+                Button(onClick = onDownloadProxy) {
+                    Text("加速下载")
+                }
             }
         },
         dismissButton = {

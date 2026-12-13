@@ -310,7 +310,7 @@ fun WeatherScreen(
                                 Card(
                                     onClick = {
                                         runCatching {
-                                            val targetUrl = release.apkDownloadUrl?.takeIf { it.isNotBlank() } ?: release.htmlUrl
+                                            val targetUrl = release.bestDownloadUrl(preferProxy = true)
                                             if (targetUrl.isNotBlank()) {
                                                 context.startActivity(
                                                     android.content.Intent(
