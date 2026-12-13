@@ -254,7 +254,12 @@ class WeatherViewModel(
             )
         }
         loadHistoricalDay(initialDate)
-        prefetchHistoricalDates(listOf(LocalDate.now().minusDays(2), LocalDate.now().minusDays(3)))
+        viewModelScope.launch {
+            kotlinx.coroutines.delay(450L)
+            if (_uiState.value.showTimeMachine) {
+                prefetchHistoricalDates(listOf(LocalDate.now().minusDays(2), LocalDate.now().minusDays(3)))
+            }
+        }
     }
 
     fun selectHistoryDate(date: LocalDate) {

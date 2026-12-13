@@ -57,6 +57,7 @@ import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material.icons.rounded.WbTwilight
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -928,7 +929,11 @@ private fun MinutelyPrecipCard(minutely: MinutelyPrecip) {
 
 @Composable
 private fun WeatherAlertCard(alert: WeatherAlert) {
+    var showDetail by remember { mutableStateOf(false) }
+    val displayTitle = alert.title.ifBlank { "${alert.typeName}预警" }
+
     Card(
+        onClick = { showDetail = true },
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = Color(0xFFFEF3C7)),
@@ -945,9 +950,9 @@ private fun WeatherAlertCard(alert: WeatherAlert) {
                 modifier = Modifier.size(22.dp)
             )
             Spacer(Modifier.width(10.dp))
-            Column {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = alert.title.ifBlank { "${alert.typeName}预警" },
+                    text = displayTitle,
                     style = MaterialTheme.typography.titleMedium,
                     color = Color(0xFF92400E)
                 )
@@ -956,11 +961,71 @@ private fun WeatherAlertCard(alert: WeatherAlert) {
                     text = alert.text,
                     style = MaterialTheme.typography.bodyMedium,
                     color = Color(0xFF78350F),
-                    maxLines = 4,
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis
                 )
             }
         }
+    }
+
+    if (showDetail) {
+        AlertDialog(
+            onDismissRequest = { showDetail = false },
+            icon = {
+                Icon(
+                    Icons.Rounded.WarningAmber,
+                    contentDescription = null,
+                    tint = Color(0xFFD97706),
+                    modifier = Modifier.size(28.dp)
+                )
+            },
+            title = {
+                Text(
+                    text = displayTitle,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 360.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    val tags = listOf(alert.typeName, alert.severity).filter { it.isNotBlank() }
+                    if (tags.isNotEmpty()) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            tags.forEach { tag ->
+                                Surface(
+                                    color = Color(0xFFF59E0B).copy(alpha = 0.16f),
+                                    shape = RoundedCornerShape(8.dp)
+                                ) {
+                                    Text(
+                                        text = tag,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color(0xFFB45309),
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    Text(
+                        text = alert.text.ifBlank { "暂无详细预警说明" },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showDetail = false }) {
+                    Text("知道了")
+                }
+            }
+        )
     }
 }
 
@@ -2496,8 +2561,13 @@ private fun WeatherTimeMachineSheet(
     val chipListState = rememberLazyListState()
     val coroutineScope = androidx.compose.runtime.rememberCoroutineScope()
 
-    // 左右滑动页面时同步选中日期与顶部胶囊滚动位置
+    // 左右滑动页面时同步选中日期与顶部胶囊滚动位置（跳过首次打开时的无意义滚动，减少首帧卡顿）
+    var hasInitializedPager by remember { mutableStateOf(false) }
     LaunchedEffect(pagerState.settledPage) {
+        if (!hasInitializedPager) {
+            hasInitializedPager = true
+            return@LaunchedEffect
+        }
         val pageDate = past10Days.getOrNull(pagerState.settledPage) ?: return@LaunchedEffect
         if (pageDate != selectedDate) {
             onSelectDate(pageDate)
@@ -2510,7 +2580,9 @@ private fun WeatherTimeMachineSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 1f),
+        contentColor = MaterialTheme.colorScheme.onSurface
     ) {
         Column(
             modifier = Modifier
@@ -2536,6 +2608,7 @@ private fun WeatherTimeMachineSheet(
                         Text(
                             text = if (cityName.isNotBlank()) "天气时光机 · $cityName" else "天气时光机",
                             style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
@@ -2588,9 +2661,11 @@ private fun WeatherTimeMachineSheet(
                 }
             }
 
-            // 左右滑动浏览过去 10 天详情
+            // 左右滑动浏览过去 10 天详情（仅渲染当前页，打开首帧零卡顿）
             androidx.compose.foundation.pager.HorizontalPager(
                 state = pagerState,
+                beyondViewportPageCount = 0,
+                key = { past10Days[it].toEpochDay() },
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 340.dp, max = 500.dp)

@@ -20,12 +20,7 @@ import java.time.LocalDate
 enum class AnniversaryFilter(val label: String) {
     ALL("全部"),
     COUNTDOWN("倒数日"),
-    COUNTUP("正数日"),
-    GRADUATION("毕业"),
-    LOVE("恋爱婚姻"),
-    BIRTHDAY("生日"),
-    WORK("工作学习"),
-    LIFE("生活")
+    COUNTUP("正数日")
 }
 
 data class AnniversaryUiState(
@@ -146,11 +141,6 @@ class AnniversaryViewModel(
             AnniversaryFilter.ALL -> items
             AnniversaryFilter.COUNTDOWN -> items.filter { it.anniversary.mode == AnniversaryMode.COUNTDOWN }
             AnniversaryFilter.COUNTUP -> items.filter { it.anniversary.mode == AnniversaryMode.COUNTUP }
-            AnniversaryFilter.GRADUATION -> items.filter { it.anniversary.category == AnniversaryCategory.GRADUATION }
-            AnniversaryFilter.LOVE -> items.filter { it.anniversary.category == AnniversaryCategory.LOVE }
-            AnniversaryFilter.BIRTHDAY -> items.filter { it.anniversary.category == AnniversaryCategory.BIRTHDAY }
-            AnniversaryFilter.WORK -> items.filter { it.anniversary.category == AnniversaryCategory.WORK }
-            AnniversaryFilter.LIFE -> items.filter { it.anniversary.category == AnniversaryCategory.LIFE }
         }
     }
 

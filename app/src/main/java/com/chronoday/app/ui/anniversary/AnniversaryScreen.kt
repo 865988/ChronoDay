@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.EventAvailable
@@ -275,7 +276,7 @@ private fun AnniversaryItemCard(
                         shape = RoundedCornerShape(8.dp)
                     ) {
                         Text(
-                            text = "${item.category.label} · ${item.mode.label}",
+                            text = item.mode.label,
                             style = MaterialTheme.typography.labelMedium,
                             color = accent,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
@@ -459,7 +460,10 @@ private fun AnniversaryEditorSheet(
     onDismiss: () -> Unit
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberModalBottomSheetState(
+        skipPartiallyExpanded = true,
+        confirmValueChange = { it != androidx.compose.material3.SheetValue.Hidden }
+    )
     val initialDate = runCatching { LocalDate.parse(initial.targetDateIso) }.getOrElse { LocalDate.now() }
     val initialLunar = lunarEngine.solarToLunarParts(initialDate)
 
@@ -473,7 +477,6 @@ private fun AnniversaryEditorSheet(
     var lunarDay by remember { mutableIntStateOf(initial.lunarDay ?: initialLunar.day) }
     var isLeapMonth by remember { mutableStateOf(initial.isLeapMonth) }
     var repeatType by remember { mutableStateOf(initial.repeatType) }
-    var category by remember { mutableStateOf(initial.category) }
     var displayFormat by remember { mutableStateOf(initial.displayFormat) }
     var isPinned by remember { mutableStateOf(initial.isPinned) }
     var colorHex by remember { mutableLongStateOf(initial.colorHex) }
@@ -486,20 +489,36 @@ private fun AnniversaryEditorSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState
+        sheetState = sheetState,
+        dragHandle = null,
+        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 1f),
+        contentColor = MaterialTheme.colorScheme.onSurface
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 18.dp)
-                .padding(bottom = 32.dp),
+                .padding(horizontal = 18.dp, vertical = 18.dp)
+                .padding(bottom = 18.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Text(
-                text = if (initial.id == 0L) "新建纪念日" else "编辑纪念日",
-                style = MaterialTheme.typography.titleLarge
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (initial.id == 0L) "新建纪念日" else "编辑纪念日",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                IconButton(onClick = onDismiss) {
+                    Icon(
+                        imageVector = androidx.compose.material.icons.Icons.Rounded.Close,
+                        contentDescription = "关闭"
+                    )
+                }
+            }
 
             OutlinedTextField(
                 value = title,
@@ -627,21 +646,6 @@ private fun AnniversaryEditorSheet(
                 }
             }
 
-            // 分类
-            Text("分类", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(AnniversaryCategory.entries) { cat ->
-                    FilterChip(
-                        selected = category == cat,
-                        onClick = {
-                            category = cat
-                            if (initial.id == 0L) colorHex = cat.defaultColorHex
-                        },
-                        label = { Text(cat.label) }
-                    )
-                }
-            }
-
             // 显示格式
             Text("天数显示格式", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -744,7 +748,7 @@ private fun AnniversaryEditorSheet(
                             isLeapMonth = if (isLunar) isLeapMonth else false,
                             mode = mode,
                             repeatType = if (mode == AnniversaryMode.COUNTUP) RepeatType.NONE else repeatType,
-                            category = category,
+                            category = initial.category,
                             displayFormat = displayFormat,
                             isPinned = isPinned,
                             colorHex = colorHex,
