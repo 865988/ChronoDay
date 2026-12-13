@@ -100,8 +100,39 @@ fun AlarmScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var pendingDelete by remember { mutableStateOf<AlarmItem?>(null) }
-    val exactAlarmAllowed = remember(state.items.size) {
-        AlarmScheduler.canScheduleExactAlarms(context)
+    var exactAlarmAllowed by remember { mutableStateOf(AlarmScheduler.canScheduleExactAlarms(context)) }
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+
+    // 从系统设置页返回（ON_RESUME）或分屏实时授权时，立即重新检测精准闹钟权限并重调已开启闹钟
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner, context) {
+        val recheckPermission: () -> Unit = {
+            val granted = AlarmScheduler.canScheduleExactAlarms(context)
+            if (granted && !exactAlarmAllowed) {
+                viewModel.onExactAlarmPermissionGranted()
+            }
+            exactAlarmAllowed = granted
+        }
+        val lifecycleObserver = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                recheckPermission()
+            }
+        }
+        val permReceiver = object : android.content.BroadcastReceiver() {
+            override fun onReceive(ctx: android.content.Context?, intent: Intent?) {
+                recheckPermission()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(lifecycleObserver)
+        androidx.core.content.ContextCompat.registerReceiver(
+            context,
+            permReceiver,
+            android.content.IntentFilter(android.app.AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED),
+            androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(lifecycleObserver)
+            runCatching { context.unregisterReceiver(permReceiver) }
+        }
     }
 
     Box(modifier = Modifier.fillMaxSize()) {

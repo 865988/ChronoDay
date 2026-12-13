@@ -177,6 +177,13 @@ class AlarmViewModel(
         }
     }
 
+    fun onExactAlarmPermissionGranted() {
+        viewModelScope.launch {
+            AlarmScheduler.rescheduleAllEnabled(container.appContext)
+            _uiState.update { it.copy(statusMessage = "已获得精准闹钟权限，闹钟将按时精准响铃") }
+        }
+    }
+
     fun clearStatusMessage() {
         _uiState.update { it.copy(statusMessage = null) }
     }
