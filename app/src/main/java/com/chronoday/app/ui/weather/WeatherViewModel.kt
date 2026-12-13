@@ -393,6 +393,9 @@ class WeatherViewModel(
                         )
                     }
                     WorkScheduler.triggerImmediateWidgetRefresh(container.appContext)
+                    if (prefs.isQWeatherConfigured) {
+                        preloadYesterdayIfNeeded(city, prefs)
+                    }
                 },
                 onFailure = { err ->
                     _uiState.update { state ->
@@ -404,6 +407,29 @@ class WeatherViewModel(
                     }
                 }
             )
+        }
+    }
+
+    /**
+     * 静默预加载当前城市「昨天」的历史天气，用户点开天气时光机时可直接秒出内容、零等待。
+     */
+    private fun preloadYesterdayIfNeeded(city: City, prefs: com.chronoday.app.domain.model.UserPreferences) {
+        val yesterday = LocalDate.now().minusDays(1)
+        val cacheKey = "${city.id}|$yesterday"
+        if (historyCache.containsKey(cacheKey)) return
+        viewModelScope.launch {
+            container.weatherRepository.getHistoricalWeather(city, yesterday, prefs)
+                .onSuccess { data ->
+                    historyCache[cacheKey] = data
+                    _uiState.update {
+                        if (it.selectedCity?.id != city.id) return@update it
+                        it.copy(
+                            historicalByDate = it.historicalByDate + (yesterday to data),
+                            loadingHistoryDates = it.loadingHistoryDates - yesterday,
+                            historyErrorsByDate = it.historyErrorsByDate - yesterday
+                        )
+                    }
+                }
         }
     }
 

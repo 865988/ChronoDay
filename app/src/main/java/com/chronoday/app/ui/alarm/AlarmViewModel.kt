@@ -123,6 +123,18 @@ class AlarmViewModel(
         }
     }
 
+    fun quickUpdateTime(alarm: AlarmItem, hour: Int, minute: Int, second: Int) {
+        saveAlarm(
+            alarm.copy(
+                hour = hour.coerceIn(0, 23),
+                minute = minute.coerceIn(0, 59),
+                second = second.coerceIn(0, 59),
+                enabled = true,
+                skipNextDateIso = null
+            )
+        )
+    }
+
     fun toggleEnabled(alarm: AlarmItem, enabled: Boolean) {
         viewModelScope.launch {
             val updated = alarm.copy(

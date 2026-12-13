@@ -192,6 +192,9 @@ class AlarmRingingService : Service() {
 
     private fun startRingtone(uriString: String, crescendo: Boolean) {
         stopRingtone()
+        if (uriString == com.chronoday.app.domain.model.AlarmItem.SILENT_RINGTONE_URI) {
+            return
+        }
         val uri: Uri = uriString.takeIf { it.isNotBlank() }?.let { runCatching { Uri.parse(it) }.getOrNull() }
             ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
             ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)

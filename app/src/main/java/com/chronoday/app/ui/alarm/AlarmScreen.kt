@@ -1,12 +1,8 @@
 package com.chronoday.app.ui.alarm
 
-import android.app.Activity
 import android.content.Intent
-import android.media.RingtoneManager
 import android.net.Uri
 import android.provider.Settings
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -37,8 +33,6 @@ import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Settings
@@ -101,6 +95,7 @@ fun AlarmScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var pendingDelete by remember { mutableStateOf<AlarmItem?>(null) }
+    var quickTimePickTarget by remember { mutableStateOf<AlarmItem?>(null) }
     var exactAlarmAllowed by remember { mutableStateOf(AlarmScheduler.canScheduleExactAlarms(context)) }
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
 
@@ -252,6 +247,7 @@ fun AlarmScreen(
                     items(state.items, key = { it.alarm.id }) { display ->
                         AlarmItemCard(
                             display = display,
+                            onTapTime = { quickTimePickTarget = display.alarm },
                             onToggle = { enabled -> viewModel.toggleEnabled(display.alarm, enabled) },
                             onToggleSkip = { viewModel.toggleSkipNext(display.alarm) },
                             onEdit = { viewModel.openEditEditor(display.alarm) },
@@ -268,6 +264,19 @@ fun AlarmScreen(
             message = state.statusMessage,
             onDismiss = viewModel::clearStatusMessage,
             modifier = Modifier.align(Alignment.TopCenter)
+        )
+    }
+
+    quickTimePickTarget?.let { target ->
+        AlarmTimeWheelPickerDialog(
+            initialHour = target.hour,
+            initialMinute = target.minute,
+            initialSecond = target.second,
+            onDismiss = { quickTimePickTarget = null },
+            onConfirm = { h, m, s ->
+                viewModel.quickUpdateTime(target, h, m, s)
+                quickTimePickTarget = null
+            }
         )
     }
 
@@ -335,7 +344,8 @@ private fun NextAlarmSummaryCard(soonest: AlarmDisplayItem?) {
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 if (soonest != null && soonest.nextTrigger != null) {
                     val trigger = soonest.nextTrigger
-                    val dateLabel = trigger.triggerDateTime.format(DateTimeFormatter.ofPattern("MM月dd日 HH:mm"))
+                    val pattern = if (trigger.triggerDateTime.second != 0) "MM月dd日 HH:mm:ss" else "MM月dd日 HH:mm"
+                    val dateLabel = trigger.triggerDateTime.format(DateTimeFormatter.ofPattern(pattern))
                     Text(
                         text = trigger.countdownText,
                         style = MaterialTheme.typography.titleMedium,
@@ -381,6 +391,7 @@ private fun NextAlarmSummaryCard(soonest: AlarmDisplayItem?) {
 @Composable
 private fun AlarmItemCard(
     display: AlarmDisplayItem,
+    onTapTime: () -> Unit,
     onToggle: (Boolean) -> Unit,
     onToggleSkip: () -> Unit,
     onEdit: () -> Unit,
@@ -408,14 +419,21 @@ private fun AlarmItemCard(
                         verticalAlignment = Alignment.Bottom,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text(
-                            text = alarm.formattedTime(),
-                            style = MaterialTheme.typography.headlineLarge.copy(
-                                fontSize = 36.sp,
-                                fontWeight = FontWeight.Bold
-                            ),
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = contentAlpha)
-                        )
+                        Surface(
+                            onClick = onTapTime,
+                            color = Color.Transparent,
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Text(
+                                text = alarm.formattedTime(),
+                                style = MaterialTheme.typography.headlineLarge.copy(
+                                    fontSize = if (alarm.second != 0) 32.sp else 36.sp,
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = contentAlpha),
+                                modifier = Modifier.padding(horizontal = 2.dp, vertical = 1.dp)
+                            )
+                        }
                         Surface(
                             color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (alarm.enabled) 0.78f else 0.4f),
                             shape = RoundedCornerShape(8.dp),
@@ -534,7 +552,6 @@ private fun AlarmEditorSheet(
     onSave: (AlarmItem) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(
         skipPartiallyExpanded = true,
         confirmValueChange = { it != SheetValue.Hidden }
@@ -542,6 +559,7 @@ private fun AlarmEditorSheet(
 
     var hour by remember { mutableIntStateOf(initial.hour) }
     var minute by remember { mutableIntStateOf(initial.minute) }
+    var second by remember { mutableIntStateOf(initial.second) }
     var label by remember { mutableStateOf(initial.label) }
     var repeatMode by remember { mutableStateOf(initial.repeatMode) }
     var weekdaysMask by remember { mutableIntStateOf(initial.weekdaysMask) }
@@ -552,28 +570,14 @@ private fun AlarmEditorSheet(
     var crescendo by remember { mutableStateOf(initial.crescendo) }
     var snoozeMinutes by remember { mutableIntStateOf(initial.snoozeMinutes) }
 
-    val ringtoneLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.StartActivityForResult()
-    ) { res ->
-        if (res.resultCode == Activity.RESULT_OK) {
-            @Suppress("DEPRECATION")
-            val pickedUri = res.data?.getParcelableExtra<Uri>(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
-            if (pickedUri != null) {
-                ringtoneUri = pickedUri.toString()
-                ringtoneTitle = runCatching {
-                    RingtoneManager.getRingtone(context, pickedUri)?.getTitle(context)
-                }.getOrNull()?.takeIf { it.isNotBlank() } ?: "自定义铃声"
-            } else {
-                ringtoneUri = ""
-                ringtoneTitle = "系统默认闹钟"
-            }
-        }
-    }
+    var showTimeWheel by remember { mutableStateOf(false) }
+    var showRingtonePicker by remember { mutableStateOf(false) }
 
     val draft = AlarmItem(
         id = initial.id,
         hour = hour,
         minute = minute,
+        second = second,
         label = label.trim(),
         enabled = true,
         repeatMode = repeatMode,
@@ -586,7 +590,7 @@ private fun AlarmEditorSheet(
         snoozeMinutes = snoozeMinutes,
         skipNextDateIso = null
     )
-    val preview = remember(hour, minute, repeatMode, weekdaysMask, bigWeekAnchorEpochDay) {
+    val preview = remember(hour, minute, second, repeatMode, weekdaysMask, bigWeekAnchorEpochDay) {
         previewNextTrigger(draft)
     }
 
@@ -622,47 +626,53 @@ private fun AlarmEditorSheet(
                 }
             }
 
-            // 时间步进选择器
+            // 点击数字弹出时·分·秒滚轮选择器
             Surface(
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
                 shape = RoundedCornerShape(20.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
-                    modifier = Modifier.padding(vertical = 12.dp, horizontal = 16.dp),
+                    modifier = Modifier.padding(vertical = 14.dp, horizontal = 16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(16.dp)
+                    Surface(
+                        onClick = { showTimeWheel = true },
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
+                        shape = RoundedCornerShape(18.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f))
                     ) {
-                        TimeUnitStepper(
-                            value = hour,
-                            onIncrement = { hour = (hour + 1) % 24 },
-                            onDecrement = { hour = (hour + 23) % 24 }
-                        )
-                        Text(
-                            text = ":",
-                            style = MaterialTheme.typography.displaySmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        TimeUnitStepper(
-                            value = minute,
-                            onIncrement = { minute = (minute + 1) % 60 },
-                            onDecrement = { minute = (minute + 59) % 60 }
-                        )
+                        Column(
+                            modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = "%02d:%02d:%02d".format(hour, minute, second),
+                                style = MaterialTheme.typography.displaySmall.copy(
+                                    fontSize = 40.sp,
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "点击数字滚动设置 时 · 分 · 秒",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
                     }
 
                     // 常用时间快捷胶囊
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf(6 to 30, 7 to 0, 7 to 30, 8 to 0, 8 to 30).forEach { (h, m) ->
-                            val selected = hour == h && minute == m
+                            val selected = hour == h && minute == m && second == 0
                             Surface(
                                 onClick = {
                                     hour = h
                                     minute = m
+                                    second = 0
                                 },
                                 color = if (selected) MaterialTheme.colorScheme.primaryContainer
                                 else MaterialTheme.colorScheme.surface.copy(alpha = 0.7f),
@@ -772,20 +782,9 @@ private fun AlarmEditorSheet(
                 }
             }
 
-            // 铃声选择
+            // 铃声选择（App 内置铃声选择器 + 本地音频，彻底告别「总是」误锁）
             Surface(
-                onClick = {
-                    val existingUri = ringtoneUri.takeIf { it.isNotBlank() }?.let { runCatching { Uri.parse(it) }.getOrNull() }
-                        ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
-                    val intent = Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
-                        putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALARM)
-                        putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "选择闹钟铃声")
-                        putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
-                        putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
-                        putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, existingUri)
-                    }
-                    runCatching { ringtoneLauncher.launch(intent) }
-                },
+                onClick = { showRingtonePicker = true },
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth()
@@ -802,6 +801,7 @@ private fun AlarmEditorSheet(
                         Spacer(Modifier.width(10.dp))
                         Text("闹钟铃声", style = MaterialTheme.typography.bodyLarge)
                     }
+                    Spacer(Modifier.width(12.dp))
                     Text(
                         text = ringtoneTitle,
                         style = MaterialTheme.typography.bodyMedium,
@@ -868,26 +868,32 @@ private fun AlarmEditorSheet(
             }
         }
     }
-}
 
-@Composable
-private fun TimeUnitStepper(
-    value: Int,
-    onIncrement: () -> Unit,
-    onDecrement: () -> Unit
-) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        IconButton(onClick = onIncrement) {
-            Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = "加 1")
-        }
-        Text(
-            text = "%02d".format(value),
-            style = MaterialTheme.typography.displayMedium,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface
+    if (showTimeWheel) {
+        AlarmTimeWheelPickerDialog(
+            initialHour = hour,
+            initialMinute = minute,
+            initialSecond = second,
+            onDismiss = { showTimeWheel = false },
+            onConfirm = { h, m, s ->
+                hour = h
+                minute = m
+                second = s
+                showTimeWheel = false
+            }
         )
-        IconButton(onClick = onDecrement) {
-            Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "减 1")
-        }
+    }
+
+    if (showRingtonePicker) {
+        AlarmRingtonePickerDialog(
+            currentUri = ringtoneUri,
+            currentTitle = ringtoneTitle,
+            onDismiss = { showRingtonePicker = false },
+            onConfirm = { uri, title ->
+                ringtoneUri = uri
+                ringtoneTitle = title
+                showRingtonePicker = false
+            }
+        )
     }
 }

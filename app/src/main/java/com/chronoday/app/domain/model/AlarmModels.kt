@@ -20,6 +20,7 @@ data class AlarmItem(
     val id: Long = 0L,
     val hour: Int = 7,
     val minute: Int = 30,
+    val second: Int = 0,
     val label: String = "",
     val enabled: Boolean = true,
     val repeatMode: AlarmRepeatMode = AlarmRepeatMode.CHINA_WORKDAY,
@@ -27,7 +28,7 @@ data class AlarmItem(
     val weekdaysMask: Int = DEFAULT_WEEKDAYS_MASK,
     /** 大小周「大周（单休周六上班）」参考基准日（epochDay），用于判断某周为大周或小周 */
     val bigWeekAnchorEpochDay: Long = LocalDate.now().toEpochDay(),
-    /** 系统铃声 URI，空串表示使用系统默认闹钟铃声 */
+    /** 系统铃声 URI，空串表示系统默认闹钟铃声，SILENT_RINGTONE_URI 表示静音（仅震动） */
     val ringtoneUri: String = "",
     val ringtoneTitle: String = "系统默认闹钟",
     val vibrate: Boolean = true,
@@ -36,7 +37,17 @@ data class AlarmItem(
     /** 若设置了「跳过下一次」，记录被跳过日期的 ISO 字符串（如 2026-10-08） */
     val skipNextDateIso: String? = null
 ) {
-    fun formattedTime(): String = "%02d:%02d".format(hour.coerceIn(0, 23), minute.coerceIn(0, 59))
+    /** 秒为 0 时显示 HH:mm，非 0 时显示 HH:mm:ss */
+    fun formattedTime(): String {
+        val h = hour.coerceIn(0, 23)
+        val m = minute.coerceIn(0, 59)
+        val s = second.coerceIn(0, 59)
+        return if (s == 0) "%02d:%02d".format(h, m) else "%02d:%02d:%02d".format(h, m, s)
+    }
+
+    /** 始终显示完整 HH:mm:ss */
+    fun formattedFullTime(): String =
+        "%02d:%02d:%02d".format(hour.coerceIn(0, 23), minute.coerceIn(0, 59), second.coerceIn(0, 59))
 
     fun isDaySelected(dayOfWeek: DayOfWeek): Boolean {
         val bit = 1 shl (dayOfWeek.value - 1)
@@ -65,6 +76,7 @@ data class AlarmItem(
     companion object {
         const val DEFAULT_WEEKDAYS_MASK = 0b0011111 // 周一至周五
         const val WEEKEND_MASK = 0b1100000 // 周六、周日
+        const val SILENT_RINGTONE_URI = "chronoday://silent"
         val SNOOZE_OPTIONS = listOf(5, 10, 15)
     }
 }

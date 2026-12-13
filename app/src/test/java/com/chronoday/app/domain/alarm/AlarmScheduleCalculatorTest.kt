@@ -116,4 +116,21 @@ class AlarmScheduleCalculatorTest {
         assertEquals(LocalDateTime.of(2026, 8, 11, 7, 0), next!!.triggerDateTime)
         assertTrue(next.holidayNote?.contains("已跳过") == true)
     }
+
+    @Test
+    fun secondLevelAlarm_triggersOnExactSecondWithSecondsCountdown() {
+        val alarm = AlarmItem(
+            id = 6,
+            hour = 7,
+            minute = 30,
+            second = 45,
+            repeatMode = AlarmRepeatMode.ONCE
+        )
+        val now = LocalDateTime.of(2026, 8, 9, 7, 30, 15)
+        val next = calculator.computeNextTrigger(alarm, now)
+        assertNotNull(next)
+        assertEquals(LocalDateTime.of(2026, 8, 9, 7, 30, 45), next!!.triggerDateTime)
+        assertEquals("30秒后响铃", next.countdownText)
+        assertEquals("07:30:45", alarm.formattedTime())
+    }
 }

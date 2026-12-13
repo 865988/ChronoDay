@@ -11,6 +11,7 @@ data class AlarmEntity(
     val id: Long = 0L,
     val hour: Int,
     val minute: Int,
+    val second: Int = 0,
     val label: String,
     val enabled: Boolean,
     val repeatMode: String,
@@ -27,6 +28,7 @@ data class AlarmEntity(
         id = id,
         hour = hour,
         minute = minute,
+        second = second,
         label = label,
         enabled = enabled,
         repeatMode = runCatching { AlarmRepeatMode.valueOf(repeatMode) }
@@ -46,6 +48,7 @@ data class AlarmEntity(
             id = item.id,
             hour = item.hour,
             minute = item.minute,
+            second = item.second,
             label = item.label,
             enabled = item.enabled,
             repeatMode = item.repeatMode.name,

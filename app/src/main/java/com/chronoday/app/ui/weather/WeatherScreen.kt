@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -2659,13 +2660,17 @@ private fun WeatherTimeMachineSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 1f),
-        contentColor = MaterialTheme.colorScheme.onSurface
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        modifier = Modifier
+            .statusBarsPadding()
+            .padding(top = 12.dp)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .fillMaxHeight(0.76f)
                 .padding(horizontal = 16.dp)
-                .padding(bottom = 24.dp),
+                .padding(bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
@@ -2738,69 +2743,73 @@ private fun WeatherTimeMachineSheet(
                 }
             }
 
-            // 左右滑动浏览过去 10 天详情（仅渲染当前页，打开首帧零卡顿）
+            // 左右滑动浏览过去 10 天详情（固定高度容器，彻底消除先展开一半再拉高的卡顿）
             androidx.compose.foundation.pager.HorizontalPager(
                 state = pagerState,
                 beyondViewportPageCount = 0,
                 key = { past10Days[it].toEpochDay() },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 340.dp, max = 500.dp)
+                    .weight(1f)
             ) { page ->
                 val pageDate = past10Days[page]
                 val data = historicalByDate[pageDate]
                 val isLoading = pageDate in loadingDates
                 val error = errorsByDate[pageDate]
+                val contentKey = when {
+                    data != null -> "loaded"
+                    error != null -> "error"
+                    else -> "loading"
+                }
 
-                when {
-                    data == null && isLoading -> {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(340.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                CircularProgressIndicator()
-                                Spacer(Modifier.height(10.dp))
-                                Text(
-                                    "正在回溯 ${pageDate.format(dateFormatter)} 历史气象...",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                androidx.compose.animation.Crossfade(
+                    targetState = contentKey,
+                    label = "time_machine_page_fade",
+                    modifier = Modifier.fillMaxSize()
+                ) { stateKey ->
+                    when (stateKey) {
+                        "loading" -> {
+                            if (!isLoading) {
+                                LaunchedEffect(pageDate) { onSelectDate(pageDate) }
+                            }
+                            Box(
+                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                WeatherLoadingAnimation(
+                                    message = "正在回溯 ${pageDate.format(dateFormatter)} 历史气象..."
                                 )
                             }
                         }
-                    }
-                    error != null && data == null -> {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(340.dp),
-                            contentAlignment = Alignment.TopCenter
-                        ) {
-                            Card(
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(16.dp),
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
+                        "error" -> {
+                            Box(
+                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.TopCenter
                             ) {
-                                Column(modifier = Modifier.padding(16.dp)) {
-                                    Text(error, color = MaterialTheme.colorScheme.onErrorContainer)
-                                    Spacer(Modifier.height(8.dp))
-                                    TextButton(onClick = { onSelectDate(pageDate) }) {
-                                        Text("重试")
+                                Card(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(16.dp),
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
+                                ) {
+                                    Column(modifier = Modifier.padding(16.dp)) {
+                                        Text(error.orEmpty(), color = MaterialTheme.colorScheme.onErrorContainer)
+                                        Spacer(Modifier.height(8.dp))
+                                        TextButton(onClick = { onSelectDate(pageDate) }) {
+                                            Text("重试")
+                                        }
                                     }
                                 }
                             }
                         }
-                    }
-                    data != null -> {
-                        val lineColor = MaterialTheme.colorScheme.primary
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
+                        else -> {
+                            if (data == null) return@Crossfade
+                            val lineColor = MaterialTheme.colorScheme.primary
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .verticalScroll(rememberScrollState()),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
                             // 1. 当日核心气温与天文/气象指标摘要卡片
                             Card(
                                 modifier = Modifier.fillMaxWidth(),
@@ -3241,22 +3250,11 @@ private fun WeatherTimeMachineSheet(
                             Spacer(Modifier.height(4.dp))
                         }
                     }
-                    else -> {
-                        // 尚未触发加载的邻页，自动触发
-                        LaunchedEffect(pageDate) { onSelectDate(pageDate) }
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(340.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            CircularProgressIndicator()
-                        }
-                    }
                 }
             }
         }
     }
+}
 }
 
 private fun formatDailyDateLabel(dateIso: String, index: Int): String {

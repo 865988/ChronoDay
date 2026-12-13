@@ -69,7 +69,11 @@ class AlarmScheduleCalculator(
      * 计算闹钟的「原本下一次触发日期」（忽略 skipNextDateIso，用于执行「跳过下一次」时确定要跳过的日期）。
      */
     fun computeRawNextTriggerDate(alarm: AlarmItem, now: LocalDateTime = LocalDateTime.now()): LocalDate? {
-        val alarmTime = LocalTime.of(alarm.hour.coerceIn(0, 23), alarm.minute.coerceIn(0, 59))
+        val alarmTime = LocalTime.of(
+            alarm.hour.coerceIn(0, 23),
+            alarm.minute.coerceIn(0, 59),
+            alarm.second.coerceIn(0, 59)
+        )
         val startDate = if (now.toLocalTime().isBefore(alarmTime)) now.toLocalDate() else now.toLocalDate().plusDays(1)
         if (alarm.repeatMode == AlarmRepeatMode.CUSTOM_WEEKDAYS && alarm.weekdaysMask == 0) return null
 
@@ -84,7 +88,11 @@ class AlarmScheduleCalculator(
      * 计算下一次实际响铃时间、人性化倒计时文案与节假日跳过/调休说明。
      */
     fun computeNextTrigger(alarm: AlarmItem, now: LocalDateTime = LocalDateTime.now()): NextAlarmResult? {
-        val alarmTime = LocalTime.of(alarm.hour.coerceIn(0, 23), alarm.minute.coerceIn(0, 59))
+        val alarmTime = LocalTime.of(
+            alarm.hour.coerceIn(0, 23),
+            alarm.minute.coerceIn(0, 59),
+            alarm.second.coerceIn(0, 59)
+        )
         val startDate = if (now.toLocalTime().isBefore(alarmTime)) now.toLocalDate() else now.toLocalDate().plusDays(1)
         if (alarm.repeatMode == AlarmRepeatMode.CUSTOM_WEEKDAYS && alarm.weekdaysMask == 0) return null
 
@@ -156,7 +164,11 @@ class AlarmScheduleCalculator(
 
     companion object {
         fun formatCountdown(now: LocalDateTime, target: LocalDateTime): String {
-            val totalMinutes = Duration.between(now, target).toMinutes().coerceAtLeast(1L)
+            val totalSeconds = Duration.between(now, target).seconds.coerceAtLeast(1L)
+            if (totalSeconds < 60L) {
+                return "${totalSeconds}秒后响铃"
+            }
+            val totalMinutes = totalSeconds / 60L
             val days = totalMinutes / (24L * 60L)
             val hours = (totalMinutes % (24L * 60L)) / 60L
             val mins = totalMinutes % 60L
