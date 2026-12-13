@@ -87,27 +87,18 @@ fun SleepScheduleCard(
     val isSnoozing = display.wakeSnoozeTriggerAtMillis != null
 
     Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(22.dp))
-            .clickable(onClick = onOpenSettings),
+        onClick = onOpenSettings,
+        modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = if (isActive) {
-                MaterialTheme.colorScheme.surface
-            } else {
-                MaterialTheme.colorScheme.surface.copy(alpha = 0.72f)
-            }
-        ),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(
-            width = if (isSnoozing) 1.5.dp else 1.dp,
-            color = when {
-                isSnoozing -> MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)
-                isActive -> MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
-                else -> MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+            width = 1.dp,
+            color = if (isSnoozing) {
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
+            } else {
+                MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
             }
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = if (isActive) 2.dp else 0.dp)
+        )
     ) {
         Column(
             modifier = Modifier
