@@ -723,42 +723,40 @@ private fun WeatherHeroCard(
         )
 
         Column(modifier = Modifier.padding(22.dp)) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    text = weather.cityName,
-                    style = MaterialTheme.typography.headlineMedium.copy(shadow = heroShadow),
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold
-                )
-                if (locationDetail.isNotBlank()) {
-                    Spacer(Modifier.height(3.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Rounded.MyLocation,
-                            contentDescription = null,
-                            tint = Color.White.copy(alpha = 0.90f),
-                            modifier = Modifier.size(12.dp)
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text(
-                            text = locationDetail,
-                            style = MaterialTheme.typography.labelMedium.copy(shadow = heroShadow),
-                            color = Color.White.copy(alpha = 0.92f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(14.dp))
-
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.Top
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = weather.cityName,
+                        style = MaterialTheme.typography.headlineMedium.copy(shadow = heroShadow),
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold
+                    )
+                    if (locationDetail.isNotBlank()) {
+                        Spacer(Modifier.height(3.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Rounded.MyLocation,
+                                contentDescription = null,
+                                tint = Color.White.copy(alpha = 0.90f),
+                                modifier = Modifier.size(12.dp)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = locationDetail,
+                                style = MaterialTheme.typography.labelMedium.copy(shadow = heroShadow),
+                                color = Color.White.copy(alpha = 0.92f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(12.dp))
+
                     Text(
                         text = formatTemperature(weather.current.tempC, unit),
                         style = MaterialTheme.typography.displayLarge.copy(shadow = heroShadow),
@@ -773,11 +771,15 @@ private fun WeatherHeroCard(
                         color = Color.White.copy(alpha = 0.96f)
                     )
                 }
+
+                // 右上角天气主图标，与背景太阳/月亮/云雾动效精准呼应
                 Icon(
                     imageVector = weather.current.condition.toIcon(weather.current.isDay),
                     contentDescription = weather.current.conditionText,
                     tint = Color.White,
-                    modifier = Modifier.size(72.dp)
+                    modifier = Modifier
+                        .padding(top = 4.dp)
+                        .size(74.dp)
                 )
             }
 

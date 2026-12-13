@@ -197,12 +197,12 @@ private fun DrawScope.drawAgslSunRays(shader: RuntimeShader?, t: Float, intensit
 }
 
 /**
- * 对齐右侧主太阳图标位置 (0.84, 0.36) 的动态旋转太阳光芒 + 呼吸光晕 + 漂浮暖金微光粒子。
+ * 对齐右上角主太阳图标位置 (0.84, 0.24) 的动态旋转太阳光芒 + 呼吸光晕 + 漂浮暖金微光粒子。
  */
 private fun DrawScope.drawDynamicSunCoronaAndMotes(t: Float, intensity: Float) {
-    val sunCenter = Offset(size.width * 0.84f, size.height * 0.36f)
+    val sunCenter = Offset(size.width * 0.84f, size.height * 0.24f)
     val pulse = 1f + 0.14f * sin(t * 2.1f)
-    val baseR = size.minDimension * 0.25f
+    val baseR = size.minDimension * 0.24f
 
     // 明显呼吸的暖金光环
     drawCircle(
@@ -250,7 +250,7 @@ private fun DrawScope.drawDynamicSunCoronaAndMotes(t: Float, intensity: Float) {
         val p = ((t * (0.16f + (i % 3) * 0.05f) + i * 0.17f) % 1f)
         val fade = sin(p * PI.toFloat()).coerceIn(0f, 1f)
         val mx = sunCenter.x - p * size.width * (0.55f + (i % 3) * 0.14f)
-        val my = sunCenter.y + p * size.height * (0.45f - (i % 4) * 0.12f) + sin(t * 2f + i) * 8f
+        val my = sunCenter.y + p * size.height * (0.50f - (i % 4) * 0.10f) + sin(t * 2f + i) * 8f
         val r = 3.5f + (i % 3) * 2.2f
         drawCircle(
             brush = Brush.radialGradient(
@@ -302,16 +302,16 @@ private fun DrawScope.drawStarryNightWithMeteor(t: Float) {
         }
     }
 
-    // 对齐右侧月亮图标位置 (0.84, 0.36) 的呼吸月晕
-    val moonCenter = Offset(size.width * 0.84f, size.height * 0.36f)
+    // 对齐右上角月亮图标位置 (0.84, 0.24) 的呼吸月晕
+    val moonCenter = Offset(size.width * 0.84f, size.height * 0.24f)
     val moonPulse = 1f + 0.12f * sin(t * 1.6f)
     drawCircle(
         brush = Brush.radialGradient(
             colors = listOf(Color(0x48E0E7FF), Color.Transparent),
             center = moonCenter,
-            radius = size.minDimension * 0.50f * moonPulse
+            radius = size.minDimension * 0.48f * moonPulse
         ),
-        radius = size.minDimension * 0.50f * moonPulse,
+        radius = size.minDimension * 0.48f * moonPulse,
         center = moonCenter
     )
 
@@ -464,35 +464,22 @@ private fun DrawScope.drawWindStreaks(t: Float) {
 }
 
 /**
- * AGSL 4 层 FBM 分形噪声体积雾着色器（提速 + 增强对比度，翻涌流动清晰可见）。
+ * AGSL 纯解析域扭曲平滑体积雾着色器：
+ * 完全使用无限光滑的旋转三角函数叠加（零晶格、零 hash、零方块接缝），在任意移动 GPU 上都丝滑柔雾翻涌。
  */
 private const val AGSL_FOG_SHADER = """
 uniform float2 iResolution;
 uniform float iTime;
 uniform float iIntensity;
 
-float hash(float2 p) {
-    return fract(sin(dot(p, float2(127.1, 311.7))) * 43758.5453123);
-}
-
-float noise(float2 p) {
-    float2 i = floor(p);
-    float2 f = fract(p);
-    float2 u = f * f * (3.0 - 2.0 * f);
-    float a = hash(i);
-    float b = hash(i + float2(1.0, 0.0));
-    float c = hash(i + float2(0.0, 1.0));
-    float d = hash(i + float2(1.0, 1.0));
-    return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
-}
-
-float fbm(float2 p) {
+float smoothWave(float2 p, float t) {
+    float2x2 rot = float2x2(0.80, -0.60, 0.60, 0.80);
     float v = 0.0;
-    float amp = 0.5;
+    float amp = 0.52;
     for (int i = 0; i < 4; i++) {
-        v += amp * noise(p);
-        p = p * 2.02 + float2(17.3, 9.2);
-        amp *= 0.5;
+        v += amp * (0.5 + 0.5 * sin(p.x + sin(p.y * 0.9 + t * 0.55)));
+        p = rot * p * 1.72 + float2(t * 0.28, -t * 0.14);
+        amp *= 0.50;
     }
     return v;
 }
@@ -500,49 +487,36 @@ float fbm(float2 p) {
 half4 main(float2 fragCoord) {
     float2 uv = fragCoord / iResolution;
     float aspect = iResolution.x / max(iResolution.y, 1.0);
-    float2 p = float2(uv.x * aspect, uv.y);
+    float2 p = float2(uv.x * aspect * 2.6, uv.y * 3.0);
 
-    float layer1 = fbm(p * float2(1.7, 2.3) + float2(iTime * 0.36, sin(iTime * 0.25) * 0.22));
-    float layer2 = fbm(p * float2(2.8, 3.6) + float2(-iTime * 0.24, iTime * 0.10) + float2(layer1 * 0.9, 0.0));
+    float w1 = smoothWave(p + float2(iTime * 0.42, 0.0), iTime * 0.85);
+    float w2 = smoothWave(p * 1.35 + float2(-iTime * 0.28, w1 * 1.3), -iTime * 0.65);
 
-    float mist = smoothstep(0.24, 0.80, layer1 * 0.52 + layer2 * 0.58);
-    float verticalMask = smoothstep(0.0, 0.25, uv.y) * (0.72 + 0.28 * uv.y);
-    float alpha = clamp(mist * verticalMask * 0.56 * iIntensity, 0.0, 0.62);
+    float mist = smoothstep(0.32, 0.84, w1 * 0.52 + w2 * 0.52);
+    float verticalMask = smoothstep(0.0, 0.24, uv.y) * (0.72 + 0.28 * uv.y);
+    float alpha = clamp(mist * verticalMask * 0.48 * iIntensity, 0.0, 0.55);
 
-    float3 col = mix(float3(0.88, 0.93, 0.98), float3(1.0, 1.0, 1.0), layer2);
+    float3 col = mix(float3(0.88, 0.93, 0.98), float3(1.0, 1.0, 1.0), w2);
     return half4(col * alpha, alpha);
 }
 """
 
 /**
- * AGSL 体积层云着色器（提速 + 柔和层次对比）。
+ * AGSL 纯解析域扭曲柔光体积云着色器：
+ * 无晶格、无方块接缝，呈现柔和连绵的丝绒云浪缓缓流动。
  */
 private const val AGSL_CLOUD_SHADER = """
 uniform float2 iResolution;
 uniform float iTime;
 uniform float iIntensity;
 
-float hash(float2 p) {
-    return fract(sin(dot(p, float2(127.1, 311.7))) * 43758.5453123);
-}
-
-float noise(float2 p) {
-    float2 i = floor(p);
-    float2 f = fract(p);
-    float2 u = f * f * (3.0 - 2.0 * f);
-    return mix(
-        mix(hash(i), hash(i + float2(1.0, 0.0)), u.x),
-        mix(hash(i + float2(0.0, 1.0)), hash(i + float2(1.0, 1.0)), u.x),
-        u.y
-    );
-}
-
-float fbm(float2 p) {
+float smoothCloud(float2 p, float t) {
+    float2x2 rot = float2x2(0.80, -0.60, 0.60, 0.80);
     float v = 0.0;
-    float amp = 0.52;
+    float amp = 0.54;
     for (int i = 0; i < 4; i++) {
-        v += amp * noise(p);
-        p = p * 2.04 + float2(11.7, 5.3);
+        v += amp * (0.5 + 0.5 * sin(p.x * 0.95 + cos(p.y * 1.05 - t * 0.35)));
+        p = rot * p * 1.68 + float2(-t * 0.22, t * 0.09);
         amp *= 0.48;
     }
     return v;
@@ -551,21 +525,21 @@ float fbm(float2 p) {
 half4 main(float2 fragCoord) {
     float2 uv = fragCoord / iResolution;
     float aspect = iResolution.x / max(iResolution.y, 1.0);
-    float2 p = float2(uv.x * aspect, uv.y);
+    float2 p = float2(uv.x * aspect * 2.2, uv.y * 2.8);
 
-    float c1 = fbm(p * float2(1.4, 2.1) - float2(iTime * 0.22, 0.0));
-    float c2 = fbm(p * float2(2.4, 3.2) - float2(iTime * 0.34, -0.04 * iTime));
-    float cloud = smoothstep(0.38, 0.82, c1 * 0.62 + c2 * 0.46);
+    float c1 = smoothCloud(p - float2(iTime * 0.30, 0.0), iTime * 0.70);
+    float c2 = smoothCloud(p * 1.45 - float2(iTime * 0.46, c1 * 1.1), iTime * 0.55);
+    float cloud = smoothstep(0.42, 0.86, c1 * 0.58 + c2 * 0.46);
     float mask = smoothstep(1.0, 0.08, uv.y);
-    float alpha = clamp(cloud * mask * 0.42 * iIntensity, 0.0, 0.48);
+    float alpha = clamp(cloud * mask * 0.36 * iIntensity, 0.0, 0.44);
 
-    float3 col = mix(float3(0.86, 0.92, 0.99), float3(1.0, 1.0, 1.0), smoothstep(0.35, 0.88, c2));
+    float3 col = mix(float3(0.87, 0.93, 0.99), float3(1.0, 1.0, 1.0), smoothstep(0.35, 0.88, c2));
     return half4(col * alpha, alpha);
 }
 """
 
 /**
- * AGSL 晴天丁达尔斜向旋转柔光束（中心精准对齐右侧主太阳图标 (0.84, 0.36)）。
+ * AGSL 晴天丁达尔斜向旋转柔光束（中心精准对齐右上角主太阳图标 (0.84, 0.24)）。
  */
 private const val AGSL_SUN_RAYS_SHADER = """
 uniform float2 iResolution;
@@ -575,7 +549,7 @@ uniform float iIntensity;
 half4 main(float2 fragCoord) {
     float2 uv = fragCoord / iResolution;
     float aspect = iResolution.x / max(iResolution.y, 1.0);
-    float2 sunPos = float2(0.84 * aspect, 0.36);
+    float2 sunPos = float2(0.84 * aspect, 0.24);
     float2 p = float2(uv.x * aspect, uv.y);
     float2 d = p - sunPos;
     float dist = length(d);
