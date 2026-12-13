@@ -154,7 +154,38 @@ fun AlarmRingtonePickerDialog(
         }
     }
 
-    val allOptions = remember(systemRingtones, selectedUri, selectedTitle) {
+    val builtInOptions = remember(context) {
+        val pkg = context.packageName
+        listOf(
+            RingtoneOption(
+                uri = "android.resource://$pkg/${com.chronoday.app.R.raw.alarm_morning_chime}",
+                title = "晨光风铃",
+                subtitle = "内置精选"
+            ),
+            RingtoneOption(
+                uri = "android.resource://$pkg/${com.chronoday.app.R.raw.alarm_radar_classic}",
+                title = "经典雷达",
+                subtitle = "内置精选"
+            ),
+            RingtoneOption(
+                uri = "android.resource://$pkg/${com.chronoday.app.R.raw.alarm_forest_birds}",
+                title = "林间鸟鸣",
+                subtitle = "内置精选"
+            ),
+            RingtoneOption(
+                uri = "android.resource://$pkg/${com.chronoday.app.R.raw.alarm_piano_dawn}",
+                title = "拂晓钢琴",
+                subtitle = "内置精选"
+            ),
+            RingtoneOption(
+                uri = "android.resource://$pkg/${com.chronoday.app.R.raw.alarm_crisp_digital}",
+                title = "清脆电子",
+                subtitle = "内置精选"
+            )
+        )
+    }
+
+    val allOptions = remember(builtInOptions, systemRingtones, selectedUri, selectedTitle) {
         buildList {
             add(RingtoneOption(uri = "", title = "系统默认闹钟"))
             add(
@@ -164,10 +195,12 @@ fun AlarmRingtonePickerDialog(
                     isSilent = true
                 )
             )
-            val isInSystem = selectedUri.isBlank() ||
+            addAll(builtInOptions)
+            val isKnown = selectedUri.isBlank() ||
                 selectedUri == AlarmItem.SILENT_RINGTONE_URI ||
+                builtInOptions.any { it.uri == selectedUri } ||
                 systemRingtones.any { it.uri == selectedUri }
-            if (!isInSystem) {
+            if (!isKnown) {
                 add(
                     RingtoneOption(
                         uri = selectedUri,

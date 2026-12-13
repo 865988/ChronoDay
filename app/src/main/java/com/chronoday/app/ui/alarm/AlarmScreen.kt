@@ -755,8 +755,30 @@ private fun AlarmEditorSheet(
                         }
                     }
 
-                    // 常用时间快捷胶囊
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    // 常用时间快捷胶囊（含「当前时间」方便测试与今日抢购）
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Surface(
+                            onClick = {
+                                val now = java.time.LocalTime.now()
+                                hour = now.hour
+                                minute = now.minute
+                                second = now.second
+                                repeatMode = AlarmRepeatMode.ONCE
+                            },
+                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.8f),
+                            shape = RoundedCornerShape(50)
+                        ) {
+                            Text(
+                                text = "当前时间",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                            )
+                        }
                         listOf(6 to 30, 7 to 0, 7 to 30, 8 to 0, 8 to 30).forEach { (h, m) ->
                             val selected = hour == h && minute == m && second == 0
                             Surface(
