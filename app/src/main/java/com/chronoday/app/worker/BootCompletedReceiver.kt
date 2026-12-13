@@ -10,7 +10,11 @@ import kotlinx.coroutines.launch
 
 class BootCompletedReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
-        if (intent?.action != Intent.ACTION_BOOT_COMPLETED) return
+        val action = intent?.action ?: return
+        val isBootOrTimeChange = action == Intent.ACTION_BOOT_COMPLETED ||
+            action == Intent.ACTION_TIME_CHANGED ||
+            action == Intent.ACTION_TIMEZONE_CHANGED
+        if (!isBootOrTimeChange) return
         val app = context.applicationContext as? ChronoDayApplication ?: return
         val pendingResult = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
@@ -29,6 +33,7 @@ class BootCompletedReceiver : BroadcastReceiver() {
                     )
                     WorkScheduler.schedulePeriodicWidgetRefresh(context)
                     WorkScheduler.schedulePeriodicNoteReminders(context)
+                    com.chronoday.app.alarm.AlarmScheduler.rescheduleAllEnabled(context)
                 }
             } finally {
                 pendingResult.finish()

@@ -1,0 +1,283 @@
+package com.chronoday.app.alarm
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.media.AudioAttributes
+import android.media.MediaPlayer
+import android.media.RingtoneManager
+import android.net.Uri
+import android.os.IBinder
+import android.os.VibrationEffect
+import android.os.VibratorManager
+import androidx.core.app.NotificationCompat
+import com.chronoday.app.R
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/**
+ * 闹钟前台响铃服务：
+ * - 负责播放选定系统铃声（支持 25 秒平滑渐强）与震动；
+ * - 发布高优先级 FullScreenIntent 通知以在锁屏/息屏状态唤醒全屏响铃页；
+ * - 内置 10 分钟自动停止保护，并响应通知栏与响铃页的「关闭」「稍后提醒」操作。
+ */
+class AlarmRingingService : Service() {
+
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var mediaPlayer: MediaPlayer? = null
+    private var crescendoJob: Job? = null
+    private var autoStopJob: Job? = null
+
+    private var activeAlarmId: Long = -1L
+    private var activeLabel: String = ""
+    private var activeRingtoneUri: String = ""
+    private var activeVibrate: Boolean = true
+    private var activeCrescendo: Boolean = true
+    private var activeSnoozeMinutes: Int = 10
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_DISMISS -> {
+                stopRingingAndFinish()
+                return START_NOT_STICKY
+            }
+            ACTION_SNOOZE -> {
+                val alarmId = intent.getLongExtra(AlarmScheduler.EXTRA_ALARM_ID, activeAlarmId)
+                val label = intent.getStringExtra(AlarmScheduler.EXTRA_ALARM_LABEL) ?: activeLabel
+                val ringtoneUri = intent.getStringExtra(AlarmScheduler.EXTRA_RINGTONE_URI) ?: activeRingtoneUri
+                val vibrate = intent.getBooleanExtra(AlarmScheduler.EXTRA_VIBRATE, activeVibrate)
+                val crescendo = intent.getBooleanExtra(AlarmScheduler.EXTRA_CRESCENDO, activeCrescendo)
+                val snoozeMin = intent.getIntExtra(AlarmScheduler.EXTRA_SNOOZE_MINUTES, activeSnoozeMinutes)
+                AlarmScheduler.scheduleSnooze(
+                    context = this,
+                    alarmId = alarmId,
+                    label = label,
+                    ringtoneUri = ringtoneUri,
+                    vibrate = vibrate,
+                    crescendo = crescendo,
+                    snoozeMinutes = snoozeMin
+                )
+                stopRingingAndFinish()
+                return START_NOT_STICKY
+            }
+            else -> {
+                activeAlarmId = intent?.getLongExtra(AlarmScheduler.EXTRA_ALARM_ID, -1L) ?: -1L
+                activeLabel = intent?.getStringExtra(AlarmScheduler.EXTRA_ALARM_LABEL).orEmpty()
+                activeRingtoneUri = intent?.getStringExtra(AlarmScheduler.EXTRA_RINGTONE_URI).orEmpty()
+                activeVibrate = intent?.getBooleanExtra(AlarmScheduler.EXTRA_VIBRATE, true) ?: true
+                activeCrescendo = intent?.getBooleanExtra(AlarmScheduler.EXTRA_CRESCENDO, true) ?: true
+                activeSnoozeMinutes = intent?.getIntExtra(AlarmScheduler.EXTRA_SNOOZE_MINUTES, 10) ?: 10
+                val isSnooze = intent?.getBooleanExtra(AlarmScheduler.EXTRA_IS_SNOOZE, false) ?: false
+
+                ensureAlarmChannel()
+                val notification = buildRingingNotification(isSnooze)
+                startForeground(
+                    NOTIFICATION_ID,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+                )
+
+                startRingtone(activeRingtoneUri, activeCrescendo)
+                if (activeVibrate) startVibration()
+
+                // 主动尝试拉起全屏响铃页（锁屏/前台均可直接展示）
+                runCatching {
+                    startActivity(buildFullScreenActivityIntent(isSnooze))
+                }
+
+                // 10 分钟后自动停止响铃，防止无人响应无限耗电
+                autoStopJob?.cancel()
+                autoStopJob = serviceScope.launch {
+                    delay(10 * 60 * 1000L)
+                    stopRingingAndFinish()
+                }
+            }
+        }
+        return START_NOT_STICKY
+    }
+
+    private fun ensureAlarmChannel() {
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val channel = NotificationChannel(
+            CHANNEL_ID_ALARM,
+            "闹钟响铃",
+            NotificationManager.IMPORTANCE_HIGH
+        ).apply {
+            description = "闹钟到点全屏唤醒与响铃控制"
+            setSound(null, null) // 声音由服务内 MediaPlayer 精细控制（支持渐强）
+            enableVibration(false)
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            setBypassDnd(true)
+        }
+        nm.createNotificationChannel(channel)
+    }
+
+    private fun buildFullScreenActivityIntent(isSnooze: Boolean): Intent {
+        return Intent(this, AlarmRingingActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra(AlarmScheduler.EXTRA_ALARM_ID, activeAlarmId)
+            putExtra(AlarmScheduler.EXTRA_ALARM_LABEL, activeLabel)
+            putExtra(AlarmScheduler.EXTRA_RINGTONE_URI, activeRingtoneUri)
+            putExtra(AlarmScheduler.EXTRA_VIBRATE, activeVibrate)
+            putExtra(AlarmScheduler.EXTRA_CRESCENDO, activeCrescendo)
+            putExtra(AlarmScheduler.EXTRA_SNOOZE_MINUTES, activeSnoozeMinutes)
+            putExtra(AlarmScheduler.EXTRA_IS_SNOOZE, isSnooze)
+        }
+    }
+
+    private fun buildRingingNotification(isSnooze: Boolean): Notification {
+        val fullScreenPi = PendingIntent.getActivity(
+            this,
+            91001,
+            buildFullScreenActivityIntent(isSnooze),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val dismissPi = PendingIntent.getService(
+            this,
+            91002,
+            Intent(this, AlarmRingingService::class.java).apply { action = ACTION_DISMISS },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val snoozePi = PendingIntent.getService(
+            this,
+            91003,
+            Intent(this, AlarmRingingService::class.java).apply {
+                action = ACTION_SNOOZE
+                putExtra(AlarmScheduler.EXTRA_ALARM_ID, activeAlarmId)
+                putExtra(AlarmScheduler.EXTRA_ALARM_LABEL, activeLabel)
+                putExtra(AlarmScheduler.EXTRA_RINGTONE_URI, activeRingtoneUri)
+                putExtra(AlarmScheduler.EXTRA_VIBRATE, activeVibrate)
+                putExtra(AlarmScheduler.EXTRA_CRESCENDO, activeCrescendo)
+                putExtra(AlarmScheduler.EXTRA_SNOOZE_MINUTES, activeSnoozeMinutes)
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val title = buildString {
+            append(if (isSnooze) "稍后提醒 · " else "时光闹钟 · ")
+            append(activeLabel.ifBlank { "起床啦" })
+        }
+
+        return NotificationCompat.Builder(this, CHANNEL_ID_ALARM)
+            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setContentTitle(title)
+            .setContentText("点击打开响铃页面，或直接选择关闭 / 稍后提醒")
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setOngoing(true)
+            .setAutoCancel(false)
+            .setFullScreenIntent(fullScreenPi, true)
+            .setContentIntent(fullScreenPi)
+            .addAction(0, "稍后 ${activeSnoozeMinutes} 分钟", snoozePi)
+            .addAction(0, "关闭闹钟", dismissPi)
+            .build()
+    }
+
+    private fun startRingtone(uriString: String, crescendo: Boolean) {
+        stopRingtone()
+        val uri: Uri = uriString.takeIf { it.isNotBlank() }?.let { runCatching { Uri.parse(it) }.getOrNull() }
+            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
+            ?: return
+
+        runCatching {
+            val player = MediaPlayer().apply {
+                setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_ALARM)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build()
+                )
+                setDataSource(this@AlarmRingingService, uri)
+                isLooping = true
+                prepare()
+                val startVol = if (crescendo) 0.15f else 1.0f
+                setVolume(startVol, startVol)
+                start()
+            }
+            mediaPlayer = player
+
+            if (crescendo) {
+                crescendoJob = serviceScope.launch {
+                    val steps = 25
+                    for (i in 1..steps) {
+                        delay(1000L)
+                        val vol = (0.15f + 0.85f * (i.toFloat() / steps)).coerceIn(0.15f, 1.0f)
+                        runCatching { player.setVolume(vol, vol) }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun stopRingtone() {
+        crescendoJob?.cancel()
+        crescendoJob = null
+        runCatching {
+            mediaPlayer?.let {
+                if (it.isPlaying) it.stop()
+                it.release()
+            }
+        }
+        mediaPlayer = null
+    }
+
+    private fun startVibration() {
+        runCatching {
+            val vm = getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager ?: return
+            val pattern = longArrayOf(0L, 550L, 450L, 550L, 950L)
+            val effect = VibrationEffect.createWaveform(pattern, 0)
+            vm.defaultVibrator.vibrate(effect)
+        }
+    }
+
+    private fun stopVibration() {
+        runCatching {
+            val vm = getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager ?: return
+            vm.defaultVibrator.cancel()
+        }
+    }
+
+    private fun stopRingingAndFinish() {
+        autoStopJob?.cancel()
+        stopRingtone()
+        stopVibration()
+        sendBroadcast(Intent(ACTION_ALARM_STOPPED).setPackage(packageName))
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
+    override fun onDestroy() {
+        autoStopJob?.cancel()
+        stopRingtone()
+        stopVibration()
+        serviceScope.cancel()
+        super.onDestroy()
+    }
+
+    companion object {
+        const val CHANNEL_ID_ALARM = "chronoday_alarm_ringing"
+        const val NOTIFICATION_ID = 49001
+        const val ACTION_START_RINGING = "com.chronoday.app.ACTION_START_RINGING"
+        const val ACTION_DISMISS = "com.chronoday.app.ACTION_ALARM_DISMISS"
+        const val ACTION_SNOOZE = "com.chronoday.app.ACTION_ALARM_SNOOZE"
+        const val ACTION_ALARM_STOPPED = "com.chronoday.app.ACTION_ALARM_STOPPED"
+    }
+}

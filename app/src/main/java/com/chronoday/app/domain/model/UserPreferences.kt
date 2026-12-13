@@ -48,6 +48,6 @@ data class UserPreferences(
         get() = qweatherApiKey.isNotBlank() && qweatherApiHost.isNotBlank()
 
     companion object {
-        val DEFAULT_OPTIONAL_TABS: List<String> = listOf("calendar", "anniversary", "notes")
+        val DEFAULT_OPTIONAL_TABS: List<String> = listOf("calendar", "anniversary", "notes", "alarm")
     }
 }

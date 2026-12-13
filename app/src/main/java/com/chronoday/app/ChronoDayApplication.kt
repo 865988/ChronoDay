@@ -47,6 +47,7 @@ class ChronoDayApplication : Application(), Configuration.Provider {
             )
             WorkScheduler.schedulePeriodicWidgetRefresh(this@ChronoDayApplication)
             WorkScheduler.schedulePeriodicNoteReminders(this@ChronoDayApplication)
+            com.chronoday.app.alarm.AlarmScheduler.rescheduleAllEnabled(this@ChronoDayApplication)
         }
     }
 }

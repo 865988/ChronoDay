@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.EventNote
+import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.EditNote
@@ -67,6 +68,8 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.chronoday.app.di.AppContainer
 import com.chronoday.app.domain.model.UserPreferences
+import com.chronoday.app.ui.alarm.AlarmScreen
+import com.chronoday.app.ui.alarm.AlarmViewModel
 import com.chronoday.app.ui.anniversary.AnniversaryScreen
 import com.chronoday.app.ui.anniversary.AnniversaryViewModel
 import com.chronoday.app.ui.calendar.CalendarScreen
@@ -86,7 +89,8 @@ enum class MainTab(
     WEATHER("weather", "天气", Icons.Rounded.Cloud),
     CALENDAR("calendar", "万年历", Icons.Rounded.CalendarMonth),
     ANNIVERSARY("anniversary", "纪念日", Icons.AutoMirrored.Rounded.EventNote),
-    NOTES("notes", "记事本", Icons.Rounded.EditNote)
+    NOTES("notes", "记事本", Icons.Rounded.EditNote),
+    ALARM("alarm", "闹钟", Icons.Rounded.Alarm)
 }
 
 private const val ROUTE_SETTINGS = "settings"
@@ -117,6 +121,7 @@ fun ChronoDayApp(
     val calendarViewModel: CalendarViewModel = viewModel(factory = CalendarViewModel.factory(container))
     val anniversaryViewModel: AnniversaryViewModel = viewModel(factory = AnniversaryViewModel.factory(container))
     val notesViewModel: NotesViewModel = viewModel(factory = NotesViewModel.factory(container))
+    val alarmViewModel: AlarmViewModel = viewModel(factory = AlarmViewModel.factory(container))
     val settingsViewModel: SettingsViewModel = viewModel(factory = SettingsViewModel.factory(container))
 
     LaunchedEffect(initialTabRoute) {
@@ -256,6 +261,13 @@ fun ChronoDayApp(
                     NotesScreen(
                         viewModel = notesViewModel,
                         lunarEngine = container.lunarCalendarEngine,
+                        onOpenSettings = { navController.navigate(ROUTE_SETTINGS) }
+                    )
+                }
+
+                composable(MainTab.ALARM.route) {
+                    AlarmScreen(
+                        viewModel = alarmViewModel,
                         onOpenSettings = { navController.navigate(ROUTE_SETTINGS) }
                     )
                 }

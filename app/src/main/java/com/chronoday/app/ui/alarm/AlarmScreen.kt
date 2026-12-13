@@ -1,0 +1,860 @@
+package com.chronoday.app.ui.alarm
+
+import android.app.Activity
+import android.content.Intent
+import android.media.RingtoneManager
+import android.net.Uri
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Alarm
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.chronoday.app.alarm.AlarmScheduler
+import com.chronoday.app.domain.model.AlarmItem
+import com.chronoday.app.domain.model.AlarmRepeatMode
+import com.chronoday.app.domain.model.NextAlarmResult
+import com.chronoday.app.ui.components.TopFloatingToast
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AlarmScreen(
+    viewModel: AlarmViewModel,
+    onOpenSettings: () -> Unit
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    var pendingDelete by remember { mutableStateOf<AlarmItem?>(null) }
+    val exactAlarmAllowed = remember(state.items.size) {
+        AlarmScheduler.canScheduleExactAlarms(context)
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        Scaffold(
+            topBar = {
+                TopAppBar(
+                    title = { Text("节假日闹钟", style = MaterialTheme.typography.titleLarge) },
+                    actions = {
+                        IconButton(onClick = onOpenSettings) {
+                            Icon(Icons.Rounded.Settings, contentDescription = "设置")
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
+                )
+            },
+            floatingActionButton = {
+                FloatingActionButton(
+                    onClick = viewModel::openNewEditor,
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                ) {
+                    Icon(Icons.Rounded.Add, contentDescription = "新建闹钟")
+                }
+            },
+            containerColor = Color.Transparent
+        ) { innerPadding ->
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                // 精准闹钟权限引导（仅当系统关闭了「闹钟和提醒」权限时展示）
+                if (!exactAlarmAllowed) {
+                    item {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(18.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.85f))
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "建议开启「闹钟和提醒」精准权限",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.onErrorContainer,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        text = "避免息屏省电延迟响铃",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.82f)
+                                    )
+                                }
+                                TextButton(
+                                    onClick = {
+                                        runCatching {
+                                            context.startActivity(
+                                                Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
+                                                    data = Uri.parse("package:${context.packageName}")
+                                                }
+                                            )
+                                        }
+                                    }
+                                ) {
+                                    Text("去开启")
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 顶部最近一次闹钟概览卡片
+                item {
+                    NextAlarmSummaryCard(soonest = state.soonestAlarm)
+                }
+
+                if (state.items.isEmpty()) {
+                    item {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(22.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(28.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Alarm,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(36.dp)
+                                )
+                                Text("还没有闹钟", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    text = "点击右下角「+」新建闹钟，支持中国法定工作日（自动跳过节假日、调休照常响）与大小周",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    items(state.items, key = { it.alarm.id }) { display ->
+                        AlarmItemCard(
+                            display = display,
+                            onToggle = { enabled -> viewModel.toggleEnabled(display.alarm, enabled) },
+                            onToggleSkip = { viewModel.toggleSkipNext(display.alarm) },
+                            onEdit = { viewModel.openEditEditor(display.alarm) },
+                            onDelete = { pendingDelete = display.alarm }
+                        )
+                    }
+                }
+
+                item { Spacer(Modifier.height(76.dp)) }
+            }
+        }
+
+        TopFloatingToast(
+            message = state.statusMessage,
+            onDismiss = viewModel::clearStatusMessage,
+            modifier = Modifier.align(Alignment.TopCenter)
+        )
+    }
+
+    pendingDelete?.let { target ->
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            title = { Text("删除闹钟？") },
+            text = { Text("确定删除 ${target.formattedTime()}「${target.label.ifBlank { target.repeatMode.shortLabel }}」吗？") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.deleteAlarm(target.id)
+                        pendingDelete = null
+                    }
+                ) {
+                    Text("删除", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDelete = null }) { Text("取消") }
+            }
+        )
+    }
+
+    val editing = state.editingAlarm
+    if (state.isEditorOpen && editing != null) {
+        AlarmEditorSheet(
+            initial = editing,
+            previewNextTrigger = viewModel::previewNextTrigger,
+            onSave = viewModel::saveAlarm,
+            onDismiss = viewModel::closeEditor
+        )
+    }
+}
+
+@Composable
+private fun NextAlarmSummaryCard(soonest: AlarmDisplayItem?) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f)),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.22f))
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp, vertical = 16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.NotificationsActive,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+            Spacer(Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                if (soonest != null && soonest.nextTrigger != null) {
+                    val trigger = soonest.nextTrigger
+                    val dateLabel = trigger.triggerDateTime.format(DateTimeFormatter.ofPattern("MM月dd日 HH:mm"))
+                    Text(
+                        text = trigger.countdownText,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                    Text(
+                        text = buildString {
+                            append("下次响铃：$dateLabel")
+                            if (soonest.alarm.label.isNotBlank()) append(" · ${soonest.alarm.label}")
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    trigger.holidayNote?.let { note ->
+                        Text(
+                            text = note,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                } else {
+                    Text(
+                        text = "暂无开启中的闹钟",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                    Text(
+                        text = "已内置中国法定节假日与调休补班规则，节假日安心睡懒觉",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.82f)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AlarmItemCard(
+    display: AlarmDisplayItem,
+    onToggle: (Boolean) -> Unit,
+    onToggleSkip: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit
+) {
+    val alarm = display.alarm
+    val next = display.nextTrigger
+    val contentAlpha = if (alarm.enabled) 1f else 0.52f
+
+    Card(
+        onClick = onEdit,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        verticalAlignment = Alignment.Bottom,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = alarm.formattedTime(),
+                            style = MaterialTheme.typography.headlineLarge.copy(
+                                fontSize = 36.sp,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = contentAlpha)
+                        )
+                        Surface(
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (alarm.enabled) 0.78f else 0.4f),
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier.padding(bottom = 5.dp)
+                        ) {
+                            Text(
+                                text = alarm.repeatMode.shortLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary.copy(alpha = contentAlpha),
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
+                    if (alarm.label.isNotBlank()) {
+                        Text(
+                            text = alarm.label,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = contentAlpha),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Text(
+                        text = alarm.repeatSummary(),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = contentAlpha)
+                    )
+                }
+                Switch(
+                    checked = alarm.enabled,
+                    onCheckedChange = onToggle
+                )
+            }
+
+            if (alarm.enabled && next != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = next.countdownText,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Medium
+                    )
+                    next.holidayNote?.let { note ->
+                        Text(
+                            text = "· $note",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (alarm.enabled && alarm.repeatMode != AlarmRepeatMode.ONCE) {
+                    TextButton(
+                        onClick = onToggleSkip,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                    ) {
+                        Icon(Icons.Rounded.SkipNext, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = if (alarm.skipNextDateIso != null) "取消跳过" else "跳过下一次",
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                    }
+                } else {
+                    Spacer(Modifier.width(4.dp))
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(
+                        onClick = onEdit,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                    ) {
+                        Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("编辑", style = MaterialTheme.typography.labelMedium)
+                    }
+                    TextButton(
+                        onClick = onDelete,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                    ) {
+                        Icon(
+                            Icons.Rounded.DeleteOutline,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text("删除", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun AlarmEditorSheet(
+    initial: AlarmItem,
+    previewNextTrigger: (AlarmItem) -> NextAlarmResult?,
+    onSave: (AlarmItem) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val sheetState = rememberModalBottomSheetState(
+        skipPartiallyExpanded = true,
+        confirmValueChange = { it != SheetValue.Hidden }
+    )
+
+    var hour by remember { mutableIntStateOf(initial.hour) }
+    var minute by remember { mutableIntStateOf(initial.minute) }
+    var label by remember { mutableStateOf(initial.label) }
+    var repeatMode by remember { mutableStateOf(initial.repeatMode) }
+    var weekdaysMask by remember { mutableIntStateOf(initial.weekdaysMask) }
+    var bigWeekAnchorEpochDay by remember { mutableLongStateOf(initial.bigWeekAnchorEpochDay) }
+    var ringtoneUri by remember { mutableStateOf(initial.ringtoneUri) }
+    var ringtoneTitle by remember { mutableStateOf(initial.ringtoneTitle) }
+    var vibrate by remember { mutableStateOf(initial.vibrate) }
+    var crescendo by remember { mutableStateOf(initial.crescendo) }
+    var snoozeMinutes by remember { mutableIntStateOf(initial.snoozeMinutes) }
+
+    val ringtoneLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { res ->
+        if (res.resultCode == Activity.RESULT_OK) {
+            @Suppress("DEPRECATION")
+            val pickedUri = res.data?.getParcelableExtra<Uri>(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
+            if (pickedUri != null) {
+                ringtoneUri = pickedUri.toString()
+                ringtoneTitle = runCatching {
+                    RingtoneManager.getRingtone(context, pickedUri)?.getTitle(context)
+                }.getOrNull()?.takeIf { it.isNotBlank() } ?: "自定义铃声"
+            } else {
+                ringtoneUri = ""
+                ringtoneTitle = "系统默认闹钟"
+            }
+        }
+    }
+
+    val draft = AlarmItem(
+        id = initial.id,
+        hour = hour,
+        minute = minute,
+        label = label.trim(),
+        enabled = true,
+        repeatMode = repeatMode,
+        weekdaysMask = weekdaysMask,
+        bigWeekAnchorEpochDay = bigWeekAnchorEpochDay,
+        ringtoneUri = ringtoneUri,
+        ringtoneTitle = ringtoneTitle,
+        vibrate = vibrate,
+        crescendo = crescendo,
+        snoozeMinutes = snoozeMinutes,
+        skipNextDateIso = null
+    )
+    val preview = remember(hour, minute, repeatMode, weekdaysMask, bigWeekAnchorEpochDay) {
+        previewNextTrigger(draft)
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        dragHandle = null,
+        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 1f),
+        contentColor = MaterialTheme.colorScheme.onSurface
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 18.dp, vertical = 18.dp)
+                .padding(bottom = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (initial.id == 0L) "新建闹钟" else "编辑闹钟",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontWeight = FontWeight.Bold
+                )
+                IconButton(onClick = onDismiss) {
+                    Icon(Icons.Rounded.Close, contentDescription = "关闭")
+                }
+            }
+
+            // 时间步进选择器
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                shape = RoundedCornerShape(20.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(vertical = 12.dp, horizontal = 16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        TimeUnitStepper(
+                            value = hour,
+                            onIncrement = { hour = (hour + 1) % 24 },
+                            onDecrement = { hour = (hour + 23) % 24 }
+                        )
+                        Text(
+                            text = ":",
+                            style = MaterialTheme.typography.displaySmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        TimeUnitStepper(
+                            value = minute,
+                            onIncrement = { minute = (minute + 1) % 60 },
+                            onDecrement = { minute = (minute + 59) % 60 }
+                        )
+                    }
+
+                    // 常用时间快捷胶囊
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(6 to 30, 7 to 0, 7 to 30, 8 to 0, 8 to 30).forEach { (h, m) ->
+                            val selected = hour == h && minute == m
+                            Surface(
+                                onClick = {
+                                    hour = h
+                                    minute = m
+                                },
+                                color = if (selected) MaterialTheme.colorScheme.primaryContainer
+                                else MaterialTheme.colorScheme.surface.copy(alpha = 0.7f),
+                                shape = RoundedCornerShape(50)
+                            ) {
+                                Text(
+                                    text = "%02d:%02d".format(h, m),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (selected) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    preview?.let { p ->
+                        Text(
+                            text = buildString {
+                                append(p.countdownText)
+                                p.holidayNote?.let { append(" · $it") }
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
+            }
+
+            OutlinedTextField(
+                value = label,
+                onValueChange = { label = it },
+                label = { Text("闹钟标签（如：上班起床、晨跑、吃药）") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp)
+            )
+
+            // 重复规则
+            Text("重复规则", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                AlarmRepeatMode.entries.forEach { mode ->
+                    FilterChip(
+                        selected = repeatMode == mode,
+                        onClick = { repeatMode = mode },
+                        label = { Text(mode.label) }
+                    )
+                }
+            }
+
+            // 自定义星期 7 天选择
+            if (repeatMode == AlarmRepeatMode.CUSTOM_WEEKDAYS) {
+                val labels = listOf("一", "二", "三", "四", "五", "六", "日")
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    labels.forEachIndexed { idx, txt ->
+                        val bit = 1 shl idx
+                        val active = (weekdaysMask and bit) != 0
+                        Surface(
+                            onClick = {
+                                weekdaysMask = if (active) weekdaysMask and bit.inv() else weekdaysMask or bit
+                            },
+                            color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                            shape = CircleShape,
+                            modifier = Modifier.size(40.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = txt,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Normal
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 大小周设定（本周为大周还是小周）
+            if (repeatMode == AlarmRepeatMode.BIG_SMALL_WEEK) {
+                val today = remember { LocalDate.now() }
+                val thisWeekMonday = remember(today) { today.with(DayOfWeek.MONDAY).toEpochDay() }
+                val nextWeekMonday = remember(today) { today.plusWeeks(1).with(DayOfWeek.MONDAY).toEpochDay() }
+                val isThisWeekBig = remember(bigWeekAnchorEpochDay, thisWeekMonday) {
+                    val anchorMonday = LocalDate.ofEpochDay(bigWeekAnchorEpochDay).with(DayOfWeek.MONDAY).toEpochDay()
+                    (kotlin.math.abs(thisWeekMonday - anchorMonday) / 7L) % 2L == 0L
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = isThisWeekBig,
+                        onClick = { bigWeekAnchorEpochDay = thisWeekMonday },
+                        label = { Text("本周大周（周六响）") }
+                    )
+                    FilterChip(
+                        selected = !isThisWeekBig,
+                        onClick = { bigWeekAnchorEpochDay = nextWeekMonday },
+                        label = { Text("本周小周（周六休）") }
+                    )
+                }
+            }
+
+            // 铃声选择
+            Surface(
+                onClick = {
+                    val existingUri = ringtoneUri.takeIf { it.isNotBlank() }?.let { runCatching { Uri.parse(it) }.getOrNull() }
+                        ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+                    val intent = Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
+                        putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALARM)
+                        putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "选择闹钟铃声")
+                        putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
+                        putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
+                        putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, existingUri)
+                    }
+                    runCatching { ringtoneLauncher.launch(intent) }
+                },
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.width(10.dp))
+                        Text("闹钟铃声", style = MaterialTheme.typography.bodyLarge)
+                    }
+                    Text(
+                        text = ringtoneTitle,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            // 渐强铃声 + 震动开关
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("铃声渐强", style = MaterialTheme.typography.bodyLarge)
+                    Text("音量在 25 秒内由轻渐强，柔和唤醒", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Switch(checked = crescendo, onCheckedChange = { crescendo = it })
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("响铃震动", style = MaterialTheme.typography.bodyLarge)
+                Switch(checked = vibrate, onCheckedChange = { vibrate = it })
+            }
+
+            // 贪睡间隔
+            Text("稍后提醒（贪睡）间隔", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AlarmItem.SNOOZE_OPTIONS.forEach { min ->
+                    FilterChip(
+                        selected = snoozeMinutes == min,
+                        onClick = { snoozeMinutes = min },
+                        label = { Text("${min} 分钟") }
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Text("取消")
+                }
+                Button(
+                    onClick = { onSave(draft) },
+                    enabled = repeatMode != AlarmRepeatMode.CUSTOM_WEEKDAYS || weekdaysMask != 0,
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Text("保存闹钟")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TimeUnitStepper(
+    value: Int,
+    onIncrement: () -> Unit,
+    onDecrement: () -> Unit
+) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        IconButton(onClick = onIncrement) {
+            Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = "加 1")
+        }
+        Text(
+            text = "%02d".format(value),
+            style = MaterialTheme.typography.displayMedium,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        IconButton(onClick = onDecrement) {
+            Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "减 1")
+        }
+    }
+}

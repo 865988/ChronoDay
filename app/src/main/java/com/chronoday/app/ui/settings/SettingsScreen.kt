@@ -329,7 +329,8 @@ fun SettingsScreen(
                 val tabLabelMap = mapOf(
                     "calendar" to "万年历",
                     "anniversary" to "纪念日",
-                    "notes" to "记事本"
+                    "notes" to "记事本",
+                    "alarm" to "闹钟"
                 )
                 SettingsSectionCard(title = "底部导航栏管理") {
                     Text(

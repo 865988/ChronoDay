@@ -1,0 +1,390 @@
+package com.chronoday.app.alarm
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.Bundle
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Alarm
+import androidx.compose.material.icons.rounded.AlarmOff
+import androidx.compose.material.icons.rounded.Snooze
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import com.chronoday.app.ChronoDayApplication
+import com.chronoday.app.domain.model.HolidayBadge
+import com.chronoday.app.domain.model.TemperatureUnit
+import com.chronoday.app.domain.model.UserPreferences
+import com.chronoday.app.domain.model.WeatherBundle
+import com.chronoday.app.ui.components.formatTemperature
+import com.chronoday.app.ui.components.toIcon
+import com.chronoday.app.ui.components.toIconTint
+import com.chronoday.app.ui.theme.ChronoDayTheme
+import com.chronoday.app.ui.theme.GlassBackdrop
+import kotlinx.coroutines.delay
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+
+/**
+ * 锁屏亮屏全屏响铃页面：
+ * 展示超大实时时钟、闹钟标签、今日天气卡片与农历/法定节假日问候，提供大按钮「稍后提醒」与「关闭闹钟」。
+ */
+class AlarmRingingActivity : ComponentActivity() {
+
+    private val stopReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == AlarmRingingService.ACTION_ALARM_STOPPED) {
+                finish()
+            }
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setShowWhenLocked(true)
+        setTurnScreenOn(true)
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        enableEdgeToEdge()
+
+        ContextCompat.registerReceiver(
+            this,
+            stopReceiver,
+            IntentFilter(AlarmRingingService.ACTION_ALARM_STOPPED),
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+
+        val alarmId = intent.getLongExtra(AlarmScheduler.EXTRA_ALARM_ID, -1L)
+        val label = intent.getStringExtra(AlarmScheduler.EXTRA_ALARM_LABEL).orEmpty()
+        val ringtoneUri = intent.getStringExtra(AlarmScheduler.EXTRA_RINGTONE_URI).orEmpty()
+        val vibrate = intent.getBooleanExtra(AlarmScheduler.EXTRA_VIBRATE, true)
+        val crescendo = intent.getBooleanExtra(AlarmScheduler.EXTRA_CRESCENDO, true)
+        val snoozeMinutes = intent.getIntExtra(AlarmScheduler.EXTRA_SNOOZE_MINUTES, 10)
+        val isSnooze = intent.getBooleanExtra(AlarmScheduler.EXTRA_IS_SNOOZE, false)
+
+        val app = application as ChronoDayApplication
+        val container = app.container
+
+        setContent {
+            var prefs by remember { mutableStateOf(UserPreferences()) }
+            var weather by remember { mutableStateOf<WeatherBundle?>(null) }
+            val today = remember { LocalDate.now() }
+            val dayInfo = remember(today) { container.lunarCalendarEngine.getDayInfo(today) }
+
+            LaunchedEffect(Unit) {
+                prefs = runCatching { container.preferencesRepository.getPreferencesOnce() }
+                    .getOrDefault(UserPreferences())
+                val defaultCity = runCatching { container.cityRepository.getDefaultCityOrNull() }.getOrNull()
+                if (defaultCity != null) {
+                    weather = runCatching { container.weatherRepository.getCachedWeather(defaultCity.id) }.getOrNull()
+                }
+            }
+
+            ChronoDayTheme(
+                themeMode = prefs.themeMode,
+                themePreset = prefs.themePreset,
+                glassBlurDp = prefs.glassBlurDp,
+                glassCardOpacity = prefs.glassCardOpacity,
+                customWallpaperPath = prefs.customWallpaperPath
+            ) {
+                GlassBackdrop {
+                    AlarmRingingContent(
+                        label = label,
+                        isSnooze = isSnooze,
+                        snoozeMinutes = snoozeMinutes,
+                        dateLine = "${today.monthValue}月${today.dayOfMonth}日 ${dayInfo.weekDayText} · 农历${dayInfo.lunarMonthDayText}",
+                        holidayGreeting = when (dayInfo.holidayBadge) {
+                            HolidayBadge.REST -> "${dayInfo.holidayName ?: "法定"}假期，安心享受好时光"
+                            HolidayBadge.WORK -> "今日调休补班，新的一天加油"
+                            HolidayBadge.NONE -> {
+                                val fest = dayInfo.festivals.firstOrNull() ?: dayInfo.solarTerm
+                                if (!fest.isNullOrBlank()) "今日$fest，祝你一天顺心" else "早安，愿你今天元气满满"
+                            }
+                        },
+                        weather = weather,
+                        unit = prefs.temperatureUnit,
+                        onSnooze = {
+                            startService(
+                                Intent(this, AlarmRingingService::class.java).apply {
+                                    action = AlarmRingingService.ACTION_SNOOZE
+                                    putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)
+                                    putExtra(AlarmScheduler.EXTRA_ALARM_LABEL, label)
+                                    putExtra(AlarmScheduler.EXTRA_RINGTONE_URI, ringtoneUri)
+                                    putExtra(AlarmScheduler.EXTRA_VIBRATE, vibrate)
+                                    putExtra(AlarmScheduler.EXTRA_CRESCENDO, crescendo)
+                                    putExtra(AlarmScheduler.EXTRA_SNOOZE_MINUTES, snoozeMinutes)
+                                }
+                            )
+                            finish()
+                        },
+                        onDismiss = {
+                            startService(
+                                Intent(this, AlarmRingingService::class.java).apply {
+                                    action = AlarmRingingService.ACTION_DISMISS
+                                }
+                            )
+                            finish()
+                        }
+                    )
+                }
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        runCatching { unregisterReceiver(stopReceiver) }
+        super.onDestroy()
+    }
+}
+
+@Composable
+private fun AlarmRingingContent(
+    label: String,
+    isSnooze: Boolean,
+    snoozeMinutes: Int,
+    dateLine: String,
+    holidayGreeting: String,
+    weather: WeatherBundle?,
+    unit: TemperatureUnit,
+    onSnooze: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    var nowTime by remember { mutableStateOf(LocalTime.now()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            nowTime = LocalTime.now()
+            delay(1000L)
+        }
+    }
+
+    val pulseTransition = rememberInfiniteTransition(label = "ringPulse")
+    val pulseScale by pulseTransition.animateFloat(
+        initialValue = 0.94f,
+        targetValue = 1.08f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(900, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "ringIconScale"
+    )
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(horizontal = 24.dp, vertical = 28.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.SpaceBetween
+    ) {
+        // 顶部状态与实时时钟
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.padding(top = 24.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(64.dp)
+                    .graphicsLayer {
+                        scaleX = pulseScale
+                        scaleY = pulseScale
+                    }
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Alarm,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(34.dp)
+                )
+            }
+
+            Spacer(Modifier.height(18.dp))
+            Text(
+                text = nowTime.format(DateTimeFormatter.ofPattern("HH:mm")),
+                style = MaterialTheme.typography.displayLarge.copy(
+                    fontSize = 72.sp,
+                    fontWeight = FontWeight.Bold
+                ),
+                color = MaterialTheme.colorScheme.onBackground
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = if (isSnooze) "稍后提醒 · ${label.ifBlank { "起床啦" }}" else label.ifBlank { "时光闹钟" },
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = dateLine,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(6.dp))
+            Surface(
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                shape = RoundedCornerShape(50)
+            ) {
+                Text(
+                    text = holidayGreeting,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                )
+            }
+        }
+
+        // 中部：今日天气播报卡片（读取最新缓存）
+        weather?.let { w ->
+            val todayDaily = w.daily.firstOrNull()
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(24.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = w.current.condition.toIcon(true),
+                            contentDescription = w.current.conditionText,
+                            tint = w.current.condition.toIconTint(true),
+                            modifier = Modifier.size(40.dp)
+                        )
+                        Spacer(Modifier.width(14.dp))
+                        Column {
+                            Text(
+                                text = "${w.cityName} · ${w.current.conditionText}",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            val sub = buildString {
+                                if (todayDaily != null) {
+                                    append("${formatTemperature(todayDaily.tempMinC, unit)} ~ ${formatTemperature(todayDaily.tempMaxC, unit)}")
+                                }
+                                w.minutelyPrecip?.summary?.takeIf { it.isNotBlank() && !it.contains("无降水") }?.let {
+                                    if (isNotEmpty()) append(" · ")
+                                    append(it)
+                                }
+                            }
+                            if (sub.isNotBlank()) {
+                                Text(
+                                    text = sub,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                    Text(
+                        text = formatTemperature(w.current.tempC, unit),
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+        }
+
+        // 底部：防误触大按钮（稍后提醒 / 关闭闹钟）
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            OutlinedButton(
+                onClick = onSnooze,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(56.dp),
+                shape = RoundedCornerShape(18.dp)
+            ) {
+                Icon(Icons.Rounded.Snooze, contentDescription = null, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = "稍后提醒（${snoozeMinutes} 分钟）",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Medium
+                )
+            }
+
+            Button(
+                onClick = onDismiss,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(58.dp),
+                shape = RoundedCornerShape(18.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+            ) {
+                Icon(Icons.Rounded.AlarmOff, contentDescription = null, modifier = Modifier.size(22.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = "关闭闹钟",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center
+                )
+            }
+        }
+    }
+}

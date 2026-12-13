@@ -50,6 +50,8 @@ class AppContainer(context: Context) {
     val database: ChronoDayDatabase = ChronoDayDatabase.getInstance(appContext)
     val preferencesRepository: UserPreferencesRepository = UserPreferencesRepository(appContext)
     val anniversaryRepository: AnniversaryRepository = AnniversaryRepository(database.anniversaryDao())
+    val alarmRepository: com.chronoday.app.data.repository.AlarmRepository =
+        com.chronoday.app.data.repository.AlarmRepository(database.alarmDao())
     val noteRepository: com.chronoday.app.data.repository.NoteRepository =
         com.chronoday.app.data.repository.NoteRepository(database.noteDao(), database.noteTemplateDao())
     val cityRepository: CityRepository = CityRepository(database.cityDao())
@@ -73,6 +75,8 @@ class AppContainer(context: Context) {
         LunarCalendarEngine.fromHolidayJson(rawHolidays)
     }
 
+    val alarmScheduleCalculator: com.chronoday.app.domain.alarm.AlarmScheduleCalculator =
+        com.chronoday.app.domain.alarm.AlarmScheduleCalculator(lunarCalendarEngine)
     val anniversaryCalculator: AnniversaryCalculator = AnniversaryCalculator(lunarCalendarEngine)
     val backupManager: BackupManager = BackupManager()
 }

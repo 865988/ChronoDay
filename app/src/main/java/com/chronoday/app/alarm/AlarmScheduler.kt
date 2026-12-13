@@ -1,0 +1,183 @@
+package com.chronoday.app.alarm
+
+import android.app.AlarmManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import com.chronoday.app.ChronoDayApplication
+import com.chronoday.app.MainActivity
+import com.chronoday.app.domain.model.AlarmItem
+import java.time.LocalDateTime
+import java.time.ZoneId
+
+/**
+ * 系统级精准闹钟调度器：
+ * 优先使用 AlarmManager.setAlarmClock（系统最高优先级闹钟通道，不受 Doze 省电延迟），
+ * 权限受限时平滑降级至 setAndAllowWhileIdle，永不因权限抛 SecurityException。
+ */
+object AlarmScheduler {
+
+    const val EXTRA_ALARM_ID = "extra_alarm_id"
+    const val EXTRA_ALARM_LABEL = "extra_alarm_label"
+    const val EXTRA_RINGTONE_URI = "extra_ringtone_uri"
+    const val EXTRA_VIBRATE = "extra_vibrate"
+    const val EXTRA_CRESCENDO = "extra_crescendo"
+    const val EXTRA_SNOOZE_MINUTES = "extra_snooze_minutes"
+    const val EXTRA_IS_SNOOZE = "extra_is_snooze"
+    const val EXTRA_SCHEDULED_DATE_ISO = "extra_scheduled_date_iso"
+
+    fun canScheduleExactAlarms(context: Context): Boolean {
+        val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return false
+        return runCatching { am.canScheduleExactAlarms() }.getOrDefault(true)
+    }
+
+    fun scheduleAlarm(context: Context, alarm: AlarmItem, now: LocalDateTime = LocalDateTime.now()): Long? {
+        if (!alarm.enabled || alarm.id <= 0L) {
+            cancelAlarm(context, alarm.id)
+            return null
+        }
+        val app = context.applicationContext as? ChronoDayApplication ?: return null
+        val next = app.container.alarmScheduleCalculator.computeNextTrigger(alarm, now)
+        if (next == null) {
+            cancelAlarm(context, alarm.id)
+            return null
+        }
+
+        val triggerAtMillis = next.triggerDateTime
+            .atZone(ZoneId.systemDefault())
+            .toInstant()
+            .toEpochMilli()
+
+        val operation = buildTriggerPendingIntent(
+            context = context,
+            alarm = alarm,
+            isSnooze = false,
+            scheduledDateIso = next.triggerDateTime.toLocalDate().toString()
+        )
+        scheduleExactAt(context, triggerAtMillis, operation)
+        return triggerAtMillis
+    }
+
+    fun scheduleSnooze(
+        context: Context,
+        alarmId: Long,
+        label: String,
+        ringtoneUri: String,
+        vibrate: Boolean,
+        crescendo: Boolean,
+        snoozeMinutes: Int
+    ): Long {
+        val triggerAtMillis = System.currentTimeMillis() + snoozeMinutes.coerceIn(1, 60) * 60_000L
+        val intent = Intent(context, AlarmTriggerReceiver::class.java).apply {
+            action = AlarmTriggerReceiver.ACTION_ALARM_TRIGGER
+            putExtra(EXTRA_ALARM_ID, alarmId)
+            putExtra(EXTRA_ALARM_LABEL, label)
+            putExtra(EXTRA_RINGTONE_URI, ringtoneUri)
+            putExtra(EXTRA_VIBRATE, vibrate)
+            putExtra(EXTRA_CRESCENDO, crescendo)
+            putExtra(EXTRA_SNOOZE_MINUTES, snoozeMinutes)
+            putExtra(EXTRA_IS_SNOOZE, true)
+        }
+        val reqCode = snoozeRequestCode(alarmId)
+        val operation = PendingIntent.getBroadcast(
+            context,
+            reqCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        scheduleExactAt(context, triggerAtMillis, operation)
+        return triggerAtMillis
+    }
+
+    fun cancelAlarm(context: Context, alarmId: Long) {
+        if (alarmId <= 0L) return
+        val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+
+        val normalIntent = Intent(context, AlarmTriggerReceiver::class.java).apply {
+            action = AlarmTriggerReceiver.ACTION_ALARM_TRIGGER
+        }
+        PendingIntent.getBroadcast(
+            context,
+            normalRequestCode(alarmId),
+            normalIntent,
+            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+        )?.let { pi ->
+            am.cancel(pi)
+            pi.cancel()
+        }
+
+        PendingIntent.getBroadcast(
+            context,
+            snoozeRequestCode(alarmId),
+            normalIntent,
+            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+        )?.let { pi ->
+            am.cancel(pi)
+            pi.cancel()
+        }
+    }
+
+    suspend fun rescheduleAllEnabled(context: Context) {
+        val app = context.applicationContext as? ChronoDayApplication ?: return
+        val alarms = runCatching { app.container.alarmRepository.getAllOnce() }.getOrDefault(emptyList())
+        val now = LocalDateTime.now()
+        alarms.forEach { alarm ->
+            if (alarm.enabled) {
+                scheduleAlarm(context, alarm, now)
+            } else {
+                cancelAlarm(context, alarm.id)
+            }
+        }
+    }
+
+    private fun scheduleExactAt(context: Context, triggerAtMillis: Long, operation: PendingIntent) {
+        val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+        val showIntent = PendingIntent.getActivity(
+            context,
+            90001,
+            Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                putExtra(MainActivity.EXTRA_START_TAB, "alarm")
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        if (canScheduleExactAlarms(context)) {
+            runCatching {
+                am.setAlarmClock(AlarmManager.AlarmClockInfo(triggerAtMillis, showIntent), operation)
+            }.onFailure {
+                runCatching { am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, operation) }
+            }
+        } else {
+            runCatching { am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, operation) }
+        }
+    }
+
+    private fun buildTriggerPendingIntent(
+        context: Context,
+        alarm: AlarmItem,
+        isSnooze: Boolean,
+        scheduledDateIso: String
+    ): PendingIntent {
+        val intent = Intent(context, AlarmTriggerReceiver::class.java).apply {
+            action = AlarmTriggerReceiver.ACTION_ALARM_TRIGGER
+            putExtra(EXTRA_ALARM_ID, alarm.id)
+            putExtra(EXTRA_ALARM_LABEL, alarm.label)
+            putExtra(EXTRA_RINGTONE_URI, alarm.ringtoneUri)
+            putExtra(EXTRA_VIBRATE, alarm.vibrate)
+            putExtra(EXTRA_CRESCENDO, alarm.crescendo)
+            putExtra(EXTRA_SNOOZE_MINUTES, alarm.snoozeMinutes)
+            putExtra(EXTRA_IS_SNOOZE, isSnooze)
+            putExtra(EXTRA_SCHEDULED_DATE_ISO, scheduledDateIso)
+        }
+        return PendingIntent.getBroadcast(
+            context,
+            normalRequestCode(alarm.id),
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
+    private fun normalRequestCode(alarmId: Long): Int = (40000 + (alarmId % 20000L)).toInt()
+    private fun snoozeRequestCode(alarmId: Long): Int = (60000 + (alarmId % 20000L)).toInt()
+}

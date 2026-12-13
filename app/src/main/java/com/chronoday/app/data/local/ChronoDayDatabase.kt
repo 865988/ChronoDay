@@ -6,11 +6,13 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.chronoday.app.data.local.dao.AlarmDao
 import com.chronoday.app.data.local.dao.AnniversaryDao
 import com.chronoday.app.data.local.dao.CityDao
 import com.chronoday.app.data.local.dao.NoteDao
 import com.chronoday.app.data.local.dao.NoteTemplateDao
 import com.chronoday.app.data.local.dao.WeatherCacheDao
+import com.chronoday.app.data.local.entity.AlarmEntity
 import com.chronoday.app.data.local.entity.AnniversaryEntity
 import com.chronoday.app.data.local.entity.CityEntity
 import com.chronoday.app.data.local.entity.CustomTemplateEntity
@@ -23,9 +25,10 @@ import com.chronoday.app.data.local.entity.WeatherCacheEntity
         CityEntity::class,
         WeatherCacheEntity::class,
         NoteEntity::class,
-        CustomTemplateEntity::class
+        CustomTemplateEntity::class,
+        AlarmEntity::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = false
 )
 abstract class ChronoDayDatabase : RoomDatabase() {
@@ -34,6 +37,7 @@ abstract class ChronoDayDatabase : RoomDatabase() {
     abstract fun weatherCacheDao(): WeatherCacheDao
     abstract fun noteDao(): NoteDao
     abstract fun noteTemplateDao(): NoteTemplateDao
+    abstract fun alarmDao(): AlarmDao
 
     companion object {
         @Volatile
@@ -45,6 +49,31 @@ abstract class ChronoDayDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `alarms` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `hour` INTEGER NOT NULL,
+                        `minute` INTEGER NOT NULL,
+                        `label` TEXT NOT NULL,
+                        `enabled` INTEGER NOT NULL,
+                        `repeatMode` TEXT NOT NULL,
+                        `weekdaysMask` INTEGER NOT NULL,
+                        `bigWeekAnchorEpochDay` INTEGER NOT NULL,
+                        `ringtoneUri` TEXT NOT NULL,
+                        `ringtoneTitle` TEXT NOT NULL,
+                        `vibrate` INTEGER NOT NULL,
+                        `crescendo` INTEGER NOT NULL,
+                        `snoozeMinutes` INTEGER NOT NULL,
+                        `skipNextDateIso` TEXT
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): ChronoDayDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -52,7 +81,7 @@ abstract class ChronoDayDatabase : RoomDatabase() {
                     ChronoDayDatabase::class.java,
                     "chronoday.db"
                 )
-                    .addMigrations(MIGRATION_5_6)
+                    .addMigrations(MIGRATION_5_6, MIGRATION_6_7)
                     .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()
                     .also { INSTANCE = it }
