@@ -37,6 +37,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Compress
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Eco
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
@@ -722,49 +723,29 @@ private fun WeatherHeroCard(
         )
 
         Column(modifier = Modifier.padding(22.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = weather.cityName,
-                        style = MaterialTheme.typography.headlineMedium.copy(shadow = heroShadow),
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold
-                    )
-                    if (locationDetail.isNotBlank()) {
-                        Spacer(Modifier.height(3.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Rounded.MyLocation,
-                                contentDescription = null,
-                                tint = Color.White.copy(alpha = 0.90f),
-                                modifier = Modifier.size(12.dp)
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Text(
-                                text = locationDetail,
-                                style = MaterialTheme.typography.labelMedium.copy(shadow = heroShadow),
-                                color = Color.White.copy(alpha = 0.92f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                }
-                weather.airQuality?.let { aqi ->
-                    Surface(
-                        color = aqiColor(aqi.aqi).copy(alpha = 0.92f),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = weather.cityName,
+                    style = MaterialTheme.typography.headlineMedium.copy(shadow = heroShadow),
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold
+                )
+                if (locationDetail.isNotBlank()) {
+                    Spacer(Modifier.height(3.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Rounded.MyLocation,
+                            contentDescription = null,
+                            tint = Color.White.copy(alpha = 0.90f),
+                            modifier = Modifier.size(12.dp)
+                        )
+                        Spacer(Modifier.width(4.dp))
                         Text(
-                            text = "空气${aqi.category} ${aqi.aqi}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color.White,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                            text = locationDetail,
+                            style = MaterialTheme.typography.labelMedium.copy(shadow = heroShadow),
+                            color = Color.White.copy(alpha = 0.92f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -802,22 +783,51 @@ private fun WeatherHeroCard(
 
             Spacer(Modifier.height(16.dp))
 
-            // 深色微透明毛玻璃快捷摘要胶囊
+            // 4 格深色微透明毛玻璃快捷指标（体感 / 湿度 / 风力 / 空气质量）
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 val windText = buildString {
-                    if (weather.current.windDir.isNotBlank()) append(weather.current.windDir)
+                    if (weather.current.windDir.isNotBlank()) append(weather.current.windDir.take(2))
                     if (weather.current.windScale.isNotBlank()) {
                         append("${weather.current.windScale}级")
                     } else {
                         append("${weather.current.windSpeedKmh.toInt()}km/h")
                     }
                 }
-                HeroGlassPill("体感 ${formatTemperature(weather.current.feelsLikeC, unit)}", Modifier.weight(1f))
-                HeroGlassPill("湿度 ${weather.current.humidityPercent}%", Modifier.weight(1f))
-                HeroGlassPill(windText.ifBlank { "微风" }, Modifier.weight(1f))
+                val aqi = weather.airQuality
+                val aqiText = if (aqi != null) "${aqi.category} ${aqi.aqi}" else "--"
+                val aqiTint = if (aqi != null) aqiColor(aqi.aqi) else Color.White.copy(alpha = 0.85f)
+
+                HeroGlassPill(
+                    icon = Icons.Rounded.Thermostat,
+                    iconTint = Color(0xFFFBBF24),
+                    label = "体感",
+                    value = formatTemperature(weather.current.feelsLikeC, unit),
+                    modifier = Modifier.weight(1f)
+                )
+                HeroGlassPill(
+                    icon = Icons.Rounded.WaterDrop,
+                    iconTint = Color(0xFF38BDF8),
+                    label = "湿度",
+                    value = "${weather.current.humidityPercent}%",
+                    modifier = Modifier.weight(1f)
+                )
+                HeroGlassPill(
+                    icon = Icons.Rounded.Air,
+                    iconTint = Color(0xFF5EEAD4),
+                    label = "风力",
+                    value = windText.ifBlank { "微风" },
+                    modifier = Modifier.weight(1f)
+                )
+                HeroGlassPill(
+                    icon = Icons.Rounded.Eco,
+                    iconTint = aqiTint,
+                    label = "空气",
+                    value = aqiText,
+                    modifier = Modifier.weight(1f)
+                )
             }
 
             weather.yesterdayComparison?.let { cmp ->
@@ -848,21 +858,50 @@ private fun WeatherHeroCard(
 }
 
 @Composable
-private fun HeroGlassPill(text: String, modifier: Modifier = Modifier) {
+private fun HeroGlassPill(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    iconTint: Color,
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier
+) {
     Surface(
         modifier = modifier,
         color = Color(0x380F172A),
         border = BorderStroke(0.6.dp, Color.White.copy(alpha = 0.22f)),
         shape = RoundedCornerShape(12.dp)
     ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelMedium,
-            color = Color.White,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
-        )
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 7.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = label,
+                    tint = iconTint,
+                    modifier = Modifier.size(13.dp)
+                )
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White.copy(alpha = 0.78f),
+                    maxLines = 1
+                )
+            }
+            Text(
+                text = value,
+                style = MaterialTheme.typography.labelMedium,
+                color = Color.White,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
 
