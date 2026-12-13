@@ -158,52 +158,52 @@ fun AlarmRingtonePickerDialog(
         val pkg = context.packageName
         listOf(
             RingtoneOption(
-                uri = "android.resource://$pkg/${com.chronoday.app.R.raw.alarm_classical_morning}",
+                uri = "android.resource://$pkg/raw/alarm_classical_morning",
                 title = "晨曲 · 格里格",
                 subtitle = "交响乐实录"
             ),
             RingtoneOption(
-                uri = "android.resource://$pkg/${com.chronoday.app.R.raw.alarm_classical_canon}",
+                uri = "android.resource://$pkg/raw/alarm_classical_canon",
                 title = "D大调卡农 · 帕赫贝尔",
                 subtitle = "弦乐实录"
             ),
             RingtoneOption(
-                uri = "android.resource://$pkg/${com.chronoday.app.R.raw.alarm_vivaldi_spring}",
+                uri = "android.resource://$pkg/raw/alarm_vivaldi_spring",
                 title = "四季 · 春 · 维瓦尔第",
                 subtitle = "小提琴实录"
             ),
             RingtoneOption(
-                uri = "android.resource://$pkg/${com.chronoday.app.R.raw.alarm_mozart_serenade}",
+                uri = "android.resource://$pkg/raw/alarm_mozart_serenade",
                 title = "G大调小夜曲 · 莫扎特",
                 subtitle = "室内乐实录"
             ),
             RingtoneOption(
-                uri = "android.resource://$pkg/${com.chronoday.app.R.raw.alarm_debussy_clair}",
+                uri = "android.resource://$pkg/raw/alarm_debussy_clair",
                 title = "月光 · 德彪西",
                 subtitle = "钢琴实录"
             ),
             RingtoneOption(
-                uri = "android.resource://$pkg/${com.chronoday.app.R.raw.alarm_chopin_nocturne}",
+                uri = "android.resource://$pkg/raw/alarm_chopin_nocturne",
                 title = "夜曲 Op.9 No.2 · 肖邦",
                 subtitle = "钢琴实录"
             ),
             RingtoneOption(
-                uri = "android.resource://$pkg/${com.chronoday.app.R.raw.alarm_satie_gymnopedie}",
+                uri = "android.resource://$pkg/raw/alarm_satie_gymnopedie",
                 title = "吉诺佩蒂 · 萨蒂",
                 subtitle = "舒缓钢琴实录"
             ),
             RingtoneOption(
-                uri = "android.resource://$pkg/${com.chronoday.app.R.raw.alarm_guitar_romanza}",
+                uri = "android.resource://$pkg/raw/alarm_guitar_romanza",
                 title = "爱的罗曼史",
                 subtitle = "古典吉他实录"
             ),
             RingtoneOption(
-                uri = "android.resource://$pkg/${com.chronoday.app.R.raw.alarm_harp_debussy}",
+                uri = "android.resource://$pkg/raw/alarm_harp_debussy",
                 title = "神圣舞曲 · 德彪西",
                 subtitle = "音乐会竖琴实录"
             ),
             RingtoneOption(
-                uri = "android.resource://$pkg/${com.chronoday.app.R.raw.alarm_cello_swan}",
+                uri = "android.resource://$pkg/raw/alarm_cello_swan",
                 title = "天鹅 · 圣桑",
                 subtitle = "大提琴实录"
             )
