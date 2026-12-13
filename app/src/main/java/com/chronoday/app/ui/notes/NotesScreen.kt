@@ -779,7 +779,7 @@ private fun NoteEditorSheet(
                 OutlinedTextField(
                     value = newChecklistInput,
                     onValueChange = { newChecklistInput = it },
-                    placeholder = { Text("添加一项（如：晚饭后吃药 / 带充电宝）") },
+                    placeholder = { Text("添加清单项") },
                     singleLine = true,
                     modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(14.dp)
@@ -835,7 +835,7 @@ private fun NoteEditorSheet(
                         onClick = { showDatePicker = true },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("提醒日期：${reminderDate.year}年${reminderDate.monthValue}月${reminderDate.dayOfMonth}日（点击修改）")
+                        Text("提醒日期：${reminderDate.year}年${reminderDate.monthValue}月${reminderDate.dayOfMonth}日")
                     }
                 }
 
@@ -845,7 +845,7 @@ private fun NoteEditorSheet(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "提醒时间（共 ${reminderTimes.size} 次 · 点击时间可修改）",
+                        text = "提醒时间（共 ${reminderTimes.size} 次）",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

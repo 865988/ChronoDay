@@ -448,12 +448,12 @@ fun SettingsScreen(
                 val isBusy = state.isSavingQWeather || state.isTestingConnection
                 val displayKeyValue = if (isLocked) maskApiKey(apiKeyInput) else apiKeyInput
 
-                SettingsSectionCard(title = "天气数据源（和风天气 / Open-Meteo）") {
+                SettingsSectionCard(title = "天气数据源") {
                     Text(
                         text = if (state.preferences.isQWeatherConfigured) {
-                            "当前优先使用：和风天气（已验证锁定，点击「修改配置」可解锁调整）"
+                            "当前数据源：和风天气"
                         } else {
-                            "当前使用：Open-Meteo 免费开源接口。填写和风天气 Key 与专属 Host 后点击保存并验证即可启用。"
+                            "当前数据源：Open-Meteo"
                         },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -483,7 +483,7 @@ fun SettingsScreen(
                         enabled = !isLocked && !isBusy,
                         readOnly = isLocked,
                         isError = !isLocked && state.qweatherError != null,
-                        label = { Text(if (isLocked) "API Host（已锁定）" else "API Host（如专属域名 xxx.qweatherapi.com）") },
+                        label = { Text(if (isLocked) "API Host（已锁定）" else "API Host") },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
                         shape = RoundedCornerShape(12.dp)

@@ -236,7 +236,7 @@ fun AlarmScreen(
                                 )
                                 Text("还没有闹钟", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                                 Text(
-                                    text = "点击右下角「+」新建闹钟，支持中国法定工作日（自动跳过节假日、调休照常响）与大小周",
+                                    text = "点击右下角「+」新建闹钟",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -377,11 +377,6 @@ private fun NextAlarmSummaryCard(soonest: AlarmDisplayItem?) {
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onPrimaryContainer
                     )
-                    Text(
-                        text = "已内置中国法定节假日与调休补班规则，节假日安心睡懒觉",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.82f)
-                    )
                 }
             }
         }
@@ -458,11 +453,13 @@ private fun AlarmItemCard(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Text(
-                        text = alarm.repeatSummary(),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = contentAlpha)
-                    )
+                    if (alarm.repeatMode == AlarmRepeatMode.CUSTOM_WEEKDAYS) {
+                        Text(
+                            text = alarm.repeatSummary(),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = contentAlpha)
+                        )
+                    }
                 }
                 Switch(
                     checked = alarm.enabled,
@@ -707,7 +704,7 @@ private fun AlarmEditorSheet(
             OutlinedTextField(
                 value = label,
                 onValueChange = { label = it },
-                label = { Text("闹钟标签（如：上班起床、晨跑、吃药）") },
+                label = { Text("闹钟标签") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(14.dp)
@@ -818,10 +815,7 @@ private fun AlarmEditorSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("铃声渐强", style = MaterialTheme.typography.bodyLarge)
-                    Text("音量在 25 秒内由轻渐强，柔和唤醒", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+                Text("铃声渐强", style = MaterialTheme.typography.bodyLarge)
                 Switch(checked = crescendo, onCheckedChange = { crescendo = it })
             }
 
@@ -835,7 +829,7 @@ private fun AlarmEditorSheet(
             }
 
             // 贪睡间隔
-            Text("稍后提醒（贪睡）间隔", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("稍后提醒间隔", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AlarmItem.SNOOZE_OPTIONS.forEach { min ->
                     FilterChip(

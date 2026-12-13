@@ -850,9 +850,8 @@ private fun WeatherHeroCard(
             }
 
             Spacer(Modifier.height(10.dp))
-            val cacheText = if (weather.isFromCache) "（离线缓存）" else ""
             Text(
-                text = "更新于 ${formatUpdateTime(weather.updatedAtEpochMs)}$cacheText",
+                text = "更新于 ${formatUpdateTime(weather.updatedAtEpochMs)}",
                 style = MaterialTheme.typography.labelSmall.copy(shadow = heroShadow),
                 color = Color.White.copy(alpha = 0.88f)
             )
@@ -2544,7 +2543,7 @@ private fun CityManagementBottomSheet(
             }
 
             HorizontalDivider()
-            Text("已添加的城市（支持调整顺序）", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("已添加的城市", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             cities.forEachIndexed { index, city ->
                 Row(
                     modifier = Modifier

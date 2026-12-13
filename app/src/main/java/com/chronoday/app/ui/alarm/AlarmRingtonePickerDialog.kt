@@ -156,12 +156,11 @@ fun AlarmRingtonePickerDialog(
 
     val allOptions = remember(systemRingtones, selectedUri, selectedTitle) {
         buildList {
-            add(RingtoneOption(uri = "", title = "系统默认闹钟", subtitle = "跟随系统默认闹钟铃声"))
+            add(RingtoneOption(uri = "", title = "系统默认闹钟"))
             add(
                 RingtoneOption(
                     uri = AlarmItem.SILENT_RINGTONE_URI,
                     title = "静音（仅震动）",
-                    subtitle = "不播放铃声，仅通过震动提醒",
                     isSilent = true
                 )
             )

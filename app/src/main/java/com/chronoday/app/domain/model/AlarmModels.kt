@@ -12,7 +12,7 @@ enum class AlarmRepeatMode(val label: String, val shortLabel: String) {
     CHINA_WORKDAY("中国法定工作日", "法定工作日"),
     CHINA_HOLIDAY_WEEKEND("仅节假日与周末", "节假日/周末"),
     CUSTOM_WEEKDAYS("自定义星期", "自定义"),
-    BIG_SMALL_WEEK("大小周（隔周单休）", "大小周")
+    BIG_SMALL_WEEK("大小周", "大小周")
 }
 
 @Serializable
@@ -57,9 +57,9 @@ data class AlarmItem(
     fun repeatSummary(): String = when (repeatMode) {
         AlarmRepeatMode.ONCE -> "仅一次"
         AlarmRepeatMode.DAILY -> "每天"
-        AlarmRepeatMode.CHINA_WORKDAY -> "法定工作日（跳过节假日 · 调休照常响）"
+        AlarmRepeatMode.CHINA_WORKDAY -> "法定工作日"
         AlarmRepeatMode.CHINA_HOLIDAY_WEEKEND -> "节假日与周末"
-        AlarmRepeatMode.BIG_SMALL_WEEK -> "大小周（含节假日/调休）"
+        AlarmRepeatMode.BIG_SMALL_WEEK -> "大小周"
         AlarmRepeatMode.CUSTOM_WEEKDAYS -> {
             val names = listOf("周一", "周二", "周三", "周四", "周五", "周六", "周日")
             val selected = (0..6).filter { (weekdaysMask and (1 shl it)) != 0 }.map { names[it] }

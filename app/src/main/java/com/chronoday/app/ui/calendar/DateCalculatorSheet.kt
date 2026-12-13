@@ -183,7 +183,7 @@ fun DateCalculatorSheet(
                 OutlinedTextField(
                     value = daysInput,
                     onValueChange = { txt -> daysInput = txt.filter { it.isDigit() }.take(5) },
-                    label = { Text(if (byWorkdays) "工作日天数（含法定节假日/调休）" else "自然日天数（如 100、365）") },
+                    label = { Text(if (byWorkdays) "工作日天数" else "自然日天数") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),

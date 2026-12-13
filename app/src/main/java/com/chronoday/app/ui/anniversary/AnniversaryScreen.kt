@@ -171,7 +171,7 @@ fun AnniversaryScreen(
                             Text("还没有相关纪念日", style = MaterialTheme.typography.titleMedium)
                             Spacer(Modifier.height(6.dp))
                             Text(
-                                text = "点击右下角「+」记录毕业天数（正数日）、生日或重要倒数日",
+                                text = "点击右下角「+」添加纪念日",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -524,7 +524,7 @@ private fun AnniversaryEditorSheet(
             OutlinedTextField(
                 value = title,
                 onValueChange = { title = it },
-                label = { Text("标题（如：大学毕业、结婚纪念日、考研倒计时）") },
+                label = { Text("标题") },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
                 shape = RoundedCornerShape(14.dp)
@@ -538,7 +538,7 @@ private fun AnniversaryEditorSheet(
                         selected = mode == m,
                         onClick = { mode = m },
                         label = {
-                            Text(if (m == AnniversaryMode.COUNTDOWN) "倒数日（距离未来）" else "正数日（如已毕业天数）")
+                            Text(if (m == AnniversaryMode.COUNTDOWN) "倒数日" else "正数日")
                         }
                     )
                 }
@@ -626,7 +626,7 @@ private fun AnniversaryEditorSheet(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("闰月（当年存在该闰月时生效）", style = MaterialTheme.typography.bodyMedium)
+                            Text("闰月", style = MaterialTheme.typography.bodyMedium)
                             Switch(checked = isLeapMonth, onCheckedChange = { isLeapMonth = it })
                         }
                     }
@@ -684,7 +684,7 @@ private fun AnniversaryEditorSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("置顶（列表与桌面小组件优先显示）", style = MaterialTheme.typography.bodyLarge)
+                Text("置顶", style = MaterialTheme.typography.bodyLarge)
                 Switch(checked = isPinned, onCheckedChange = { isPinned = it })
             }
 
@@ -693,14 +693,7 @@ private fun AnniversaryEditorSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("写入系统日历提醒", style = MaterialTheme.typography.bodyLarge)
-                    Text(
-                        "保存时同步到手机自带「日历」托管提醒，防后台查杀",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                Text("写入系统日历提醒", style = MaterialTheme.typography.bodyLarge)
                 Switch(checked = syncToSystemCalendar, onCheckedChange = { syncToSystemCalendar = it })
             }
 
