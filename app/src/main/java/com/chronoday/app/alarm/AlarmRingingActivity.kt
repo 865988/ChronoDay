@@ -93,13 +93,18 @@ class AlarmRingingActivity : ComponentActivity() {
     private val stopReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action == AlarmRingingService.ACTION_ALARM_STOPPED) {
-                finish()
+                finishAndRemoveTask()
             }
         }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // 若闹钟已在通知栏被关闭/稍后，直接静默退出，绝不展示幽灵响铃页
+        if (!AlarmRingingService.isRinging) {
+            finishAndRemoveTask()
+            return
+        }
         setShowWhenLocked(true)
         setTurnScreenOn(true)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -132,7 +137,7 @@ class AlarmRingingActivity : ComponentActivity() {
                     putExtra(AlarmScheduler.EXTRA_SNOOZE_MINUTES, snoozeMinutes)
                 }
             )
-            finish()
+            finishAndRemoveTask()
         }
         triggerSnoozeAction = performSnooze
 
@@ -184,11 +189,18 @@ class AlarmRingingActivity : ComponentActivity() {
                                     action = AlarmRingingService.ACTION_DISMISS
                                 }
                             )
-                            finish()
+                            finishAndRemoveTask()
                         }
                     )
                 }
             }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (!AlarmRingingService.isRinging) {
+            finishAndRemoveTask()
         }
     }
 

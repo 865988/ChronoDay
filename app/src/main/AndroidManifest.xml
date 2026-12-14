@@ -85,13 +85,14 @@
                 android:resource="@xml/weather_date_widget_info" />
         </receiver>
 
-        <!-- 锁屏全屏响铃页面 -->
+        <!-- 锁屏全屏响铃页面（独立任务栈，不污染主界面返回栈） -->
         <activity
             android:name=".alarm.AlarmRingingActivity"
             android:excludeFromRecents="true"
             android:exported="false"
-            android:launchMode="singleTop"
+            android:launchMode="singleInstance"
             android:showWhenLocked="true"
+            android:taskAffinity=""
             android:theme="@style/Theme.ChronoDay"
             android:turnScreenOn="true" />
 

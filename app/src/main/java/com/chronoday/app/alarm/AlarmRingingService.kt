@@ -82,6 +82,7 @@ class AlarmRingingService : Service() {
                 activeSnoozeMinutes = intent?.getIntExtra(AlarmScheduler.EXTRA_SNOOZE_MINUTES, 10) ?: 10
                 val isSnooze = intent?.getBooleanExtra(AlarmScheduler.EXTRA_IS_SNOOZE, false) ?: false
 
+                isRinging = true
                 ensureAlarmChannel()
                 val notification = buildRingingNotification(isSnooze)
                 startForeground(
@@ -93,9 +94,14 @@ class AlarmRingingService : Service() {
                 startRingtone(activeRingtoneUri, activeCrescendo)
                 if (activeVibrate) startVibration()
 
-                // 主动尝试拉起全屏响铃页（锁屏/前台均可直接展示）
-                runCatching {
-                    startActivity(buildFullScreenActivityIntent(isSnooze))
+                // 仅在锁屏或息屏时主动拉起全屏响铃页；已解锁使用手机时由顶部悬浮通知呈现，避免后台偷偷压栈
+                val km = getSystemService(Context.KEYGUARD_SERVICE) as? android.app.KeyguardManager
+                val pm = getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager
+                val shouldLaunchFullScreen = (km?.isKeyguardLocked == true) || (pm?.isInteractive == false)
+                if (shouldLaunchFullScreen) {
+                    runCatching {
+                        startActivity(buildFullScreenActivityIntent(isSnooze))
+                    }
                 }
 
                 // 10 分钟后自动停止响铃，防止无人响应无限耗电
@@ -316,6 +322,7 @@ class AlarmRingingService : Service() {
     }
 
     private fun stopRingingAndFinish() {
+        isRinging = false
         autoStopJob?.cancel()
         stopRingtone()
         stopVibration()
@@ -325,6 +332,7 @@ class AlarmRingingService : Service() {
     }
 
     override fun onDestroy() {
+        isRinging = false
         autoStopJob?.cancel()
         stopRingtone()
         stopVibration()
@@ -333,6 +341,10 @@ class AlarmRingingService : Service() {
     }
 
     companion object {
+        @Volatile
+        var isRinging: Boolean = false
+            private set
+
         const val CHANNEL_ID_ALARM = "chronoday_alarm_ringing"
         const val NOTIFICATION_ID = 49001
         const val ACTION_START_RINGING = "com.chronoday.app.ACTION_START_RINGING"
