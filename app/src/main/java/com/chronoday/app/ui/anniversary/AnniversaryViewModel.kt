@@ -102,6 +102,8 @@ class AnniversaryViewModel(
                 anniversary
             }
             container.anniversaryRepository.upsert(normalized)
+            val prefs = container.preferencesRepository.getPreferencesOnce()
+            WorkScheduler.scheduleDailyAnniversaryReminder(container.appContext, prefs.reminderHour, prefs.reminderMinute)
             _uiState.update { it.copy(isEditorOpen = false, editingAnniversary = null) }
             WorkScheduler.triggerImmediateWidgetRefresh(container.appContext)
         }
@@ -129,6 +131,8 @@ class AnniversaryViewModel(
     fun deleteAnniversary(id: Long) {
         viewModelScope.launch {
             container.anniversaryRepository.deleteById(id)
+            val prefs = container.preferencesRepository.getPreferencesOnce()
+            WorkScheduler.scheduleDailyAnniversaryReminder(container.appContext, prefs.reminderHour, prefs.reminderMinute)
             WorkScheduler.triggerImmediateWidgetRefresh(container.appContext)
         }
     }

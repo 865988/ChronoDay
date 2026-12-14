@@ -99,12 +99,17 @@ class NotesViewModel(
         _uiState.update { it.copy(editingNote = null) }
     }
 
-    fun saveNote(note: NoteItem) {
+    fun saveNote(note: NoteItem, autoResetDaily: Boolean? = null) {
         viewModelScope.launch {
-            container.noteRepository.saveNote(note)
-            if (note.reminderType != NoteReminderType.NONE) {
-                WorkScheduler.schedulePeriodicNoteReminders(container.appContext)
+            val savedId = container.noteRepository.saveNote(note)
+            if (autoResetDaily != null && savedId > 0L) {
+                com.chronoday.app.worker.NoteChecklistResetStore.setAutoResetEnabled(
+                    container.appContext,
+                    savedId,
+                    autoResetDaily && note.reminderType == NoteReminderType.DAILY
+                )
             }
+            WorkScheduler.schedulePeriodicNoteReminders(container.appContext)
             _uiState.update { it.copy(editingNote = null, statusMessage = "已保存记事") }
         }
     }
@@ -131,6 +136,8 @@ class NotesViewModel(
     fun deleteNote(noteId: Long) {
         viewModelScope.launch {
             container.noteRepository.deleteNote(noteId)
+            com.chronoday.app.worker.NoteChecklistResetStore.setAutoResetEnabled(container.appContext, noteId, false)
+            WorkScheduler.schedulePeriodicNoteReminders(container.appContext)
             _uiState.update { it.copy(statusMessage = "已删除记事") }
         }
     }

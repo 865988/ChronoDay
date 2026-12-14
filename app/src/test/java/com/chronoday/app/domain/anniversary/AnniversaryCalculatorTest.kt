@@ -91,7 +91,7 @@ class AnniversaryCalculatorTest {
     }
 
     @Test
-    fun `shouldRemindToday triggers on exact advance reminder day`() {
+    fun `shouldRemindToday triggers on exact advance reminder day and target day`() {
         val event = Anniversary(
             id = 5,
             title = "纪念日",
@@ -102,5 +102,6 @@ class AnniversaryCalculatorTest {
         )
         assertTrue(calculator.shouldRemindToday(event, LocalDate.of(2026, 12, 5)))
         assertFalse(calculator.shouldRemindToday(event, LocalDate.of(2026, 12, 6)))
+        assertTrue(calculator.shouldRemindToday(event, LocalDate.of(2026, 12, 8)))
     }
 }

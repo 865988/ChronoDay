@@ -39,6 +39,7 @@ data class UserPreferences(
     val reminderMinute: Int = 0,
     val morningWeatherAlertEnabled: Boolean = false,
     val morningWeatherHour: Int = 7,
+    val morningWeatherMinute: Int = 0,
     val weatherAnimationEnabled: Boolean = true,
     val dynamicWeatherIconEnabled: Boolean = true,
     val optionalTabOrder: List<String> = DEFAULT_OPTIONAL_TABS,

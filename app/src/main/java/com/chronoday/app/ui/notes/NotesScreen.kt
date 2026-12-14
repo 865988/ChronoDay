@@ -290,7 +290,7 @@ fun NotesScreen(
         NoteEditorSheet(
             initial = draft,
             lunarEngine = lunarEngine,
-            onSave = viewModel::saveNote,
+            onSave = { note, autoReset -> viewModel.saveNote(note, autoReset) },
             onSaveAsTemplate = viewModel::saveAsCustomTemplate,
             onDismiss = viewModel::closeEditor
         )
@@ -587,17 +587,30 @@ private fun NoteGlassCard(
 private fun NoteEditorSheet(
     initial: NoteItem,
     lunarEngine: LunarCalendarEngine,
-    onSave: (NoteItem) -> Unit,
+    onSave: (NoteItem, Boolean) -> Unit,
     onSaveAsTemplate: (String, NoteItem) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val sheetState = rememberModalBottomSheetState(
+        skipPartiallyExpanded = true,
+        confirmValueChange = { it != androidx.compose.material3.SheetValue.Hidden }
+    )
     var title by remember(initial) { mutableStateOf(initial.title) }
     var content by remember(initial) { mutableStateOf(initial.content) }
     var category by remember(initial) { mutableStateOf(initial.category) }
     var colorHex by remember(initial) { mutableStateOf(initial.colorHex) }
     val checklist = remember(initial) { mutableStateListOf<NoteChecklistItem>().apply { addAll(initial.checklist) } }
     var newChecklistInput by remember { mutableStateOf("") }
+    var autoResetDaily by remember(initial) {
+        mutableStateOf(
+            if (initial.id > 0L) {
+                com.chronoday.app.worker.NoteChecklistResetStore.isAutoResetEnabled(context, initial.id)
+            } else {
+                initial.reminderType == NoteReminderType.DAILY && initial.checklist.isNotEmpty()
+            }
+        )
+    }
 
     // 清单项弹窗编辑状态
     var editingChecklistIndex by remember { mutableStateOf<Int?>(null) }
@@ -640,6 +653,7 @@ private fun NoteEditorSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        dragHandle = null,
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         contentColor = MaterialTheme.colorScheme.onSurface,
         modifier = Modifier.statusBarsPadding().padding(top = 12.dp)
@@ -649,14 +663,23 @@ private fun NoteEditorSheet(
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 18.dp)
-                .padding(bottom = 28.dp),
+                .padding(top = 18.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text(
-                text = if (initial.id == 0L) "新建记事" else "编辑记事",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (initial.id == 0L) "新建记事" else "编辑记事",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold
+                )
+                IconButton(onClick = onDismiss) {
+                    Icon(Icons.Rounded.Close, contentDescription = "关闭")
+                }
+            }
 
             OutlinedTextField(
                 value = title,
@@ -906,6 +929,24 @@ private fun NoteEditorSheet(
                 }
             }
 
+            if (reminderType == NoteReminderType.DAILY && checklist.isNotEmpty()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "次日自动重置清单勾选",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    androidx.compose.material3.Switch(
+                        checked = autoResetDaily,
+                        onCheckedChange = { autoResetDaily = it }
+                    )
+                }
+            }
+
             Spacer(Modifier.height(4.dp))
 
             // 底部保存 & 另存为模板按钮
@@ -925,7 +966,7 @@ private fun NoteEditorSheet(
                     Text("存为模板")
                 }
                 Button(
-                    onClick = { onSave(buildCurrentNote()) },
+                    onClick = { onSave(buildCurrentNote(), autoResetDaily) },
                     modifier = Modifier.weight(1f)
                 ) {
                     Text("保存记事")
@@ -969,18 +1010,19 @@ private fun NoteEditorSheet(
         )
     }
 
-    // Material 3 自定义时间选择器（支持表盘滚轮与数字键盘输入互切）
+    // 复用带机械音效与震动的时分滚轮选择器
     editingTimeIndex?.let { targetIdx ->
         val initialTime = if (targetIdx in reminderTimes.indices) {
             reminderTimes[targetIdx]
         } else {
             NoteReminderTime(12, 0)
         }
-        CustomTimePickerDialog(
+        com.chronoday.app.ui.alarm.AlarmTimeWheelPickerDialog(
             initialHour = initialTime.hour,
             initialMinute = initialTime.minute,
             title = if (targetIdx < 0) "添加提醒时间" else "修改提醒时间",
-            onConfirm = { h, m ->
+            showSeconds = false,
+            onConfirm = { h, m, _ ->
                 val newTime = NoteReminderTime(h, m)
                 if (targetIdx in reminderTimes.indices) {
                     reminderTimes[targetIdx] = newTime

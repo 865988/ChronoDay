@@ -18,6 +18,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <application
         android:name=".ChronoDayApplication"
@@ -85,6 +86,16 @@
                 android:resource="@xml/weather_date_widget_info" />
         </receiver>
 
+        <!-- 天气桌面小组件城市绑定配置页 -->
+        <activity
+            android:name=".widget.WeatherWidgetConfigureActivity"
+            android:exported="true"
+            android:theme="@style/Theme.ChronoDay">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
         <!-- 锁屏全屏响铃页面（独立任务栈，不污染主界面返回栈） -->
         <activity
             android:name=".alarm.AlarmRingingActivity"
@@ -105,6 +116,11 @@
         <!-- 闹钟精准到点触发广播 -->
         <receiver
             android:name=".alarm.AlarmTriggerReceiver"
+            android:exported="false" />
+
+        <!-- 纪念日 / 记事本 / 早安天气精准定时广播 -->
+        <receiver
+            android:name=".worker.ReminderAlarmReceiver"
             android:exported="false" />
 
         <!-- 开机 / 时间与时区变更后重新调度纪念日、小组件与节假日闹钟 -->

@@ -246,6 +246,14 @@ fun ChronoDayApp(
                             anniversaryViewModel.openNewEditor(prefillDate = date)
                             navigateToTab(MainTab.ANNIVERSARY)
                         },
+                        onOpenAnniversary = { anniv ->
+                            anniversaryViewModel.openEditEditor(anniv)
+                            navigateToTab(MainTab.ANNIVERSARY)
+                        },
+                        onOpenNote = { note ->
+                            notesViewModel.openEditNote(note)
+                            navigateToTab(MainTab.NOTES)
+                        },
                         onOpenSettings = { navController.navigate(ROUTE_SETTINGS) }
                     )
                 }

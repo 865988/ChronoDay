@@ -1,0 +1,244 @@
+package com.chronoday.app.worker
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import com.chronoday.app.ChronoDayApplication
+import com.chronoday.app.domain.model.AnniversaryMode
+import com.chronoday.app.domain.model.NoteReminderType
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import kotlin.math.roundToInt
+
+/**
+ * 接收纪念日每日提醒、记事本定时提醒、早安天气播报的精准 AlarmManager 广播。
+ */
+class ReminderAlarmReceiver : BroadcastReceiver() {
+
+    override fun onReceive(context: Context, intent: Intent?) {
+        val action = intent?.action ?: return
+        val pendingResult = goAsync()
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                when (action) {
+                    ACTION_ANNIVERSARY_REMINDER -> {
+                        runAnniversaryCheck(context)
+                        val app = context.applicationContext as? ChronoDayApplication
+                        val prefs = app?.container?.preferencesRepository?.getPreferencesOnce()
+                        if (prefs != null) {
+                            ReminderAlarmScheduler.scheduleAnniversaryReminder(
+                                context = context,
+                                hour = prefs.reminderHour,
+                                minute = prefs.reminderMinute,
+                                forceNextDay = true
+                            )
+                        }
+                    }
+                    ACTION_NOTE_REMINDER -> {
+                        runNoteReminderCheck(context)
+                        ReminderAlarmScheduler.scheduleNextNoteReminder(
+                            context = context,
+                            now = LocalDateTime.now().plusSeconds(35)
+                        )
+                    }
+                    ACTION_MORNING_WEATHER -> {
+                        runMorningWeatherBriefing(context)
+                        val app = context.applicationContext as? ChronoDayApplication
+                        val prefs = app?.container?.preferencesRepository?.getPreferencesOnce()
+                        if (prefs != null) {
+                            ReminderAlarmScheduler.scheduleMorningWeather(
+                                context = context,
+                                enabled = prefs.morningWeatherAlertEnabled,
+                                hour = prefs.morningWeatherHour,
+                                minute = prefs.morningWeatherMinute,
+                                forceNextDay = true
+                            )
+                        }
+                    }
+                }
+            } finally {
+                pendingResult.finish()
+            }
+        }
+    }
+
+    companion object {
+        const val ACTION_ANNIVERSARY_REMINDER = "com.chronoday.app.ACTION_ANNIVERSARY_REMINDER"
+        const val ACTION_NOTE_REMINDER = "com.chronoday.app.ACTION_NOTE_REMINDER"
+        const val ACTION_MORNING_WEATHER = "com.chronoday.app.ACTION_MORNING_WEATHER"
+        private const val NOTE_FIRED_PREFS = "chronoday_note_reminder_fired"
+
+        suspend fun runAnniversaryCheck(context: Context) {
+            val app = context.applicationContext as? ChronoDayApplication ?: return
+            val container = app.container
+            val today = LocalDate.now()
+            if (ReminderAlarmScheduler.hasAnniversaryFiredToday(context, today)) return
+
+            runCatching {
+                val items = container.anniversaryRepository.getAllOnce()
+                var sentAny = false
+                for (item in items) {
+                    if (!container.anniversaryCalculator.shouldRemindToday(item, today)) continue
+                    val computed = container.anniversaryCalculator.compute(item, today)
+                    val title = "时光天气 · ${item.title}"
+                    val body = when (item.mode) {
+                        AnniversaryMode.COUNTDOWN -> {
+                            if (computed.isToday) {
+                                "今天就是「${item.title}」！（${computed.dateDescription}）"
+                            } else {
+                                "距离「${item.title}」还有 ${computed.absoluteDays} 天（${computed.dateDescription}）"
+                            }
+                        }
+                        AnniversaryMode.COUNTUP -> {
+                            if (computed.isToday) {
+                                "今天是「${item.title}」周年纪念日（已过 ${computed.primaryDisplayText}）"
+                            } else {
+                                "「${item.title}」已过 ${computed.primaryDisplayText}，周年纪念日将至！"
+                            }
+                        }
+                    }
+                    if (NotificationHelper.sendAnniversaryNotification(
+                            context = context,
+                            notificationId = 10000 + item.id.toInt(),
+                            title = title,
+                            body = body
+                        )
+                    ) {
+                        sentAny = true
+                    }
+                }
+                if (sentAny || items.none { it.reminderEnabled }) {
+                    ReminderAlarmScheduler.markAnniversaryFiredToday(context, today)
+                }
+            }
+        }
+
+        suspend fun runNoteReminderCheck(context: Context) {
+            val app = context.applicationContext as? ChronoDayApplication ?: return
+            val container = app.container
+            val today = LocalDate.now()
+            val todayEpoch = today.toEpochDay()
+
+            // 若跨天，先执行每日清单自动重置
+            resetDailyChecklistsIfNeeded(context, container, today)
+
+            val notes = runCatching { container.noteRepository.getAllNotesOnce() }.getOrDefault(emptyList())
+            if (notes.isEmpty()) return
+
+            val now = LocalTime.now()
+            val nowMinutes = now.hour * 60 + now.minute
+            val sp = context.applicationContext.getSharedPreferences(NOTE_FIRED_PREFS, Context.MODE_PRIVATE)
+            val staleKeys = sp.all.keys.filter { key ->
+                val day = key.split("_").getOrNull(2)?.toLongOrNull()
+                day != null && day < todayEpoch
+            }
+            if (staleKeys.isNotEmpty()) {
+                sp.edit().apply { staleKeys.forEach { remove(it) } }.apply()
+            }
+
+            notes.forEach { note ->
+                if (note.reminderType == NoteReminderType.NONE || note.reminderTimes.isEmpty()) return@forEach
+                val shouldFireToday = when (note.reminderType) {
+                    NoteReminderType.DAILY -> true
+                    NoteReminderType.ONCE -> note.reminderDateEpochDay == todayEpoch
+                    NoteReminderType.NONE -> false
+                }
+                if (!shouldFireToday) return@forEach
+
+                note.reminderTimes.forEachIndexed { idx, time ->
+                    val targetMinutes = time.hour * 60 + time.minute
+                    val inWindow = nowMinutes in (targetMinutes - 1)..(targetMinutes + 15)
+                    if (!inWindow) return@forEachIndexed
+
+                    val fireKey = "note_${note.id}_${todayEpoch}_${time.hour}_${time.minute}"
+                    if (sp.getBoolean(fireKey, false)) return@forEachIndexed
+
+                    val uncheckedCount = note.checklist.count { !it.isChecked }
+                    val body = when {
+                        note.checklist.isNotEmpty() && uncheckedCount > 0 ->
+                            "${time.formatted()} · 还有 $uncheckedCount 项待完成（${note.checklist.firstOrNull { !it.isChecked }?.text.orEmpty()}）"
+                        note.content.isNotBlank() ->
+                            "${time.formatted()} · ${note.content.lineSequence().firstOrNull { it.isNotBlank() }?.take(60).orEmpty()}"
+                        else -> "${time.formatted()} · 点击打开记事本查看详情"
+                    }
+                    val sent = NotificationHelper.sendNoteNotification(
+                        context = context,
+                        notificationId = 30000 + ((note.id * 17 + idx) % 9000).toInt(),
+                        title = "记事提醒 · ${note.title}",
+                        body = body
+                    )
+                    if (sent) {
+                        sp.edit().putBoolean(fireKey, true).apply()
+                    }
+                }
+            }
+        }
+
+        suspend fun resetDailyChecklistsIfNeeded(
+            context: Context,
+            container: com.chronoday.app.di.AppContainer,
+            today: LocalDate = LocalDate.now()
+        ) {
+            if (!NoteChecklistResetStore.shouldResetToday(context, today)) return
+            val enabledIds = NoteChecklistResetStore.getEnabledIds(context)
+            if (enabledIds.isNotEmpty()) {
+                val notes = runCatching { container.noteRepository.getAllNotesOnce() }.getOrDefault(emptyList())
+                notes.forEach { note ->
+                    if (note.id in enabledIds && note.checklist.any { it.isChecked }) {
+                        val resetChecklist = note.checklist.map { it.copy(isChecked = false) }
+                        runCatching { container.noteRepository.saveNote(note.copy(checklist = resetChecklist)) }
+                    }
+                }
+            }
+            NoteChecklistResetStore.markResetDone(context, today)
+        }
+
+        suspend fun runMorningWeatherBriefing(context: Context) {
+            val app = context.applicationContext as? ChronoDayApplication ?: return
+            val container = app.container
+            val prefs = container.preferencesRepository.getPreferencesOnce()
+            if (!prefs.morningWeatherAlertEnabled) return
+            val today = LocalDate.now()
+            if (ReminderAlarmScheduler.hasWeatherFiredToday(context, today)) return
+
+            runCatching {
+                val city = container.cityRepository.getDefaultCityOrNull() ?: return@runCatching
+                val weather = container.weatherRepository.getWeather(city, prefs, forceRefresh = true).getOrNull()
+                    ?: return@runCatching
+                val todayDaily = weather.daily.firstOrNull()
+                val range = if (todayDaily != null) {
+                    "${todayDaily.tempMinC.roundToInt()}°~${todayDaily.tempMaxC.roundToInt()}°"
+                } else {
+                    "${weather.current.tempC.roundToInt()}°"
+                }
+                val title = "时光天气 · ${weather.cityName}今日 ${weather.current.conditionText} $range"
+                val parts = buildList {
+                    weather.alerts.firstOrNull()?.let { add("⚠️ ${it.title}") }
+                    weather.yesterdayComparison?.let { cmp ->
+                        if (cmp.diffMaxC <= -4.0 || cmp.diffMaxC >= 4.0) add(cmp.summary)
+                    }
+                    weather.minutelyPrecip?.summary?.takeIf { it.isNotBlank() && !it.contains("无降水") }?.let { add(it) }
+                    weather.lifeIndices.firstOrNull { it.type == "3" }?.let { idx ->
+                        add("穿衣：${idx.category}，${idx.description}")
+                    }
+                }
+                val body = parts.joinToString("；").ifBlank {
+                    "当前 ${weather.current.tempC.roundToInt()}°C，体感 ${weather.current.feelsLikeC.roundToInt()}°C，湿度 ${weather.current.humidityPercent}%。"
+                }
+                if (NotificationHelper.sendWeatherNotification(
+                        context = context,
+                        notificationId = 20001,
+                        title = title,
+                        body = body
+                    )
+                ) {
+                    ReminderAlarmScheduler.markWeatherFiredToday(context, today)
+                }
+            }
+        }
+    }
+}

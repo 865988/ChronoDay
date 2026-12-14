@@ -43,10 +43,13 @@ class ChronoDayApplication : Application(), Configuration.Provider {
             WorkScheduler.scheduleMorningWeatherAlert(
                 context = this@ChronoDayApplication,
                 enabled = prefs.morningWeatherAlertEnabled,
-                hour = prefs.morningWeatherHour
+                hour = prefs.morningWeatherHour,
+                minute = prefs.morningWeatherMinute
             )
             WorkScheduler.schedulePeriodicWidgetRefresh(this@ChronoDayApplication)
             WorkScheduler.schedulePeriodicNoteReminders(this@ChronoDayApplication)
+            com.chronoday.app.worker.ReminderAlarmScheduler.catchUpTodayAnniversaryIfMissed(this@ChronoDayApplication)
+            com.chronoday.app.worker.ReminderAlarmReceiver.resetDailyChecklistsIfNeeded(this@ChronoDayApplication, container)
             com.chronoday.app.alarm.AlarmScheduler.rescheduleAllEnabled(this@ChronoDayApplication)
         }
     }

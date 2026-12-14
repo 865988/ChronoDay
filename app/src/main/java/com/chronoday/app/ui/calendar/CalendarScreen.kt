@@ -92,11 +92,14 @@ fun CalendarScreen(
     viewModel: CalendarViewModel,
     lunarEngine: com.chronoday.app.domain.calendar.LunarCalendarEngine,
     onAddAnniversaryForDate: (LocalDate) -> Unit,
+    onOpenAnniversary: (Anniversary) -> Unit = {},
+    onOpenNote: (com.chronoday.app.domain.model.NoteItem) -> Unit = {},
     onOpenSettings: () -> Unit
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var showJumpDialog by remember { mutableStateOf(false) }
     var showCalculator by remember { mutableStateOf(false) }
+    var showHolidayOverview by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val today = remember { LocalDate.now() }
 
@@ -162,6 +165,44 @@ fun CalendarScreen(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            // 0. 下一个法定节假日倒计时条（点击展开全年假期与调休速览）
+            state.nextHoliday?.let { next ->
+                item {
+                    Card(
+                        onClick = { showHolidayOverview = true },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = if (next.isOngoing) {
+                                    "正在享受 ${next.span.name}假期（共 ${next.span.restDays} 天）"
+                                } else {
+                                    "距 ${next.span.name}假期还有 ${next.daysUntil} 天 · 连休 ${next.span.restDays} 天"
+                                },
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                text = "${headerYear}全年假期 >",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                }
+            }
+
             // 1. 月历主卡片（支持左右流畅滑动切换月份）
             item {
                 Card(
@@ -245,13 +286,16 @@ fun CalendarScreen(
                                     ) {
                                         week.forEach { dayInfo ->
                                             val hasAnniv = !pageAnniversaries[dayInfo.date].isNullOrEmpty()
+                                            val hasNote = !state.onceNotesByDate[dayInfo.date].isNullOrEmpty()
                                             val dotColor = pageAnniversaries[dayInfo.date]
                                                 ?.firstOrNull()?.colorHex?.let { Color(it) }
+                                                ?: state.onceNotesByDate[dayInfo.date]
+                                                    ?.firstOrNull()?.colorHex?.let { Color(it) }
                                             CalendarDayCell(
                                                 modifier = Modifier.weight(1f),
                                                 info = dayInfo,
                                                 isSelected = dayInfo.date == state.selectedDate,
-                                                hasAnniversary = hasAnniv,
+                                                hasAnniversary = hasAnniv || hasNote,
                                                 anniversaryDotColor = dotColor,
                                                 onClick = { viewModel.selectDate(dayInfo.date) }
                                             )
@@ -272,6 +316,9 @@ fun CalendarScreen(
                         info = selected,
                         daysFromToday = state.daysFromToday,
                         anniversaries = state.selectedDayAnniversaries,
+                        notes = state.selectedDayNotes,
+                        onOpenAnniversary = onOpenAnniversary,
+                        onOpenNote = onOpenNote,
                         onAddAnniversary = { onAddAnniversaryForDate(selected.date) }
                     )
                 }
@@ -297,6 +344,19 @@ fun CalendarScreen(
         DateCalculatorSheet(
             lunarEngine = lunarEngine,
             onDismiss = { showCalculator = false }
+        )
+    }
+
+    if (showHolidayOverview) {
+        val spans = remember(headerYear) { viewModel.getYearHolidays(headerYear) }
+        HolidayOverviewDialog(
+            year = headerYear,
+            holidays = spans,
+            onSelectHoliday = { span ->
+                viewModel.selectDate(span.startDate)
+                showHolidayOverview = false
+            },
+            onDismiss = { showHolidayOverview = false }
         )
     }
 }
@@ -393,8 +453,16 @@ private fun SelectedDateDetailCard(
     info: CalendarDayInfo,
     daysFromToday: Long,
     anniversaries: List<Anniversary>,
+    notes: List<com.chronoday.app.domain.model.NoteItem>,
+    onOpenAnniversary: (Anniversary) -> Unit,
+    onOpenNote: (com.chronoday.app.domain.model.NoteItem) -> Unit,
     onAddAnniversary: () -> Unit
 ) {
+    val weekOfYear = remember(info.date) {
+        info.date.get(java.time.temporal.WeekFields.ISO.weekOfWeekBasedYear())
+    }
+    val constellation = remember(info.date) { chineseConstellation(info.date.monthValue, info.date.dayOfMonth) }
+
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
@@ -434,6 +502,12 @@ private fun SelectedDateDetailCard(
                             style = MaterialTheme.typography.bodyMedium,
                             color = Color.White.copy(alpha = 0.9f)
                         )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = "第 ${weekOfYear} 周 · $constellation",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White.copy(alpha = 0.82f)
+                        )
                     }
 
                     val relativeText = when {
@@ -460,79 +534,193 @@ private fun SelectedDateDetailCard(
                 modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-
-            // 节日 / 节气 / 调休标签行
-            val badges = buildList {
-                info.holidayName?.let { name ->
-                    val tag = if (info.holidayBadge == HolidayBadge.REST) "$name · 休" else "$name · 调休上班"
-                    add(tag)
+                // 节日 / 节气 / 调休标签行
+                val badges = buildList {
+                    info.holidayName?.let { name ->
+                        val tag = if (info.holidayBadge == HolidayBadge.REST) "$name · 休" else "$name · 调休上班"
+                        add(tag)
+                    }
+                    info.solarTerm?.let { add("节气：$it") }
+                    info.festivals.forEach { if (it != info.holidayName) add(it) }
                 }
-                info.solarTerm?.let { add("节气：$it") }
-                info.festivals.forEach { if (it != info.holidayName) add(it) }
-            }
-            if (badges.isNotEmpty()) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    badges.take(3).forEach { tag ->
-                        Surface(
-                            color = MaterialTheme.colorScheme.secondaryContainer,
-                            shape = RoundedCornerShape(8.dp)
+                if (badges.isNotEmpty()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        badges.take(3).forEach { tag ->
+                            Surface(
+                                color = MaterialTheme.colorScheme.secondaryContainer,
+                                shape = RoundedCornerShape(8.dp)
+                            ) {
+                                Text(
+                                    text = tag,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // 当天纪念日列表（点击直接跳转编辑/查看）
+                if (anniversaries.isNotEmpty()) {
+                    Spacer(Modifier.height(2.dp))
+                    Text("当日纪念日", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    anniversaries.forEach { anniv ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                                .clickable { onOpenAnniversary(anniv) }
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(10.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(anniv.colorHex))
+                            )
+                            Spacer(Modifier.width(10.dp))
                             Text(
-                                text = tag,
+                                text = anniv.title,
+                                style = MaterialTheme.typography.bodyLarge,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                text = anniv.mode.label,
                                 style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                color = MaterialTheme.colorScheme.primary
                             )
                         }
                     }
                 }
-            }
 
-            // 当天纪念日列表
-            if (anniversaries.isNotEmpty()) {
-                Spacer(Modifier.height(2.dp))
-                Text("当日纪念日", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                anniversaries.forEach { anniv ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant)
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
+                // 当天单次记事提醒列表（点击直接跳转编辑）
+                if (notes.isNotEmpty()) {
+                    Spacer(Modifier.height(2.dp))
+                    Text("当日记事提醒", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    notes.forEach { note ->
+                        Row(
                             modifier = Modifier
-                                .size(10.dp)
-                                .clip(CircleShape)
-                                .background(Color(anniv.colorHex))
-                        )
-                        Spacer(Modifier.width(10.dp))
-                        Text(
-                            text = anniv.title,
-                            style = MaterialTheme.typography.bodyLarge,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Text(
-                            text = anniv.mode.label,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary
-                        )
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                                .clickable { onOpenNote(note) }
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(10.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(note.colorHex))
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                text = note.title.ifBlank { note.category },
+                                style = MaterialTheme.typography.bodyLarge,
+                                modifier = Modifier.weight(1f)
+                            )
+                            val timeStr = note.reminderTimes.firstOrNull()?.formatted().orEmpty()
+                            if (timeStr.isNotBlank()) {
+                                Text(
+                                    text = timeStr,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
                     }
                 }
-            }
 
-            FilledTonalButton(
-                onClick = onAddAnniversary,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("为这一天添加纪念日")
-            }
+                FilledTonalButton(
+                    onClick = onAddAnniversary,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("为这一天添加纪念日")
+                }
             }
         }
     }
+}
+
+@Composable
+private fun HolidayOverviewDialog(
+    year: Int,
+    holidays: List<HolidaySpan>,
+    onSelectHoliday: (HolidaySpan) -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("${year}年法定节假日与调休") },
+        text = {
+            if (holidays.isEmpty()) {
+                Text("暂无 ${year} 年法定节假日排期数据", style = MaterialTheme.typography.bodyMedium)
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    holidays.forEach { span ->
+                        val dateRange = if (span.startDate == span.endDate) {
+                            "${span.startDate.monthValue}月${span.startDate.dayOfMonth}日"
+                        } else {
+                            "${span.startDate.monthValue}月${span.startDate.dayOfMonth}日 ~ ${span.endDate.monthValue}月${span.endDate.dayOfMonth}日"
+                        }
+                        val adjustText = if (span.workAdjustDates.isNotEmpty()) {
+                            "调休上班：" + span.workAdjustDates.joinToString("、") { "${it.monthValue}/${it.dayOfMonth}" }
+                        } else {
+                            "无需调休"
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { onSelectHoliday(span) }
+                        ) {
+                            Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(span.name, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
+                                    Text(
+                                        "休 ${span.restDays} 天",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                                Text(dateRange, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(adjustText, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("关闭") }
+        }
+    )
+}
+
+private fun chineseConstellation(month: Int, day: Int): String = when {
+    (month == 1 && day >= 20) || (month == 2 && day <= 18) -> "水瓶座"
+    (month == 2 && day >= 19) || (month == 3 && day <= 20) -> "双鱼座"
+    (month == 3 && day >= 21) || (month == 4 && day <= 19) -> "白羊座"
+    (month == 4 && day >= 20) || (month == 5 && day <= 20) -> "金牛座"
+    (month == 5 && day >= 21) || (month == 6 && day <= 21) -> "双子座"
+    (month == 6 && day >= 22) || (month == 7 && day <= 22) -> "巨蟹座"
+    (month == 7 && day >= 23) || (month == 8 && day <= 22) -> "狮子座"
+    (month == 8 && day >= 23) || (month == 9 && day <= 22) -> "处女座"
+    (month == 9 && day >= 23) || (month == 10 && day <= 23) -> "天秤座"
+    (month == 10 && day >= 24) || (month == 11 && day <= 22) -> "天蝎座"
+    (month == 11 && day >= 23) || (month == 12 && day <= 21) -> "射手座"
+    else -> "摩羯座"
 }
 
 @Composable

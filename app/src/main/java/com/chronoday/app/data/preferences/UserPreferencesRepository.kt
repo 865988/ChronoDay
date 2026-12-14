@@ -34,6 +34,7 @@ class UserPreferencesRepository(private val context: Context) {
         val REMINDER_MINUTE = intPreferencesKey("reminder_minute")
         val MORNING_WEATHER_ENABLED = booleanPreferencesKey("morning_weather_enabled")
         val MORNING_WEATHER_HOUR = intPreferencesKey("morning_weather_hour")
+        val MORNING_WEATHER_MINUTE = intPreferencesKey("morning_weather_minute")
         val WEATHER_ANIMATION_ENABLED = booleanPreferencesKey("weather_animation_enabled")
         val DYNAMIC_WEATHER_ICON_ENABLED = booleanPreferencesKey("dynamic_weather_icon_enabled")
         val OPTIONAL_TAB_ORDER = stringPreferencesKey("optional_tab_order")
@@ -75,6 +76,7 @@ class UserPreferencesRepository(private val context: Context) {
             reminderMinute = prefs[Keys.REMINDER_MINUTE] ?: 0,
             morningWeatherAlertEnabled = prefs[Keys.MORNING_WEATHER_ENABLED] ?: false,
             morningWeatherHour = prefs[Keys.MORNING_WEATHER_HOUR] ?: 7,
+            morningWeatherMinute = prefs[Keys.MORNING_WEATHER_MINUTE] ?: 0,
             weatherAnimationEnabled = prefs[Keys.WEATHER_ANIMATION_ENABLED] ?: true,
             dynamicWeatherIconEnabled = prefs[Keys.DYNAMIC_WEATHER_ICON_ENABLED] ?: true,
             optionalTabOrder = normalizedOrder,
@@ -126,10 +128,11 @@ class UserPreferencesRepository(private val context: Context) {
         }
     }
 
-    suspend fun setMorningWeatherAlert(enabled: Boolean, hour: Int) {
+    suspend fun setMorningWeatherAlert(enabled: Boolean, hour: Int, minute: Int = 0) {
         context.dataStore.edit {
             it[Keys.MORNING_WEATHER_ENABLED] = enabled
-            it[Keys.MORNING_WEATHER_HOUR] = hour.coerceIn(5, 22)
+            it[Keys.MORNING_WEATHER_HOUR] = hour.coerceIn(0, 23)
+            it[Keys.MORNING_WEATHER_MINUTE] = minute.coerceIn(0, 59)
         }
     }
 
@@ -164,7 +167,8 @@ class UserPreferencesRepository(private val context: Context) {
             it[Keys.REMINDER_HOUR] = prefs.reminderHour.coerceIn(0, 23)
             it[Keys.REMINDER_MINUTE] = prefs.reminderMinute.coerceIn(0, 59)
             it[Keys.MORNING_WEATHER_ENABLED] = prefs.morningWeatherAlertEnabled
-            it[Keys.MORNING_WEATHER_HOUR] = prefs.morningWeatherHour.coerceIn(5, 22)
+            it[Keys.MORNING_WEATHER_HOUR] = prefs.morningWeatherHour.coerceIn(0, 23)
+            it[Keys.MORNING_WEATHER_MINUTE] = prefs.morningWeatherMinute.coerceIn(0, 59)
             it[Keys.WEATHER_ANIMATION_ENABLED] = prefs.weatherAnimationEnabled
             it[Keys.DYNAMIC_WEATHER_ICON_ENABLED] = prefs.dynamicWeatherIconEnabled
             it[Keys.OPTIONAL_TAB_ORDER] = normalizedOrder.joinToString(",")

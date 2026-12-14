@@ -9,4 +9,6 @@
     android:targetCellHeight="2"
     android:resizeMode="horizontal|vertical"
     android:updatePeriodMillis="3600000"
+    android:configure="com.chronoday.app.widget.WeatherWidgetConfigureActivity"
+    android:widgetFeatures="reconfigurable"
     android:widgetCategory="home_screen" />

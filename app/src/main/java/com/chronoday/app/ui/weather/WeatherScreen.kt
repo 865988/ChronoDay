@@ -530,10 +530,41 @@ fun WeatherScreen(
                                 )
                             }
 
-                            // 2. 天气预警横幅（和风天气）
+                            // 2. 天气预警横幅（多条预警默认展示首条 + 展开/收起角标，避免顶出逐小时预报）
                             if (weather.alerts.isNotEmpty()) {
-                                items(weather.alerts) { alert ->
-                                    WeatherAlertCard(alert)
+                                item(key = "alerts_${pageCity?.id ?: 0L}") {
+                                    var alertsExpanded by remember(pageCity?.id, weather.alerts.size) { mutableStateOf(false) }
+                                    val visibleAlerts = if (alertsExpanded || weather.alerts.size <= 1) {
+                                        weather.alerts
+                                    } else {
+                                        weather.alerts.take(1)
+                                    }
+                                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        visibleAlerts.forEach { alert ->
+                                            WeatherAlertCard(alert)
+                                        }
+                                        if (weather.alerts.size > 1) {
+                                            Surface(
+                                                shape = RoundedCornerShape(999.dp),
+                                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.8f),
+                                                modifier = Modifier
+                                                    .align(Alignment.CenterHorizontally)
+                                                    .clip(RoundedCornerShape(999.dp))
+                                                    .clickable { alertsExpanded = !alertsExpanded }
+                                            ) {
+                                                Text(
+                                                    text = if (alertsExpanded) {
+                                                        "收起其余 ${weather.alerts.size - 1} 条预警 ▲"
+                                                    } else {
+                                                        "共 ${weather.alerts.size} 条预警 · 展开全部 ▼"
+                                                    },
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                                                )
+                                            }
+                                        }
+                                    }
                                 }
                             }
 

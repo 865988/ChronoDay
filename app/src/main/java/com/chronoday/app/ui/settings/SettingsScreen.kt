@@ -573,6 +573,11 @@ fun SettingsScreen(
 
             // 3. 早安天气播报与降温提醒
             item {
+                var showMorningTimePicker by remember { mutableStateOf(false) }
+                val morningTimeLabel = "%02d:%02d".format(
+                    state.preferences.morningWeatherHour,
+                    state.preferences.morningWeatherMinute
+                )
                 SettingsSectionCard(title = "早安天气播报与降温提醒") {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -593,36 +598,73 @@ fun SettingsScreen(
                                 if (enabled) {
                                     notificationPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                                 }
-                                viewModel.setMorningWeatherAlert(enabled, state.preferences.morningWeatherHour)
+                                viewModel.setMorningWeatherAlert(
+                                    enabled,
+                                    state.preferences.morningWeatherHour,
+                                    state.preferences.morningWeatherMinute
+                                )
                             }
                         )
                     }
                     if (state.preferences.morningWeatherAlertEnabled) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("播报时间：$morningTimeLabel", style = MaterialTheme.typography.bodyMedium)
+                            TextButton(onClick = { showMorningTimePicker = true }) {
+                                Text("自定义时间")
+                            }
+                        }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             listOf(6 to "06:00", 7 to "07:00", 8 to "08:00", 9 to "09:00").forEach { (h, label) ->
                                 FilterChip(
-                                    selected = state.preferences.morningWeatherHour == h,
-                                    onClick = { viewModel.setMorningWeatherAlert(true, h) },
+                                    selected = state.preferences.morningWeatherHour == h && state.preferences.morningWeatherMinute == 0,
+                                    onClick = { viewModel.setMorningWeatherAlert(true, h, 0) },
                                     label = { Text(label) }
                                 )
                             }
                         }
                     }
                 }
+                if (showMorningTimePicker) {
+                    com.chronoday.app.ui.alarm.AlarmTimeWheelPickerDialog(
+                        initialHour = state.preferences.morningWeatherHour,
+                        initialMinute = state.preferences.morningWeatherMinute,
+                        title = "设置早安天气播报时间",
+                        showSeconds = false,
+                        onDismiss = { showMorningTimePicker = false },
+                        onConfirm = { h, m, _ ->
+                            viewModel.setMorningWeatherAlert(true, h, m)
+                            showMorningTimePicker = false
+                        }
+                    )
+                }
             }
 
             // 4. 纪念日通知提醒
             item {
+                var showAnnivTimePicker by remember { mutableStateOf(false) }
                 SettingsSectionCard(title = "纪念日每日提醒") {
                     val timeLabel = "${state.preferences.reminderHour.toString().padStart(2, '0')}:${state.preferences.reminderMinute.toString().padStart(2, '0')}"
-                    Text(
-                        text = "每日固定检查时间：$timeLabel",
-                        style = MaterialTheme.typography.bodyLarge
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "提醒时间：$timeLabel",
+                            style = MaterialTheme.typography.bodyLarge
+                        )
+                        TextButton(onClick = { showAnnivTimePicker = true }) {
+                            Text("自定义时间")
+                        }
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf(8 to "08:00", 9 to "09:00", 12 to "12:00", 20 to "20:00").forEach { (h, label) ->
                             FilterChip(
-                                selected = state.preferences.reminderHour == h,
+                                selected = state.preferences.reminderHour == h && state.preferences.reminderMinute == 0,
                                 onClick = { viewModel.updateReminderTime(h, 0) },
                                 label = { Text(label) }
                             )
@@ -636,8 +678,21 @@ fun SettingsScreen(
                     ) {
                         Icon(Icons.Rounded.NotificationsActive, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("检查权限并发送测试通知")
+                        Text("发送测试通知")
                     }
+                }
+                if (showAnnivTimePicker) {
+                    com.chronoday.app.ui.alarm.AlarmTimeWheelPickerDialog(
+                        initialHour = state.preferences.reminderHour,
+                        initialMinute = state.preferences.reminderMinute,
+                        title = "设置纪念日提醒时间",
+                        showSeconds = false,
+                        onDismiss = { showAnnivTimePicker = false },
+                        onConfirm = { h, m, _ ->
+                            viewModel.updateReminderTime(h, m)
+                            showAnnivTimePicker = false
+                        }
+                    )
                 }
             }
 
@@ -734,25 +789,42 @@ fun SettingsScreen(
     )
     }
 
-    // 发现新版本弹窗
+    // 发现新版本弹窗（支持 App 内带进度条直下并自动调起安装器，失败可一键回退浏览器）
     state.availableUpdate?.let { release ->
         UpdateAvailableDialog(
             release = release,
+            isDownloading = state.isDownloadingUpdate,
+            downloadProgress = state.downloadProgress,
+            downloadProgressText = state.downloadProgressText,
+            downloadError = state.downloadError,
             onDownloadProxy = {
-                runCatching {
-                    val targetUrl = release.bestDownloadUrl(preferProxy = true)
-                    if (targetUrl.isNotBlank()) {
-                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)))
+                val apkUrl = release.proxyDownloadUrl
+                if (!apkUrl.isNullOrBlank()) {
+                    viewModel.startInAppUpdateDownload(apkUrl)
+                } else {
+                    runCatching {
+                        val targetUrl = release.bestDownloadUrl(preferProxy = true)
+                        if (targetUrl.isNotBlank()) context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)))
                     }
+                    viewModel.dismissUpdateDialog()
                 }
-                viewModel.dismissUpdateDialog()
             },
             onDownloadDirect = {
+                val apkUrl = release.apkDownloadUrl
+                if (!apkUrl.isNullOrBlank()) {
+                    viewModel.startInAppUpdateDownload(apkUrl)
+                } else {
+                    runCatching {
+                        val targetUrl = release.bestDownloadUrl(preferProxy = false)
+                        if (targetUrl.isNotBlank()) context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)))
+                    }
+                    viewModel.dismissUpdateDialog()
+                }
+            },
+            onOpenBrowserFallback = {
                 runCatching {
                     val targetUrl = release.bestDownloadUrl(preferProxy = false)
-                    if (targetUrl.isNotBlank()) {
-                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)))
-                    }
+                    if (targetUrl.isNotBlank()) context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)))
                 }
                 viewModel.dismissUpdateDialog()
             },
@@ -764,8 +836,13 @@ fun SettingsScreen(
 @Composable
 private fun UpdateAvailableDialog(
     release: AppReleaseInfo,
+    isDownloading: Boolean,
+    downloadProgress: Float,
+    downloadProgressText: String,
+    downloadError: String?,
     onDownloadProxy: () -> Unit,
     onDownloadDirect: () -> Unit,
+    onOpenBrowserFallback: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val sizeText = if (release.apkSizeBytes > 0L) {
@@ -775,7 +852,7 @@ private fun UpdateAvailableDialog(
     }
 
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!isDownloading) onDismiss() },
         title = { Text("发现新版本 ${release.title}") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -786,27 +863,51 @@ private fun UpdateAvailableDialog(
                         color = MaterialTheme.colorScheme.primary
                     )
                 }
-                Text(
-                    text = release.releaseNotes,
-                    style = MaterialTheme.typography.bodyMedium
-                )
+                if (isDownloading) {
+                    androidx.compose.material3.LinearProgressIndicator(
+                        progress = { downloadProgress.coerceIn(0f, 1f) },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Text(
+                        text = downloadProgressText.ifBlank { "正在下载安装包..." },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                } else {
+                    if (!downloadError.isNullOrBlank()) {
+                        Text(
+                            text = downloadError,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                        TextButton(onClick = onOpenBrowserFallback) {
+                            Text("改用外部浏览器下载")
+                        }
+                    }
+                    Text(
+                        text = release.releaseNotes,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                }
             }
         },
         confirmButton = {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (!release.proxyDownloadUrl.isNullOrBlank()) {
-                    OutlinedButton(onClick = onDownloadProxy) {
-                        Text("加速下载")
+            if (!isDownloading) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (!release.proxyDownloadUrl.isNullOrBlank()) {
+                        OutlinedButton(onClick = onDownloadProxy) {
+                            Text("加速下载")
+                        }
                     }
-                }
-                Button(onClick = onDownloadDirect) {
-                    Text("GitHub 直连")
+                    Button(onClick = onDownloadDirect) {
+                        Text("GitHub 直连")
+                    }
                 }
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("稍后")
+                Text(if (isDownloading) "取消下载" else "稍后")
             }
         }
     )

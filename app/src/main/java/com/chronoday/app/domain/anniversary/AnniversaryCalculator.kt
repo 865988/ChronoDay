@@ -135,16 +135,18 @@ class AnniversaryCalculator(
         val computed = compute(anniversary, today)
         val daysBefore = anniversary.reminderDaysBefore.coerceAtLeast(0).toLong()
         return when (anniversary.mode) {
-            AnniversaryMode.COUNTDOWN -> computed.signedDays == daysBefore
+            AnniversaryMode.COUNTDOWN ->
+                computed.signedDays == daysBefore || (daysBefore > 0L && computed.signedDays == 0L)
             AnniversaryMode.COUNTUP -> {
-                // 正数日：在起始日当天，或每年周年纪念日（含提前提醒天数）触发提醒
-                val targetTrigger = today.plusDays(daysBefore)
-                val hits = findOccurrencesInRange(
-                    anniversary.copy(repeatType = RepeatType.YEARLY),
-                    targetTrigger,
-                    targetTrigger
-                )
-                hits.isNotEmpty()
+                // 正数日：在提前 N 天以及周年当天（0 天）均触发提醒
+                val checkDates = if (daysBefore > 0L) listOf(today.plusDays(daysBefore), today) else listOf(today)
+                checkDates.any { targetTrigger ->
+                    findOccurrencesInRange(
+                        anniversary.copy(repeatType = RepeatType.YEARLY),
+                        targetTrigger,
+                        targetTrigger
+                    ).isNotEmpty()
+                }
             }
         }
     }

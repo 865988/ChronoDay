@@ -26,6 +26,10 @@ data class SettingsUiState(
     val qweatherError: String? = null,
     val isCheckingUpdate: Boolean = false,
     val availableUpdate: AppReleaseInfo? = null,
+    val isDownloadingUpdate: Boolean = false,
+    val downloadProgress: Float = 0f,
+    val downloadProgressText: String = "",
+    val downloadError: String? = null,
     val statusMessage: String? = null
 )
 
@@ -220,14 +224,14 @@ class SettingsViewModel(
         }
     }
 
-    fun setMorningWeatherAlert(enabled: Boolean, hour: Int) {
+    fun setMorningWeatherAlert(enabled: Boolean, hour: Int, minute: Int = 0) {
         viewModelScope.launch {
-            container.preferencesRepository.setMorningWeatherAlert(enabled, hour)
-            WorkScheduler.scheduleMorningWeatherAlert(container.appContext, enabled, hour)
+            container.preferencesRepository.setMorningWeatherAlert(enabled, hour, minute)
+            WorkScheduler.scheduleMorningWeatherAlert(container.appContext, enabled, hour, minute)
             _uiState.update {
                 it.copy(
                     statusMessage = if (enabled) {
-                        "已开启每日 ${hour.toString().padStart(2, '0')}:00 早安天气播报"
+                        "已开启每日 ${hour.toString().padStart(2, '0')}:${minute.toString().padStart(2, '0')} 早安天气播报"
                     } else {
                         "已关闭早安天气播报"
                     }
@@ -239,12 +243,12 @@ class SettingsViewModel(
     fun checkForUpdates() {
         viewModelScope.launch {
             _uiState.update {
-                it.copy(isCheckingUpdate = true, statusMessage = null)
+                it.copy(isCheckingUpdate = true, downloadError = null, statusMessage = null)
             }
             when (val result = container.appUpdateRepository.checkForUpdates()) {
                 is UpdateCheckResult.UpdateAvailable -> {
                     _uiState.update {
-                        it.copy(isCheckingUpdate = false, availableUpdate = result.release)
+                        it.copy(isCheckingUpdate = false, availableUpdate = result.release, downloadError = null)
                     }
                 }
                 is UpdateCheckResult.UpToDate -> {
@@ -265,8 +269,76 @@ class SettingsViewModel(
         }
     }
 
+    private var downloadJob: kotlinx.coroutines.Job? = null
+
+    fun startInAppUpdateDownload(url: String) {
+        if (_uiState.value.isDownloadingUpdate) return
+        downloadJob?.cancel()
+        downloadJob = viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isDownloadingUpdate = true,
+                    downloadProgress = 0f,
+                    downloadProgressText = "正在连接下载服务器...",
+                    downloadError = null
+                )
+            }
+            val result = com.chronoday.app.data.update.ApkDownloadInstaller.downloadApk(
+                context = container.appContext,
+                okHttpClient = container.okHttpClient,
+                url = url
+            ) { downloaded, total ->
+                val progress = if (total > 0L) (downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f) else 0f
+                val mbDown = String.format(java.util.Locale.US, "%.1f", downloaded / (1024.0 * 1024.0))
+                val text = if (total > 0L) {
+                    val mbTotal = String.format(java.util.Locale.US, "%.1f", total / (1024.0 * 1024.0))
+                    "${(progress * 100).toInt()}%（$mbDown / $mbTotal MB）"
+                } else {
+                    "已下载 $mbDown MB"
+                }
+                _uiState.update {
+                    it.copy(downloadProgress = progress, downloadProgressText = text)
+                }
+            }
+
+            result.fold(
+                onSuccess = { apkFile ->
+                    val launched = runCatching {
+                        com.chronoday.app.data.update.ApkDownloadInstaller.launchInstall(container.appContext, apkFile)
+                    }.getOrDefault(false)
+                    _uiState.update {
+                        it.copy(
+                            isDownloadingUpdate = false,
+                            downloadProgress = 1f,
+                            downloadProgressText = "",
+                            availableUpdate = if (launched) null else it.availableUpdate,
+                            statusMessage = if (launched) "安装包已下载完成，正在打开安装界面" else "请先允许「时光天气」安装未知应用后再次点击安装"
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    _uiState.update {
+                        it.copy(
+                            isDownloadingUpdate = false,
+                            downloadError = "下载失败：${err.message ?: "网络异常"}，可改用浏览器下载"
+                        )
+                    }
+                }
+            )
+        }
+    }
+
     fun dismissUpdateDialog() {
-        _uiState.update { it.copy(availableUpdate = null) }
+        downloadJob?.cancel()
+        _uiState.update {
+            it.copy(
+                availableUpdate = null,
+                isDownloadingUpdate = false,
+                downloadProgress = 0f,
+                downloadProgressText = "",
+                downloadError = null
+            )
+        }
     }
 
     fun toggleOptionalTab(route: String, enabled: Boolean) {
@@ -341,7 +413,8 @@ class SettingsViewModel(
                         WorkScheduler.scheduleMorningWeatherAlert(
                             context = container.appContext,
                             enabled = restoredPrefs.morningWeatherAlertEnabled,
-                            hour = restoredPrefs.morningWeatherHour
+                            hour = restoredPrefs.morningWeatherHour,
+                            minute = restoredPrefs.morningWeatherMinute
                         )
                     }
                     WorkScheduler.triggerImmediateWidgetRefresh(container.appContext, forceRefresh = true)

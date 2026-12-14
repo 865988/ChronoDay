@@ -29,7 +29,8 @@ class BootCompletedReceiver : BroadcastReceiver() {
                     WorkScheduler.scheduleMorningWeatherAlert(
                         context = context,
                         enabled = prefs.morningWeatherAlertEnabled,
-                        hour = prefs.morningWeatherHour
+                        hour = prefs.morningWeatherHour,
+                        minute = prefs.morningWeatherMinute
                     )
                     WorkScheduler.schedulePeriodicWidgetRefresh(context)
                     WorkScheduler.schedulePeriodicNoteReminders(context)

@@ -54,13 +54,22 @@ class WeatherDateWidget : GlanceAppWidget() {
         val app = context.applicationContext as ChronoDayApplication
         val today = LocalDate.now()
         val dayInfo = app.container.lunarCalendarEngine.getDayInfo(today, true, today)
-        val defaultCity = app.container.cityRepository.getDefaultCityOrNull()
+        val appWidgetId = runCatching {
+            androidx.glance.appwidget.GlanceAppWidgetManager(context).getAppWidgetId(id)
+        }.getOrDefault(-1)
+        val boundCityId = WeatherWidgetStore.getCityId(context, appWidgetId)
+        val targetCity = if (boundCityId > 0L) {
+            app.container.cityRepository.getAllOnce().firstOrNull { it.id == boundCityId }
+                ?: app.container.cityRepository.getDefaultCityOrNull()
+        } else {
+            app.container.cityRepository.getDefaultCityOrNull()
+        }
         val prefs = app.container.preferencesRepository.getPreferencesOnce()
         val palette = resolveWidgetThemePalette(context, prefs)
-        val weather = if (defaultCity != null) {
+        val weather = if (targetCity != null) {
             kotlinx.coroutines.withTimeoutOrNull(8_000L) {
-                app.container.weatherRepository.getWeather(defaultCity, prefs, forceRefresh = false).getOrNull()
-            } ?: app.container.weatherRepository.getCachedWeather(defaultCity.id)
+                app.container.weatherRepository.getWeather(targetCity, prefs, forceRefresh = false).getOrNull()
+            } ?: app.container.weatherRepository.getCachedWeather(targetCity.id)
         } else {
             null
         }
@@ -70,8 +79,8 @@ class WeatherDateWidget : GlanceAppWidget() {
                 WeatherDateWidgetContent(
                     context = context,
                     dayInfo = dayInfo,
-                    cityName = defaultCity?.name ?: "点击定位",
-                    locationDetail = defaultCity?.locationDetail.orEmpty(),
+                    cityName = targetCity?.name ?: "点击定位",
+                    locationDetail = targetCity?.locationDetail.orEmpty(),
                     weather = weather,
                     unit = prefs.temperatureUnit,
                     palette = palette
@@ -321,4 +330,9 @@ private fun formatTempShort(tempC: Double, unit: TemperatureUnit): String {
 
 class WeatherDateWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = WeatherDateWidget()
+
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+        super.onDeleted(context, appWidgetIds)
+        appWidgetIds.forEach { WeatherWidgetStore.remove(context, it) }
+    }
 }
