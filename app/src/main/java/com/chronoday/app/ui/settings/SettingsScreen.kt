@@ -794,13 +794,13 @@ private fun UpdateAvailableDialog(
         },
         confirmButton = {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (!release.apkDownloadUrl.isNullOrBlank()) {
-                    OutlinedButton(onClick = onDownloadDirect) {
-                        Text("GitHub 直连")
+                if (!release.proxyDownloadUrl.isNullOrBlank()) {
+                    OutlinedButton(onClick = onDownloadProxy) {
+                        Text("加速下载")
                     }
                 }
-                Button(onClick = onDownloadProxy) {
-                    Text("加速下载")
+                Button(onClick = onDownloadDirect) {
+                    Text("GitHub 直连")
                 }
             }
         },
