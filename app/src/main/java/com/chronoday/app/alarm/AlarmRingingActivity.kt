@@ -430,7 +430,8 @@ private fun SlideToDismissAlarmBar(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(62.dp)
+            .padding(horizontal = 32.dp)
+            .height(60.dp)
             .clip(RoundedCornerShape(999.dp))
             .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f + 0.24f * progress))
             .onSizeChanged { trackWidthPx = it.width.toFloat() }
@@ -438,7 +439,7 @@ private fun SlideToDismissAlarmBar(
         contentAlignment = Alignment.CenterStart
     ) {
         Text(
-            text = if (progress > 0.78f) "松手关闭闹钟" else "向右滑动关闭闹钟  >>>",
+            text = if (progress > 0.68f) "松手关闭闹钟" else "右滑关闭闹钟  >>>",
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.primary.copy(alpha = (1f - progress * 0.55f).coerceIn(0.35f, 1f)),
@@ -459,7 +460,7 @@ private fun SlideToDismissAlarmBar(
                     detectHorizontalDragGestures(
                         onDragEnd = {
                             if (!dismissed) {
-                                if (dragOffsetPx >= maxOffsetPx * 0.78f) {
+                                if (dragOffsetPx >= maxOffsetPx * 0.68f) {
                                     dismissed = true
                                     dragOffsetPx = maxOffsetPx
                                     view.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM)

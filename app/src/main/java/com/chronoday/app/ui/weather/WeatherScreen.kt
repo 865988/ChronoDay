@@ -2432,29 +2432,55 @@ private fun CityManagementBottomSheet(
     onDeleteCity: (Long) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberModalBottomSheetState(
+        skipPartiallyExpanded = true,
+        confirmValueChange = { it != androidx.compose.material3.SheetValue.Hidden }
+    )
+    val sheetHeightDp = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.76f)
+        .coerceIn(480f, 680f).dp
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState
+        sheetState = sheetState,
+        dragHandle = null,
+        contentWindowInsets = { androidx.compose.foundation.layout.WindowInsets(0) },
+        containerColor = MaterialTheme.colorScheme.surface,
+        scrimColor = Color.Black.copy(alpha = 0.58f),
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        modifier = Modifier.statusBarsPadding()
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .height(sheetHeightDp)
                 .padding(horizontal = 16.dp)
-                .padding(bottom = 28.dp),
+                .padding(top = 18.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text("城市管理", style = MaterialTheme.typography.titleLarge)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("城市管理", style = MaterialTheme.typography.titleLarge)
+                IconButton(onClick = onDismiss) {
+                    Icon(Icons.Rounded.Close, contentDescription = "关闭")
+                }
+            }
 
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = onSearchChange,
                 modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text("搜索城市名称（如：杭州、成都、Tokyo）") },
+                label = { Text("搜索城市名称") },
                 leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                 trailingIcon = {
                     if (isSearching) {
                         CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                    } else if (searchQuery.isNotEmpty()) {
+                        IconButton(onClick = { onSearchChange("") }) {
+                            Icon(Icons.Rounded.Close, contentDescription = "清空", modifier = Modifier.size(18.dp))
+                        }
                     }
                 },
                 singleLine = true,
@@ -2544,67 +2570,74 @@ private fun CityManagementBottomSheet(
 
             HorizontalDivider()
             Text("已添加的城市", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            cities.forEachIndexed { index, city ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable { onSelectCity(city) }
-                        .padding(vertical = 8.dp, horizontal = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = if (city.isCurrentLocation) "${city.name}（当前定位）" else city.name,
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = if (city.isDefault) FontWeight.Bold else FontWeight.Normal
-                        )
-                        if (city.adminArea.isNotBlank()) {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+            ) {
+                items(cities.size) { index ->
+                    val city = cities[index]
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { onSelectCity(city) }
+                            .padding(vertical = 8.dp, horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = city.adminArea,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                text = if (city.isCurrentLocation) "${city.name}（当前定位）" else city.name,
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = if (city.isDefault) FontWeight.Bold else FontWeight.Normal
+                            )
+                            if (city.adminArea.isNotBlank()) {
+                                Text(
+                                    text = city.adminArea,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        if (cities.size > 1) {
+                            IconButton(
+                                onClick = { onMoveCity(city.id, true) },
+                                enabled = index > 0,
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Icon(
+                                    androidx.compose.material.icons.Icons.Rounded.KeyboardArrowUp,
+                                    contentDescription = "上移",
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            IconButton(
+                                onClick = { onMoveCity(city.id, false) },
+                                enabled = index < cities.lastIndex,
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Icon(
+                                    androidx.compose.material.icons.Icons.Rounded.KeyboardArrowDown,
+                                    contentDescription = "下移",
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                        IconButton(onClick = { onSetDefault(city.id) }, modifier = Modifier.size(34.dp)) {
+                            Icon(
+                                imageVector = if (city.isDefault) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                                contentDescription = "设为默认城市",
+                                tint = if (city.isDefault) Color(0xFFF59E0B) else MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                    }
-                    if (cities.size > 1) {
-                        IconButton(
-                            onClick = { onMoveCity(city.id, true) },
-                            enabled = index > 0,
-                            modifier = Modifier.size(32.dp)
-                        ) {
-                            Icon(
-                                androidx.compose.material.icons.Icons.Rounded.KeyboardArrowUp,
-                                contentDescription = "上移",
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                        IconButton(
-                            onClick = { onMoveCity(city.id, false) },
-                            enabled = index < cities.lastIndex,
-                            modifier = Modifier.size(32.dp)
-                        ) {
-                            Icon(
-                                androidx.compose.material.icons.Icons.Rounded.KeyboardArrowDown,
-                                contentDescription = "下移",
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
-                    IconButton(onClick = { onSetDefault(city.id) }, modifier = Modifier.size(34.dp)) {
-                        Icon(
-                            imageVector = if (city.isDefault) Icons.Rounded.Star else Icons.Rounded.StarBorder,
-                            contentDescription = "设为默认城市",
-                            tint = if (city.isDefault) Color(0xFFF59E0B) else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    if (cities.size > 1) {
-                        IconButton(onClick = { onDeleteCity(city.id) }, modifier = Modifier.size(34.dp)) {
-                            Icon(
-                                Icons.Rounded.DeleteOutline,
-                                contentDescription = "删除城市",
-                                tint = MaterialTheme.colorScheme.error
-                            )
+                        if (cities.size > 1) {
+                            IconButton(onClick = { onDeleteCity(city.id) }, modifier = Modifier.size(34.dp)) {
+                                Icon(
+                                    Icons.Rounded.DeleteOutline,
+                                    contentDescription = "删除城市",
+                                    tint = MaterialTheme.colorScheme.error
+                                )
+                            }
                         }
                     }
                 }
