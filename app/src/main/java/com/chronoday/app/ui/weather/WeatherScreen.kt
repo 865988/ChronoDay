@@ -233,19 +233,20 @@ fun WeatherScreen(
         },
         containerColor = Color.Transparent
     ) { innerPadding ->
-        val selectedIndex = state.cities.indexOfFirst { it.id == state.selectedCity?.id }.coerceAtLeast(0)
+        val rawSelectedIndex = state.cities.indexOfFirst { it.id == state.selectedCity?.id }
+        val selectedIndex = rawSelectedIndex.coerceAtLeast(0)
         val pagerState = androidx.compose.foundation.pager.rememberPagerState(
             initialPage = selectedIndex,
             pageCount = { state.cities.size.coerceAtLeast(1) }
         )
         var lastCitiesSize by remember { mutableStateOf(state.cities.size) }
 
-        // ViewModel 选中城市变化 -> 同步到 Pager（增删城市时直接精确落位，避免动画中途被打断卡在两页中间）
-        LaunchedEffect(selectedIndex, state.cities.size) {
+        // ViewModel 选中城市变化 -> 同步到 Pager（仅当目标城市已存在于列表中时同步，避免新城市尚未入列时被误判为 0 回跳首页）
+        LaunchedEffect(rawSelectedIndex, state.cities.size) {
             val sizeChanged = lastCitiesSize != state.cities.size
             lastCitiesSize = state.cities.size
-            if (state.cities.isNotEmpty()) {
-                val target = selectedIndex.coerceIn(0, state.cities.lastIndex)
+            if (state.cities.isNotEmpty() && rawSelectedIndex in state.cities.indices) {
+                val target = rawSelectedIndex
                 val needsSync = pagerState.currentPage != target || pagerState.currentPageOffsetFraction != 0f
                 if (needsSync) {
                     if (sizeChanged || kotlin.math.abs(pagerState.currentPage - target) > 1) {

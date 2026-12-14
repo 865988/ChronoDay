@@ -231,7 +231,20 @@ class WeatherViewModel(
         viewModelScope.launch {
             val id = container.cityRepository.addCity(city, setAsDefault)
             val saved = city.copy(id = id, isDefault = setAsDefault)
-            _uiState.update { it.copy(selectedCity = saved, searchQuery = "", searchResults = emptyList()) }
+            _uiState.update { state ->
+                val updatedCities = if (state.cities.any { it.id == saved.id }) {
+                    state.cities
+                } else {
+                    state.cities + saved
+                }
+                state.copy(
+                    cities = updatedCities,
+                    selectedCity = saved,
+                    weather = state.weatherByCityId[saved.id],
+                    searchQuery = "",
+                    searchResults = emptyList()
+                )
+            }
             loadWeather(saved, forceRefresh = true)
             WorkScheduler.triggerImmediateWidgetRefresh(container.appContext)
         }
