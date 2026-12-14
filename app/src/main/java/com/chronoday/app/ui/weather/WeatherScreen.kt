@@ -44,6 +44,8 @@ import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.LocationCity
 import androidx.compose.material.icons.rounded.LocationOn
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.NightlightRound
@@ -236,17 +238,36 @@ fun WeatherScreen(
             initialPage = selectedIndex,
             pageCount = { state.cities.size.coerceAtLeast(1) }
         )
-        val coroutineScope = androidx.compose.runtime.rememberCoroutineScope()
+        var lastCitiesSize by remember { mutableStateOf(state.cities.size) }
 
+        // ViewModel 选中城市变化 -> 同步到 Pager（增删城市时直接精确落位，避免动画中途被打断卡在两页中间）
         LaunchedEffect(selectedIndex, state.cities.size) {
-            if (state.cities.isNotEmpty() && pagerState.currentPage != selectedIndex) {
-                pagerState.animateScrollToPage(selectedIndex)
+            val sizeChanged = lastCitiesSize != state.cities.size
+            lastCitiesSize = state.cities.size
+            if (state.cities.isNotEmpty()) {
+                val target = selectedIndex.coerceIn(0, state.cities.lastIndex)
+                val needsSync = pagerState.currentPage != target || pagerState.currentPageOffsetFraction != 0f
+                if (needsSync) {
+                    if (sizeChanged || kotlin.math.abs(pagerState.currentPage - target) > 1) {
+                        pagerState.scrollToPage(target)
+                    } else {
+                        pagerState.animateScrollToPage(target)
+                    }
+                }
             }
         }
-        LaunchedEffect(pagerState.settledPage, state.cities.size) {
-            if (state.cities.isNotEmpty()) {
-                viewModel.selectCityByIndex(pagerState.settledPage)
-            }
+
+        val latestCities by androidx.compose.runtime.rememberUpdatedState(state.cities)
+        // 仅当用户手动滑动稳定到新页面（settledPage 自身变化）时，反向同步 ViewModel，不因 cities.size 变化误触发回滚
+        LaunchedEffect(pagerState) {
+            androidx.compose.runtime.snapshotFlow { pagerState.settledPage }
+                .distinctUntilChanged()
+                .drop(1)
+                .collect { settled ->
+                    if (latestCities.isNotEmpty() && settled in latestCities.indices) {
+                        viewModel.selectCityByIndex(settled)
+                    }
+                }
         }
 
         Column(
@@ -264,11 +285,8 @@ fun WeatherScreen(
                     items(state.cities.size) { index ->
                         val city = state.cities[index]
                         FilterChip(
-                            selected = index == pagerState.currentPage,
-                            onClick = {
-                                viewModel.selectCity(city)
-                                coroutineScope.launch { pagerState.animateScrollToPage(index) }
-                            },
+                            selected = index == selectedIndex,
+                            onClick = { viewModel.selectCity(city) },
                             leadingIcon = if (city.isCurrentLocation) {
                                 {
                                     Icon(
@@ -293,6 +311,7 @@ fun WeatherScreen(
             ) {
                 androidx.compose.foundation.pager.HorizontalPager(
                     state = pagerState,
+                    key = { page -> state.cities.getOrNull(page)?.id ?: page },
                     modifier = Modifier.fillMaxSize()
                 ) { page ->
                     val pageCity = state.cities.getOrNull(page)
