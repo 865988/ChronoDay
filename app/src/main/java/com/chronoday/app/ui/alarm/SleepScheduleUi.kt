@@ -421,7 +421,8 @@ fun SleepScheduleSettingsSheet(
         )
     }
 
-    val opaqueCardColor = MaterialTheme.colorScheme.surfaceContainerLow
+    val opaqueSheetColor = MaterialTheme.colorScheme.surface.copy(alpha = 1f)
+    val opaqueCardColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 1f)
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -429,13 +430,13 @@ fun SleepScheduleSettingsSheet(
         dragHandle = null,
         scrimColor = Color.Black.copy(alpha = 0.62f),
         modifier = Modifier.statusBarsPadding(),
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = opaqueSheetColor,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.surface)
+                .background(opaqueSheetColor)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .padding(top = 18.dp, bottom = 28.dp),

@@ -2496,12 +2496,14 @@ private fun CityManagementBottomSheet(
     val sheetHeightDp = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.76f)
         .coerceIn(480f, 680f).dp
 
+    val opaqueSheetColor = MaterialTheme.colorScheme.surface.copy(alpha = 1f)
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         dragHandle = null,
         contentWindowInsets = { androidx.compose.foundation.layout.WindowInsets(0) },
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = opaqueSheetColor,
         scrimColor = Color.Black.copy(alpha = 0.58f),
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         modifier = Modifier.statusBarsPadding()
@@ -2510,6 +2512,7 @@ private fun CityManagementBottomSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(sheetHeightDp)
+                .background(opaqueSheetColor)
                 .padding(horizontal = 16.dp)
                 .padding(top = 18.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
