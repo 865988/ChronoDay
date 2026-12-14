@@ -277,7 +277,23 @@ fun WeatherScreen(
         ) {
             // 顶部城市切换 Chips（仅 2 个及以上城市时展示，当前定位用图钉图标替代「定位·」文字）
             if (state.cities.size > 1) {
+                val chipRowState = androidx.compose.foundation.lazy.rememberLazyListState()
+                LaunchedEffect(selectedIndex, state.cities.size) {
+                    if (selectedIndex in state.cities.indices) {
+                        val layoutInfo = chipRowState.layoutInfo
+                        val viewportWidth = layoutInfo.viewportEndOffset - layoutInfo.viewportStartOffset
+                        val visibleItem = layoutInfo.visibleItemsInfo.firstOrNull { it.index == selectedIndex }
+                        val itemWidth = visibleItem?.size ?: 160
+                        // 尽量将当前选中城市居中滚入视野，避免被屏幕左右边缘遮挡
+                        val centerOffset = -((viewportWidth - itemWidth) / 2).coerceAtLeast(0)
+                        chipRowState.animateScrollToItem(
+                            index = selectedIndex,
+                            scrollOffset = centerOffset
+                        )
+                    }
+                }
                 LazyRow(
+                    state = chipRowState,
                     modifier = Modifier.fillMaxWidth(),
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
