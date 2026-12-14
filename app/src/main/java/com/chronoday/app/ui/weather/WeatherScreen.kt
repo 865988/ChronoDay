@@ -2504,6 +2504,7 @@ private fun CityManagementBottomSheet(
         dragHandle = null,
         contentWindowInsets = { androidx.compose.foundation.layout.WindowInsets(0) },
         containerColor = opaqueSheetColor,
+        contentColor = MaterialTheme.colorScheme.onSurface,
         scrimColor = Color.Black.copy(alpha = 0.58f),
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         modifier = Modifier.statusBarsPadding()

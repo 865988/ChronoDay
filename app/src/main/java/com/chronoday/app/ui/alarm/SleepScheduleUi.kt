@@ -431,6 +431,7 @@ fun SleepScheduleSettingsSheet(
         scrimColor = Color.Black.copy(alpha = 0.62f),
         modifier = Modifier.statusBarsPadding(),
         containerColor = opaqueSheetColor,
+        contentColor = MaterialTheme.colorScheme.onSurface,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     ) {
         Column(
@@ -462,6 +463,7 @@ fun SleepScheduleSettingsSheet(
             Surface(
                 shape = RoundedCornerShape(20.dp),
                 color = opaqueCardColor,
+                contentColor = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
@@ -522,6 +524,7 @@ fun SleepScheduleSettingsSheet(
             Surface(
                 shape = RoundedCornerShape(20.dp),
                 color = opaqueCardColor,
+                contentColor = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -611,6 +614,7 @@ fun SleepScheduleSettingsSheet(
             Surface(
                 shape = RoundedCornerShape(20.dp),
                 color = opaqueCardColor,
+                contentColor = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
@@ -768,6 +772,7 @@ fun SleepScheduleSettingsSheet(
             Surface(
                 shape = RoundedCornerShape(20.dp),
                 color = opaqueCardColor,
+                contentColor = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
