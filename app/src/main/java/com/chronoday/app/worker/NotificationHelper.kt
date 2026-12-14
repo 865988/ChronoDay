@@ -44,10 +44,7 @@ object NotificationHelper {
         if (!hasNotificationPermission(context)) return false
         ensureChannels(context)
 
-        val intent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            putExtra(MainActivity.EXTRA_START_TAB, "anniversary")
-        }
+        val intent = MainActivity.createOpenTabIntent(context, "anniversary")
         val pendingIntent = PendingIntent.getActivity(
             context,
             notificationId,
@@ -80,10 +77,7 @@ object NotificationHelper {
         if (!hasNotificationPermission(context)) return false
         ensureChannels(context)
 
-        val intent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            putExtra(MainActivity.EXTRA_START_TAB, "notes")
-        }
+        val intent = MainActivity.createOpenTabIntent(context, "notes")
         val pendingIntent = PendingIntent.getActivity(
             context,
             notificationId,

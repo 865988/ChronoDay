@@ -99,6 +99,7 @@ private const val ROUTE_SETTINGS = "settings"
 fun ChronoDayApp(
     container: AppContainer,
     initialTabRoute: String? = null,
+    initialTabToken: Long = 0L,
     onInitialTabHandled: () -> Unit = {}
 ) {
     val navController = rememberNavController()
@@ -124,7 +125,7 @@ fun ChronoDayApp(
     val alarmViewModel: AlarmViewModel = viewModel(factory = AlarmViewModel.factory(container))
     val settingsViewModel: SettingsViewModel = viewModel(factory = SettingsViewModel.factory(container))
 
-    LaunchedEffect(initialTabRoute) {
+    LaunchedEffect(initialTabRoute, initialTabToken) {
         if (!initialTabRoute.isNullOrBlank() && MainTab.entries.any { it.route == initialTabRoute }) {
             navController.navigate(initialTabRoute) {
                 popUpTo(navController.graph.findStartDestination().id) { saveState = true }

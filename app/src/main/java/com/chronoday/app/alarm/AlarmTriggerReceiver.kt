@@ -164,10 +164,7 @@ class AlarmTriggerReceiver : BroadcastReceiver() {
         val openPi = PendingIntent.getActivity(
             context,
             preNoticeNotifId(alarmId),
-            Intent(context, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                putExtra(MainActivity.EXTRA_START_TAB, "alarm")
-            },
+            MainActivity.createOpenTabIntent(context, "alarm"),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
@@ -325,10 +322,7 @@ class AlarmTriggerReceiver : BroadcastReceiver() {
             val contentIntent = PendingIntent.getActivity(
                 context,
                 88002,
-                Intent(context, MainActivity::class.java).apply {
-                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                    putExtra(MainActivity.EXTRA_START_TAB, "alarm")
-                },
+                MainActivity.createOpenTabIntent(context, "alarm"),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
 

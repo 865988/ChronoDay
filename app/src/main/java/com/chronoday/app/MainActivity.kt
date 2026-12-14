@@ -16,11 +16,12 @@ import com.chronoday.app.ui.theme.ChronoDayTheme
 class MainActivity : ComponentActivity() {
 
     private var requestedTabRoute by mutableStateOf<String?>(null)
+    private var requestedTabToken by mutableStateOf(0L)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        requestedTabRoute = intent?.getStringExtra(EXTRA_START_TAB)
+        consumeTabIntent(intent)
 
         val container = (application as ChronoDayApplication).container
 
@@ -38,6 +39,7 @@ class MainActivity : ComponentActivity() {
                 ChronoDayApp(
                     container = container,
                     initialTabRoute = requestedTabRoute,
+                    initialTabToken = requestedTabToken,
                     onInitialTabHandled = { requestedTabRoute = null }
                 )
             }
@@ -47,10 +49,26 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        requestedTabRoute = intent.getStringExtra(EXTRA_START_TAB)
+        consumeTabIntent(intent)
+    }
+
+    private fun consumeTabIntent(intent: Intent?) {
+        val route = intent?.getStringExtra(EXTRA_START_TAB)?.takeIf { it.isNotBlank() } ?: return
+        requestedTabRoute = route
+        requestedTabToken += 1L
     }
 
     companion object {
         const val EXTRA_START_TAB = "extra_start_tab"
+
+        fun createOpenTabIntent(context: android.content.Context, tabRoute: String): Intent {
+            return Intent(context, MainActivity::class.java).apply {
+                action = "com.chronoday.app.ACTION_OPEN_TAB_$tabRoute"
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP
+                putExtra(EXTRA_START_TAB, tabRoute)
+            }
+        }
     }
 }
