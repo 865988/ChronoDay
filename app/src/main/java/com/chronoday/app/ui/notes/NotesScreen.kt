@@ -641,6 +641,7 @@ private fun NoteEditorSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = MaterialTheme.colorScheme.onSurface,
         modifier = Modifier.statusBarsPadding().padding(top = 12.dp)
     ) {
         Column(

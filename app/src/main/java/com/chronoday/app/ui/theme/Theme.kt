@@ -61,7 +61,8 @@ fun ChronoDayTheme(
             onSurface = DarkOnSurface,
             surfaceVariant = spec.darkGlassBase.copy(alpha = (clampedOpacity - 0.14f).coerceIn(0.32f, 0.8f)),
             onSurfaceVariant = DarkOnSurfaceVariant,
-            surfaceContainerHigh = spec.darkGlassBase.copy(alpha = 0.94f),
+            surfaceContainerLow = spec.darkGlassBase,
+            surfaceContainerHigh = spec.darkGlassBase,
             outline = Color.White.copy(alpha = 0.16f),
             error = Color(0xFFD98B95),
             onError = Color(0xFF3A141A)
@@ -85,7 +86,8 @@ fun ChronoDayTheme(
             onSurface = LightOnSurface,
             surfaceVariant = Color.White.copy(alpha = (clampedOpacity - 0.18f).coerceIn(0.34f, 0.78f)),
             onSurfaceVariant = LightOnSurfaceVariant,
-            surfaceContainerHigh = Color(0xFFFDFCFB).copy(alpha = 0.96f),
+            surfaceContainerLow = Color(0xFFF6F4F1),
+            surfaceContainerHigh = Color(0xFFFDFCFB),
             outline = Color.White.copy(alpha = 0.82f),
             error = Color(0xFFC2727D),
             onError = Color.White
