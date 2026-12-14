@@ -276,34 +276,55 @@ fun WeatherScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            // 顶部城市切换 Chips（仅 2 个及以上城市时展示，当前定位用图钉图标替代「定位·」文字）
+            // 顶部城市切换 Chips（实时跟随 Pager 滑动偏移渐亮/渐暗，并随 targetPage 同步居中滚动）
             if (state.cities.size > 1) {
                 val chipRowState = androidx.compose.foundation.lazy.rememberLazyListState()
-                LaunchedEffect(selectedIndex, state.cities.size) {
-                    if (selectedIndex in state.cities.indices) {
+                val targetChipIndex = pagerState.targetPage.coerceIn(0, state.cities.lastIndex)
+                LaunchedEffect(targetChipIndex, state.cities.size) {
+                    if (targetChipIndex in state.cities.indices) {
                         val layoutInfo = chipRowState.layoutInfo
                         val viewportWidth = layoutInfo.viewportEndOffset - layoutInfo.viewportStartOffset
-                        val visibleItem = layoutInfo.visibleItemsInfo.firstOrNull { it.index == selectedIndex }
+                        val visibleItem = layoutInfo.visibleItemsInfo.firstOrNull { it.index == targetChipIndex }
                         val itemWidth = visibleItem?.size ?: 160
-                        // 尽量将当前选中城市居中滚入视野，避免被屏幕左右边缘遮挡
+                        // 尽量将目标城市居中滚入视野，避免被屏幕左右边缘遮挡
                         val centerOffset = -((viewportWidth - itemWidth) / 2).coerceAtLeast(0)
                         chipRowState.animateScrollToItem(
-                            index = selectedIndex,
+                            index = targetChipIndex,
                             scrollOffset = centerOffset
                         )
                     }
                 }
+                val exactPage = pagerState.currentPage + pagerState.currentPageOffsetFraction
+                val selectedContainer = MaterialTheme.colorScheme.secondaryContainer
+                val selectedContent = MaterialTheme.colorScheme.onSecondaryContainer
+                val unselectedContent = MaterialTheme.colorScheme.onSurfaceVariant
+                val unselectedBorder = MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)
+
                 LazyRow(
                     state = chipRowState,
                     modifier = Modifier.fillMaxWidth(),
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    items(state.cities.size) { index ->
+                    items(state.cities.size, key = { state.cities[it].id }) { index ->
                         val city = state.cities[index]
+                        val fraction = (1f - kotlin.math.abs(exactPage - index)).coerceIn(0f, 1f)
+                        val containerColor = androidx.compose.ui.graphics.lerp(Color.Transparent, selectedContainer, fraction)
+                        val contentColor = androidx.compose.ui.graphics.lerp(unselectedContent, selectedContent, fraction)
+                        val borderColor = androidx.compose.ui.graphics.lerp(unselectedBorder, Color.Transparent, fraction)
+
                         FilterChip(
-                            selected = index == selectedIndex,
+                            selected = fraction >= 0.5f,
                             onClick = { viewModel.selectCity(city) },
+                            colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(
+                                containerColor = containerColor,
+                                selectedContainerColor = containerColor,
+                                labelColor = contentColor,
+                                selectedLabelColor = contentColor,
+                                iconColor = contentColor,
+                                selectedLeadingIconColor = contentColor
+                            ),
+                            border = BorderStroke(1.dp, borderColor),
                             leadingIcon = if (city.isCurrentLocation) {
                                 {
                                     Icon(
