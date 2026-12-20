@@ -78,6 +78,7 @@ import com.chronoday.app.ui.notes.NotesScreen
 import com.chronoday.app.ui.notes.NotesViewModel
 import com.chronoday.app.ui.settings.SettingsScreen
 import com.chronoday.app.ui.settings.SettingsViewModel
+import com.chronoday.app.ui.weather.CityManagementScreen
 import com.chronoday.app.ui.weather.WeatherScreen
 import com.chronoday.app.ui.weather.WeatherViewModel
 
@@ -94,6 +95,10 @@ enum class MainTab(
 }
 
 private const val ROUTE_SETTINGS = "settings"
+private const val ROUTE_CITY_MANAGEMENT = "city_management"
+
+private fun isSecondaryRoute(route: String?): Boolean =
+    route == ROUTE_SETTINGS || route == ROUTE_CITY_MANAGEMENT
 
 @Composable
 fun ChronoDayApp(
@@ -186,7 +191,7 @@ fun ChronoDayApp(
                     val fromIdx = tabIndexOf(initialState.destination.route)
                     val toIdx = tabIndexOf(targetState.destination.route)
                     when {
-                        targetState.destination.route == ROUTE_SETTINGS -> {
+                        isSecondaryRoute(targetState.destination.route) -> {
                             slideInHorizontally(tween(240, easing = FastOutSlowInEasing)) { (it * 0.14f).toInt() } +
                                 fadeIn(tween(220, easing = FastOutSlowInEasing))
                         }
@@ -202,7 +207,7 @@ fun ChronoDayApp(
                     val fromIdx = tabIndexOf(initialState.destination.route)
                     val toIdx = tabIndexOf(targetState.destination.route)
                     when {
-                        targetState.destination.route == ROUTE_SETTINGS -> {
+                        isSecondaryRoute(targetState.destination.route) -> {
                             slideOutHorizontally(tween(220, easing = FastOutSlowInEasing)) { -(it * 0.08f).toInt() } +
                                 fadeOut(tween(180, easing = FastOutSlowInEasing))
                         }
@@ -215,7 +220,7 @@ fun ChronoDayApp(
                     }
                 },
                 popEnterTransition = {
-                    if (initialState.destination.route == ROUTE_SETTINGS) {
+                    if (isSecondaryRoute(initialState.destination.route)) {
                         slideInHorizontally(tween(220, easing = FastOutSlowInEasing)) { -(it * 0.08f).toInt() } +
                             fadeIn(tween(200, easing = FastOutSlowInEasing))
                     } else {
@@ -223,7 +228,7 @@ fun ChronoDayApp(
                     }
                 },
                 popExitTransition = {
-                    if (initialState.destination.route == ROUTE_SETTINGS) {
+                    if (isSecondaryRoute(initialState.destination.route)) {
                         slideOutHorizontally(tween(220, easing = FastOutSlowInEasing)) { (it * 0.14f).toInt() } +
                             fadeOut(tween(180, easing = FastOutSlowInEasing))
                     } else {
@@ -234,7 +239,8 @@ fun ChronoDayApp(
                 composable(MainTab.WEATHER.route) {
                     WeatherScreen(
                         viewModel = weatherViewModel,
-                        onOpenSettings = { navController.navigate(ROUTE_SETTINGS) }
+                        onOpenSettings = { navController.navigate(ROUTE_SETTINGS) },
+                        onOpenCityManagement = { navController.navigate(ROUTE_CITY_MANAGEMENT) }
                     )
                 }
 
@@ -284,6 +290,13 @@ fun ChronoDayApp(
                 composable(ROUTE_SETTINGS) {
                     SettingsScreen(
                         viewModel = settingsViewModel,
+                        onBack = { navController.popBackStack() }
+                    )
+                }
+
+                composable(ROUTE_CITY_MANAGEMENT) {
+                    CityManagementScreen(
+                        viewModel = weatherViewModel,
                         onBack = { navController.popBackStack() }
                     )
                 }
