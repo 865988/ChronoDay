@@ -798,16 +798,13 @@ fun SettingsScreen(
             downloadProgressText = state.downloadProgressText,
             downloadError = state.downloadError,
             onDownloadProxy = {
-                val apkUrl = release.proxyDownloadUrl
-                if (!apkUrl.isNullOrBlank()) {
-                    viewModel.startInAppUpdateDownload(apkUrl)
-                } else {
-                    runCatching {
-                        val targetUrl = release.bestDownloadUrl(preferProxy = true)
-                        if (targetUrl.isNotBlank()) context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)))
+                runCatching {
+                    val targetUrl = release.bestDownloadUrl(preferProxy = true)
+                    if (targetUrl.isNotBlank()) {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)))
                     }
-                    viewModel.dismissUpdateDialog()
                 }
+                viewModel.dismissUpdateDialog()
             },
             onDownloadDirect = {
                 runCatching {
