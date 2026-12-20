@@ -52,18 +52,30 @@ fun AnimatedWeatherHeroIcon(
         }
     }
 
+    val moonPhaseFraction = remember { computeDailyMoonPhaseFraction() }
+
     Canvas(modifier = modifier) {
         val t = if (animate) timeSeconds else 0f
         when (condition) {
             WeatherCondition.CLEAR -> {
                 if (isDay) drawHeroSun(t, center = Offset(size.width * 0.50f, size.height * 0.50f), radiusScale = 1.0f)
-                else drawHeroMoonAndStars(t, center = Offset(size.width * 0.50f, size.height * 0.50f), radiusScale = 1.0f)
+                else drawHeroMoonAndStars(
+                    t = t,
+                    center = Offset(size.width * 0.50f, size.height * 0.50f),
+                    radiusScale = 1.0f,
+                    moonPhaseFraction = moonPhaseFraction
+                )
             }
             WeatherCondition.PARTLY_CLOUDY -> {
                 if (isDay) {
                     drawHeroSun(t, center = Offset(size.width * 0.65f, size.height * 0.34f), radiusScale = 0.66f)
                 } else {
-                    drawHeroMoonAndStars(t, center = Offset(size.width * 0.66f, size.height * 0.33f), radiusScale = 0.64f)
+                    drawHeroMoonAndStars(
+                        t = t,
+                        center = Offset(size.width * 0.66f, size.height * 0.33f),
+                        radiusScale = 0.64f,
+                        moonPhaseFraction = moonPhaseFraction
+                    )
                 }
                 val bobY = sin(t * 1.45f) * size.height * 0.025f
                 drawFluffyCloud(
@@ -209,7 +221,12 @@ private fun DrawScope.drawHeroSun(t: Float, center: Offset, radiusScale: Float) 
     )
 }
 
-private fun DrawScope.drawHeroMoonAndStars(t: Float, center: Offset, radiusScale: Float) {
+private fun DrawScope.drawHeroMoonAndStars(
+    t: Float,
+    center: Offset,
+    radiusScale: Float,
+    moonPhaseFraction: Float
+) {
     val r = size.minDimension * 0.29f * radiusScale
     val glowPulse = 1.0f + 0.07f * sin(t * 1.5f)
 
@@ -228,34 +245,19 @@ private fun DrawScope.drawHeroMoonAndStars(t: Float, center: Offset, radiusScale
         center = center
     )
 
-    // 精致立体弯月（双贝塞尔月牙轮廓，边缘柔滑）
+    // 逐日连续月相（无暗面无硬边框，仅新月保留淡暗圆盘，保留轻微摇曳与暖金银渐变质感）
     val rockDeg = sin(t * 1.1f) * 4.5f
     rotate(degrees = rockDeg, pivot = center) {
-        val moonPath = Path().apply {
-            val topTip = Offset(center.x + r * 0.18f, center.y - r * 0.92f)
-            val botTip = Offset(center.x + r * 0.72f, center.y + r * 0.62f)
-            moveTo(topTip.x, topTip.y)
-            // 外弧（左侧丰满圆弧）
-            cubicTo(
-                center.x - r * 1.12f, center.y - r * 0.74f,
-                center.x - r * 1.04f, center.y + r * 1.18f,
-                botTip.x, botTip.y
-            )
-            // 内弧（右侧优雅弯月凹弧）
-            cubicTo(
-                center.x - r * 0.28f, center.y + r * 0.62f,
-                center.x - r * 0.32f, center.y - r * 0.42f,
-                topTip.x, topTip.y
-            )
-            close()
-        }
-        drawPath(
-            path = moonPath,
-            brush = Brush.linearGradient(
+        drawCleanMoonPhaseBrush(
+            center = center,
+            radius = r * 0.94f,
+            phaseFraction = moonPhaseFraction,
+            litBrush = Brush.linearGradient(
                 colors = listOf(Color(0xFFFFFBEB), Color(0xFFFDE68A), Color(0xFFCBD5E1)),
                 start = Offset(center.x - r, center.y - r),
                 end = Offset(center.x + r, center.y + r)
-            )
+            ),
+            newMoonDiscColor = Color(0xFF94A3B8).copy(alpha = 0.40f)
         )
     }
 

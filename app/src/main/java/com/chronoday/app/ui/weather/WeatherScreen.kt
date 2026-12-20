@@ -119,8 +119,11 @@ import com.chronoday.app.domain.model.MinutelyPrecip
 import com.chronoday.app.domain.model.TemperatureUnit
 import com.chronoday.app.domain.model.WeatherAlert
 import com.chronoday.app.domain.model.WeatherBundle
+import com.chronoday.app.ui.components.CleanMoonPhaseIcon
 import com.chronoday.app.ui.components.WeatherAnimatedOverlay
 import com.chronoday.app.ui.components.aqiColor
+import com.chronoday.app.ui.components.computeDailyMoonPhaseFraction
+import com.chronoday.app.ui.components.drawCleanMoonPhase
 import com.chronoday.app.ui.components.formatTemperature
 import com.chronoday.app.ui.components.formatUpdateTime
 import com.chronoday.app.ui.components.lifeIndexVisual
@@ -1879,6 +1882,7 @@ private fun AstronomyCard(astronomy: AstronomyInfo) {
         label = "sunHaloPulse"
     )
     val horizonColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
+    val dailyMoonPhase = remember { computeDailyMoonPhaseFraction() }
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -1920,10 +1924,10 @@ private fun AstronomyCard(astronomy: AstronomyInfo) {
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                MoonPhaseIcon(
-                                    moonPhase = phase,
+                                CleanMoonPhaseIcon(
+                                    phaseFraction = dailyMoonPhase,
                                     litColor = Color(0xFF6366F1),
-                                    shadowColor = Color(0xFF6366F1).copy(alpha = 0.18f),
+                                    newMoonDiscColor = Color(0xFF6366F1).copy(alpha = 0.28f),
                                     modifier = Modifier.size(15.dp)
                                 )
                                 Spacer(Modifier.width(5.dp))
@@ -1978,7 +1982,7 @@ private fun AstronomyCard(astronomy: AstronomyInfo) {
             if (hasMoon && moonState != null) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
 
-                // 月亮运行轨迹（与日出日落风格一致的冷月星辉渐变曲线 + 真实月相形态）
+                // 月亮运行轨迹（与日出日落风格一致的冷月星辉渐变曲线 + 逐日连续月相形态）
                 CelestialOrbitCanvas(
                     progress = moonState.dayProgress,
                     isAboveHorizon = moonState.isDaytime,
@@ -1992,7 +1996,7 @@ private fun AstronomyCard(astronomy: AstronomyInfo) {
                     setNodeColor = Color(0xFFA78BFA),
                     orbCoreColor = Color(0xFF6366F1),
                     orbHaloColor = Color(0xFF818CF8),
-                    moonPhase = astronomy.moonPhase ?: "满月",
+                    moonPhaseFraction = dailyMoonPhase,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(98.dp)
@@ -2043,7 +2047,7 @@ private fun CelestialOrbitCanvas(
     setNodeColor: Color,
     orbCoreColor: Color,
     orbHaloColor: Color,
-    moonPhase: String? = null,
+    moonPhaseFraction: Float? = null,
     modifier: Modifier = Modifier
 ) {
     Canvas(modifier = modifier) {
@@ -2185,138 +2189,19 @@ private fun CelestialOrbitCanvas(
             radius = 13.5f * pulseScale,
             center = Offset(orbX, orbY)
         )
-        if (moonPhase != null) {
-            drawMoonPhase(
+        if (moonPhaseFraction != null) {
+            drawCleanMoonPhase(
                 center = Offset(orbX, orbY),
                 radius = 10.5f,
-                phaseFraction = resolveMoonPhaseFraction(moonPhase),
+                phaseFraction = moonPhaseFraction,
                 litColor = Color(0xFFFEF3C7),
-                shadowColor = Color(0xFF312E81),
-                rimColor = orbCoreColor.copy(alpha = 0.85f)
+                newMoonDiscColor = Color(0xFF64748B).copy(alpha = 0.45f)
             )
         } else {
             drawCircle(color = Color.White, radius = 8.5f, center = Offset(orbX, orbY))
             drawCircle(color = orbCoreColor, radius = 6.5f, center = Offset(orbX, orbY))
         }
     }
-}
-
-@Composable
-private fun MoonPhaseIcon(
-    moonPhase: String,
-    litColor: Color,
-    shadowColor: Color,
-    modifier: Modifier = Modifier
-) {
-    val phaseFraction = remember(moonPhase) { resolveMoonPhaseFraction(moonPhase) }
-    Canvas(modifier = modifier) {
-        val r = size.minDimension / 2f * 0.88f
-        drawMoonPhase(
-            center = Offset(size.width / 2f, size.height / 2f),
-            radius = r,
-            phaseFraction = phaseFraction,
-            litColor = litColor,
-            shadowColor = shadowColor,
-            rimColor = litColor.copy(alpha = 0.65f)
-        )
-    }
-}
-
-/**
- * 将和风天气返回的月相中文/英文名称映射为北半球月相周期 [0f, 1f)：
- * 0.0=新月, 0.125=蛾眉月, 0.25=上弦月, 0.375=盈凸月,
- * 0.5=满月, 0.625=亏凸月, 0.75=下弦月, 0.875=残月
- */
-private fun resolveMoonPhaseFraction(phaseName: String): Float {
-    val s = phaseName.trim().lowercase(java.util.Locale.US)
-    return when {
-        s.contains("新月") || s.contains("朔") || s.contains("new") -> 0.0f
-        s.contains("蛾眉") || s.contains("峨眉") || s.contains("waxing crescent") -> 0.125f
-        s.contains("上弦") || s.contains("first quarter") -> 0.25f
-        s.contains("盈凸") || s.contains("waxing gibbous") -> 0.375f
-        s.contains("满月") || s.contains("望") || s.contains("full") -> 0.5f
-        s.contains("亏凸") || s.contains("waning gibbous") -> 0.625f
-        s.contains("下弦") || s.contains("last quarter") || s.contains("third quarter") -> 0.75f
-        s.contains("残月") || s.contains("晦") || s.contains("waning crescent") -> 0.875f
-        else -> 0.375f
-    }
-}
-
-/**
- * 基于球面光照投影的真实北半球月相绘制（支持新月/蛾眉月/上弦月/盈凸月/满月/亏凸月/下弦月/残月）。
- */
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawMoonPhase(
-    center: Offset,
-    radius: Float,
-    phaseFraction: Float,
-    litColor: Color,
-    shadowColor: Color,
-    rimColor: Color
-) {
-    val p = ((phaseFraction % 1f) + 1f) % 1f
-    // 暗面底盘
-    drawCircle(color = shadowColor, radius = radius, center = center)
-
-    val outerRect = androidx.compose.ui.geometry.Rect(
-        left = center.x - radius,
-        top = center.y - radius,
-        right = center.x + radius,
-        bottom = center.y + radius
-    )
-
-    when {
-        p < 0.03f || p > 0.97f -> {
-            // 新月：全暗，仅保留外环描边
-        }
-        kotlin.math.abs(p - 0.5f) < 0.03f -> {
-            // 满月：全亮
-            drawCircle(color = litColor, radius = radius, center = center)
-        }
-        else -> {
-            val k = cos(2.0 * PI * p).toFloat()
-            val rx = kotlin.math.abs(k) * radius
-            val path = androidx.compose.ui.graphics.Path()
-            val waxing = p < 0.5f // 北半球：盈月亮右侧，亏月亮左侧
-            if (waxing) {
-                path.arcTo(outerRect, startAngleDegrees = -90f, sweepAngleDegrees = 180f, forceMoveTo = true)
-                if (rx < 0.5f) {
-                    path.lineTo(center.x, center.y - radius)
-                } else {
-                    val innerRect = androidx.compose.ui.geometry.Rect(
-                        left = center.x - rx,
-                        top = center.y - radius,
-                        right = center.x + rx,
-                        bottom = center.y + radius
-                    )
-                    val sweep = if (k > 0f) -180f else 180f
-                    path.arcTo(innerRect, startAngleDegrees = 90f, sweepAngleDegrees = sweep, forceMoveTo = false)
-                }
-            } else {
-                path.arcTo(outerRect, startAngleDegrees = 90f, sweepAngleDegrees = 180f, forceMoveTo = true)
-                if (rx < 0.5f) {
-                    path.lineTo(center.x, center.y + radius)
-                } else {
-                    val innerRect = androidx.compose.ui.geometry.Rect(
-                        left = center.x - rx,
-                        top = center.y - radius,
-                        right = center.x + rx,
-                        bottom = center.y + radius
-                    )
-                    val sweep = if (k < 0f) 180f else -180f
-                    path.arcTo(innerRect, startAngleDegrees = -90f, sweepAngleDegrees = sweep, forceMoveTo = false)
-                }
-            }
-            path.close()
-            drawPath(path = path, color = litColor)
-        }
-    }
-
-    drawCircle(
-        color = rimColor,
-        radius = radius,
-        center = center,
-        style = Stroke(width = (radius * 0.14f).coerceAtLeast(1.2f))
-    )
 }
 
 @Composable
