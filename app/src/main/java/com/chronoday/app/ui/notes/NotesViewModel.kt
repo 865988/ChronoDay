@@ -142,6 +142,15 @@ class NotesViewModel(
         }
     }
 
+    fun reorderNotes(visibleOrderedIds: List<Long>) {
+        if (visibleOrderedIds.size <= 1) return
+        val allIds = _uiState.value.allNotes.map { it.id }
+        val merged = com.chronoday.app.ui.components.mergeReorderedSubset(allIds, visibleOrderedIds)
+        viewModelScope.launch {
+            container.noteRepository.updateOrder(merged)
+        }
+    }
+
     fun saveAsCustomTemplate(templateName: String, note: NoteItem) {
         val trimmed = templateName.trim()
         if (trimmed.isBlank()) return

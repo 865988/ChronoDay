@@ -11,11 +11,17 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface NoteDao {
-    @Query("SELECT * FROM notes ORDER BY isPinned DESC, updatedAtEpochMs DESC")
+    @Query("SELECT * FROM notes ORDER BY isPinned DESC, sortOrder ASC, createdAtEpochMs DESC")
     fun observeAll(): Flow<List<NoteEntity>>
 
-    @Query("SELECT * FROM notes ORDER BY isPinned DESC, updatedAtEpochMs DESC")
+    @Query("SELECT * FROM notes ORDER BY isPinned DESC, sortOrder ASC, createdAtEpochMs DESC")
     suspend fun getAllOnce(): List<NoteEntity>
+
+    @Query("SELECT MIN(sortOrder) FROM notes")
+    suspend fun getMinSortOrder(): Int?
+
+    @Query("UPDATE notes SET sortOrder = :sortOrder WHERE id = :id")
+    suspend fun updateSortOrder(id: Long, sortOrder: Int)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(entity: NoteEntity): Long

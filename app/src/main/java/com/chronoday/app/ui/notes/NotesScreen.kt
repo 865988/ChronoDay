@@ -23,10 +23,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import com.chronoday.app.ui.components.draggedItemVisual
+import com.chronoday.app.ui.components.longPressDragReorder
+import com.chronoday.app.ui.components.rememberLongPressDragReorderState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.DirectionsRun
 import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
@@ -160,15 +164,27 @@ fun NotesScreen(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         containerColor = Color.Transparent
     ) { innerPadding ->
+        val listState = rememberLazyListState()
+        val dragState = rememberLongPressDragReorderState<NoteItem>(listState)
+        val displayNotes = dragState.workingItems ?: state.filteredNotes
+
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding),
+                .padding(innerPadding)
+                .longPressDragReorder(
+                    state = dragState,
+                    items = displayNotes,
+                    keyOf = { it.id },
+                    groupOf = { it.isPinned },
+                    onCommitOrder = viewModel::reorderNotes
+                ),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             if (showSearchBar) {
-                item {
+                item(key = "notes_search_bar") {
                     OutlinedTextField(
                         value = state.searchQuery,
                         onValueChange = viewModel::onSearchQueryChange,
@@ -181,7 +197,7 @@ fun NotesScreen(
             }
 
             // 1. 常用模板快捷区（内置 6 大高频模板 + 用户自定义模板）
-            item {
+            item(key = "notes_templates") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -225,7 +241,7 @@ fun NotesScreen(
             }
 
             // 2. 分类筛选条
-            item {
+            item(key = "notes_category_bar") {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(BuiltInNoteTemplates.categories) { cat ->
                         FilterChip(
@@ -238,8 +254,8 @@ fun NotesScreen(
             }
 
             // 3. 记事列表
-            if (state.filteredNotes.isEmpty()) {
-                item {
+            if (displayNotes.isEmpty()) {
+                item(key = "notes_empty") {
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(24.dp),
@@ -269,19 +285,26 @@ fun NotesScreen(
                     }
                 }
             } else {
-                items(state.filteredNotes, key = { it.id }) { note ->
-                    NoteGlassCard(
-                        note = note,
-                        onClick = { viewModel.openEditNote(note) },
-                        onTogglePin = { viewModel.togglePin(note) },
-                        onToggleCheck = { itemId -> viewModel.toggleChecklistItem(note, itemId) },
-                        onResetChecks = { viewModel.resetChecklist(note) },
-                        onDelete = { pendingDeleteNote = note }
-                    )
+                items(displayNotes, key = { it.id }) { note ->
+                    val isDragging = dragState.draggedKey == note.id
+                    Box(
+                        modifier = Modifier
+                            .then(if (isDragging) Modifier else Modifier.animateItem())
+                            .draggedItemVisual(isDragging, dragState.dragOffsetY)
+                    ) {
+                        NoteGlassCard(
+                            note = note,
+                            onClick = { viewModel.openEditNote(note) },
+                            onTogglePin = { viewModel.togglePin(note) },
+                            onToggleCheck = { itemId -> viewModel.toggleChecklistItem(note, itemId) },
+                            onResetChecks = { viewModel.resetChecklist(note) },
+                            onDelete = { pendingDeleteNote = note }
+                        )
+                    }
                 }
             }
 
-            item { Spacer(Modifier.height(72.dp)) }
+            item(key = "notes_bottom_spacer") { Spacer(Modifier.height(72.dp)) }
         }
     }
 

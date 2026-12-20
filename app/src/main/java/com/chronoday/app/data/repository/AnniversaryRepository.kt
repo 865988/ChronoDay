@@ -22,11 +22,18 @@ class AnniversaryRepository(
     suspend fun upsert(anniversary: Anniversary): Long {
         val now = System.currentTimeMillis()
         val toSave = if (anniversary.id == 0L) {
-            anniversary.copy(createdAt = now, updatedAt = now)
+            val nextOrder = (dao.getMinSortOrder() ?: 0) - 1
+            anniversary.copy(sortOrder = nextOrder, createdAt = now, updatedAt = now)
         } else {
             anniversary.copy(updatedAt = now)
         }
         return dao.insert(toSave.toEntity())
+    }
+
+    suspend fun updateOrder(orderedIds: List<Long>) {
+        orderedIds.forEachIndexed { index, id ->
+            dao.updateSortOrder(id, index)
+        }
     }
 
     suspend fun togglePinned(anniversary: Anniversary) {

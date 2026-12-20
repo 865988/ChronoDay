@@ -11,11 +11,17 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface AnniversaryDao {
-    @Query("SELECT * FROM anniversaries ORDER BY isPinned DESC, updatedAt DESC")
+    @Query("SELECT * FROM anniversaries ORDER BY isPinned DESC, sortOrder ASC, createdAt DESC")
     fun observeAll(): Flow<List<AnniversaryEntity>>
 
-    @Query("SELECT * FROM anniversaries ORDER BY isPinned DESC, updatedAt DESC")
+    @Query("SELECT * FROM anniversaries ORDER BY isPinned DESC, sortOrder ASC, createdAt DESC")
     suspend fun getAllOnce(): List<AnniversaryEntity>
+
+    @Query("SELECT MIN(sortOrder) FROM anniversaries")
+    suspend fun getMinSortOrder(): Int?
+
+    @Query("UPDATE anniversaries SET sortOrder = :sortOrder WHERE id = :id")
+    suspend fun updateSortOrder(id: Long, sortOrder: Int)
 
     @Query("SELECT * FROM anniversaries WHERE id = :id LIMIT 1")
     suspend fun getById(id: Long): AnniversaryEntity?

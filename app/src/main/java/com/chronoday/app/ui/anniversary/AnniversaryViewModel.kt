@@ -149,6 +149,16 @@ class AnniversaryViewModel(
         }
     }
 
+    fun reorderAnniversaries(visibleOrderedIds: List<Long>) {
+        if (visibleOrderedIds.size <= 1) return
+        val allIds = _uiState.value.allItems.map { it.anniversary.id }
+        val merged = com.chronoday.app.ui.components.mergeReorderedSubset(allIds, visibleOrderedIds)
+        viewModelScope.launch {
+            container.anniversaryRepository.updateOrder(merged)
+            WorkScheduler.triggerImmediateWidgetRefresh(container.appContext)
+        }
+    }
+
     private fun applyFilter(
         items: List<AnniversaryComputed>,
         filter: AnniversaryFilter

@@ -29,10 +29,17 @@ class NoteRepository(
         val now = System.currentTimeMillis()
         val updated = note.copy(updatedAtEpochMs = now)
         return if (note.id == 0L) {
-            noteDao.insert(updated.copy(createdAtEpochMs = now).toEntity())
+            val nextOrder = (noteDao.getMinSortOrder() ?: 0) - 1
+            noteDao.insert(updated.copy(sortOrder = nextOrder, createdAtEpochMs = now).toEntity())
         } else {
             noteDao.update(updated.toEntity())
             note.id
+        }
+    }
+
+    suspend fun updateOrder(orderedIds: List<Long>) {
+        orderedIds.forEachIndexed { index, id ->
+            noteDao.updateSortOrder(id, index)
         }
     }
 

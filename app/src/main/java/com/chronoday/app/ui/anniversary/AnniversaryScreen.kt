@@ -19,9 +19,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import com.chronoday.app.ui.components.draggedItemVisual
+import com.chronoday.app.ui.components.longPressDragReorder
+import com.chronoday.app.ui.components.rememberLongPressDragReorderState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -135,15 +139,27 @@ fun AnniversaryScreen(
         },
         containerColor = Color.Transparent
     ) { innerPadding ->
+        val listState = rememberLazyListState()
+        val dragState = rememberLongPressDragReorderState<AnniversaryComputed>(listState)
+        val displayItems = dragState.workingItems ?: state.filteredItems
+
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding),
+                .padding(innerPadding)
+                .longPressDragReorder(
+                    state = dragState,
+                    items = displayItems,
+                    keyOf = { it.anniversary.id },
+                    groupOf = { it.anniversary.isPinned },
+                    onCommitOrder = viewModel::reorderAnniversaries
+                ),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             // 分类与模式筛选条
-            item {
+            item(key = "anniv_filter_bar") {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(AnniversaryFilter.entries) { filter ->
                         FilterChip(
@@ -155,8 +171,8 @@ fun AnniversaryScreen(
                 }
             }
 
-            if (state.filteredItems.isEmpty()) {
-                item {
+            if (displayItems.isEmpty()) {
+                item(key = "anniv_empty") {
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(22.dp),
@@ -179,26 +195,33 @@ fun AnniversaryScreen(
                     }
                 }
             } else {
-                items(state.filteredItems, key = { it.anniversary.id }) { computed ->
-                    AnniversaryItemCard(
-                        computed = computed,
-                        onPinToWidget = {
-                            val ok = com.chronoday.app.widget.AnniversaryWidgetBindings
-                                .requestPinForAnniversary(context, computed.anniversary.id)
-                            showToast(
-                                if (ok) "已将「${computed.anniversary.title}」发送到桌面小组件"
-                                else "桌面暂未响应，可在桌面长按 → 添加小部件手动添加"
-                            )
-                        },
-                        onTogglePin = { viewModel.togglePinned(computed.anniversary) },
-                        onToggleFormat = { viewModel.toggleDisplayFormat(computed.anniversary) },
-                        onEdit = { viewModel.openEditEditor(computed.anniversary) },
-                        onDelete = { pendingDelete = computed.anniversary }
-                    )
+                items(displayItems, key = { it.anniversary.id }) { computed ->
+                    val isDragging = dragState.draggedKey == computed.anniversary.id
+                    Box(
+                        modifier = Modifier
+                            .then(if (isDragging) Modifier else Modifier.animateItem())
+                            .draggedItemVisual(isDragging, dragState.dragOffsetY)
+                    ) {
+                        AnniversaryItemCard(
+                            computed = computed,
+                            onPinToWidget = {
+                                val ok = com.chronoday.app.widget.AnniversaryWidgetBindings
+                                    .requestPinForAnniversary(context, computed.anniversary.id)
+                                showToast(
+                                    if (ok) "已将「${computed.anniversary.title}」发送到桌面小组件"
+                                    else "桌面暂未响应，可在桌面长按 → 添加小部件手动添加"
+                                )
+                            },
+                            onTogglePin = { viewModel.togglePinned(computed.anniversary) },
+                            onToggleFormat = { viewModel.toggleDisplayFormat(computed.anniversary) },
+                            onEdit = { viewModel.openEditEditor(computed.anniversary) },
+                            onDelete = { pendingDelete = computed.anniversary }
+                        )
+                    }
                 }
             }
 
-            item { Spacer(modifier = Modifier.height(72.dp)) }
+            item(key = "anniv_bottom_spacer") { Spacer(modifier = Modifier.height(72.dp)) }
         }
     }
 

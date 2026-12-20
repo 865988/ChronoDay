@@ -30,6 +30,7 @@ data class AnniversaryEntity(
     val reminderDaysBefore: Int = 0,
     val reminderHour: Int? = null,
     val reminderMinute: Int? = null,
+    val sortOrder: Int = 0,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis()
 )
@@ -54,6 +55,7 @@ fun AnniversaryEntity.toDomain(): Anniversary = Anniversary(
     reminderDaysBefore = reminderDaysBefore,
     reminderHour = reminderHour,
     reminderMinute = reminderMinute,
+    sortOrder = sortOrder,
     createdAt = createdAt,
     updatedAt = updatedAt
 )
@@ -78,6 +80,7 @@ fun Anniversary.toEntity(): AnniversaryEntity = AnniversaryEntity(
     reminderDaysBefore = reminderDaysBefore,
     reminderHour = reminderHour,
     reminderMinute = reminderMinute,
+    sortOrder = sortOrder,
     createdAt = createdAt,
     updatedAt = updatedAt
 )

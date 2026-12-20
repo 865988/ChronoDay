@@ -42,6 +42,7 @@ data class NoteItem(
     val reminderType: NoteReminderType = NoteReminderType.NONE,
     val reminderTimes: List<NoteReminderTime> = emptyList(),
     val reminderDateEpochDay: Long? = null,
+    val sortOrder: Int = 0,
     val createdAtEpochMs: Long = System.currentTimeMillis(),
     val updatedAtEpochMs: Long = System.currentTimeMillis()
 )
