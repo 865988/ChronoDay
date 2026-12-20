@@ -35,7 +35,8 @@ data class AlarmItem(
     val crescendo: Boolean = false,
     val snoozeMinutes: Int = 10,
     /** 若设置了「跳过下一次」，记录被跳过日期的 ISO 字符串（如 2026-10-08） */
-    val skipNextDateIso: String? = null
+    val skipNextDateIso: String? = null,
+    val sortOrder: Int = 0
 ) {
     /** 秒为 0 时显示 HH:mm，非 0 时显示 HH:mm:ss */
     fun formattedTime(): String {

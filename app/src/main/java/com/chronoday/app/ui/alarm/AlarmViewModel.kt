@@ -270,6 +270,13 @@ class AlarmViewModel(
         }
     }
 
+    fun reorderAlarms(orderedIds: List<Long>) {
+        if (orderedIds.size <= 1) return
+        viewModelScope.launch {
+            container.alarmRepository.updateOrder(orderedIds)
+        }
+    }
+
     fun onExactAlarmPermissionGranted() {
         viewModelScope.launch {
             AlarmScheduler.rescheduleAllEnabled(container.appContext)

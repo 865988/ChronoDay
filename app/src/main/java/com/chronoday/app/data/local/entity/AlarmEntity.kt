@@ -22,7 +22,8 @@ data class AlarmEntity(
     val vibrate: Boolean,
     val crescendo: Boolean,
     val snoozeMinutes: Int,
-    val skipNextDateIso: String?
+    val skipNextDateIso: String?,
+    val sortOrder: Int = 0
 ) {
     fun toDomain(): AlarmItem = AlarmItem(
         id = id,
@@ -40,7 +41,8 @@ data class AlarmEntity(
         vibrate = vibrate,
         crescendo = crescendo,
         snoozeMinutes = snoozeMinutes,
-        skipNextDateIso = skipNextDateIso
+        skipNextDateIso = skipNextDateIso,
+        sortOrder = sortOrder
     )
 
     companion object {
@@ -59,7 +61,8 @@ data class AlarmEntity(
             vibrate = item.vibrate,
             crescendo = item.crescendo,
             snoozeMinutes = item.snoozeMinutes,
-            skipNextDateIso = item.skipNextDateIso
+            skipNextDateIso = item.skipNextDateIso,
+            sortOrder = item.sortOrder
         )
     }
 }

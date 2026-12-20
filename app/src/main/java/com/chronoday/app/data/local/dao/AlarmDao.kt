@@ -9,11 +9,17 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface AlarmDao {
-    @Query("SELECT * FROM alarms ORDER BY hour ASC, minute ASC, second ASC, id ASC")
+    @Query("SELECT * FROM alarms ORDER BY sortOrder ASC, hour ASC, minute ASC, second ASC, id ASC")
     fun observeAll(): Flow<List<AlarmEntity>>
 
-    @Query("SELECT * FROM alarms ORDER BY hour ASC, minute ASC, second ASC, id ASC")
+    @Query("SELECT * FROM alarms ORDER BY sortOrder ASC, hour ASC, minute ASC, second ASC, id ASC")
     suspend fun getAllOnce(): List<AlarmEntity>
+
+    @Query("SELECT MAX(sortOrder) FROM alarms")
+    suspend fun getMaxSortOrder(): Int?
+
+    @Query("UPDATE alarms SET sortOrder = :sortOrder WHERE id = :id")
+    suspend fun updateSortOrder(id: Long, sortOrder: Int)
 
     @Query("SELECT * FROM alarms WHERE id = :id LIMIT 1")
     suspend fun getById(id: Long): AlarmEntity?

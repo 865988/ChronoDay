@@ -13,7 +13,21 @@ class AlarmRepository(private val dao: AlarmDao) {
 
     suspend fun getById(id: Long): AlarmItem? = dao.getById(id)?.toDomain()
 
-    suspend fun upsert(alarm: AlarmItem): Long = dao.upsert(AlarmEntity.fromDomain(alarm))
+    suspend fun upsert(alarm: AlarmItem): Long {
+        val toSave = if (alarm.id == 0L) {
+            val nextOrder = (dao.getMaxSortOrder() ?: -1) + 1
+            alarm.copy(sortOrder = nextOrder)
+        } else {
+            alarm
+        }
+        return dao.upsert(AlarmEntity.fromDomain(toSave))
+    }
+
+    suspend fun updateOrder(orderedIds: List<Long>) {
+        orderedIds.forEachIndexed { index, id ->
+            dao.updateSortOrder(id, index)
+        }
+    }
 
     suspend fun deleteById(id: Long) = dao.deleteById(id)
 

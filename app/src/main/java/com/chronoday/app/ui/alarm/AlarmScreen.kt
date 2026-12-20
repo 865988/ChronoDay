@@ -23,10 +23,14 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import com.chronoday.app.ui.components.draggedItemVisual
+import com.chronoday.app.ui.components.longPressDragReorder
+import com.chronoday.app.ui.components.rememberLongPressDragReorderState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Alarm
@@ -163,16 +167,28 @@ fun AlarmScreen(
             },
             containerColor = Color.Transparent
         ) { innerPadding ->
+            val listState = rememberLazyListState()
+            val dragState = rememberLongPressDragReorderState<AlarmDisplayItem>(listState)
+            val displayItems = dragState.workingItems ?: state.items
+
             LazyColumn(
+                state = listState,
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(innerPadding),
+                    .padding(innerPadding)
+                    .longPressDragReorder(
+                        state = dragState,
+                        items = displayItems,
+                        keyOf = { it.alarm.id },
+                        groupOf = { false },
+                        onCommitOrder = viewModel::reorderAlarms
+                    ),
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 // 柔和的响铃保障小贴士（1/2/3 各占一行，按钮统一显示「开启」，全部完成后自动隐藏）
                 if (!permHintDismissed && (!exactAlarmAllowed || !ignoringBatteryOpt || !autoStartDone)) {
-                    item {
+                    item(key = "alarm_perm_hint") {
                         Card(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(18.dp),
@@ -259,12 +275,12 @@ fun AlarmScreen(
                 }
 
                 // 顶部最近一次闹钟概览卡片
-                item {
+                item(key = "alarm_summary") {
                     NextAlarmSummaryCard(soonest = state.soonestAlarm)
                 }
 
-                // 作息闹钟卡片（就寝带声音提醒 + 起床正常闹铃）
-                item {
+                // 作息闹钟卡片（固定在闹钟列表上方，不参与拖拽）
+                item(key = "alarm_sleep_schedule") {
                     SleepScheduleCard(
                         display = state.sleepDisplay,
                         onToggleWakeAlarm = viewModel::toggleSleepWakeAlarm,
@@ -276,8 +292,8 @@ fun AlarmScreen(
                     )
                 }
 
-                if (state.items.isEmpty()) {
-                    item {
+                if (displayItems.isEmpty()) {
+                    item(key = "alarm_empty") {
                         Card(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(22.dp),
@@ -307,20 +323,27 @@ fun AlarmScreen(
                         }
                     }
                 } else {
-                    items(state.items, key = { it.alarm.id }) { display ->
-                        AlarmItemCard(
-                            display = display,
-                            onTapTime = { quickTimePickTarget = display.alarm },
-                            onToggle = { enabled -> viewModel.toggleEnabled(display.alarm, enabled) },
-                            onToggleSkip = { viewModel.toggleSkipNext(display.alarm) },
-                            onCancelSnooze = { viewModel.cancelSnooze(display.alarm) },
-                            onEdit = { viewModel.openEditEditor(display.alarm) },
-                            onDelete = { pendingDelete = display.alarm }
-                        )
+                    items(displayItems, key = { it.alarm.id }) { display ->
+                        val isDragging = dragState.draggedKey == display.alarm.id
+                        Box(
+                            modifier = Modifier
+                                .then(if (isDragging) Modifier else Modifier.animateItem())
+                                .draggedItemVisual(isDragging, dragState.dragOffsetY)
+                        ) {
+                            AlarmItemCard(
+                                display = display,
+                                onTapTime = { quickTimePickTarget = display.alarm },
+                                onToggle = { enabled -> viewModel.toggleEnabled(display.alarm, enabled) },
+                                onToggleSkip = { viewModel.toggleSkipNext(display.alarm) },
+                                onCancelSnooze = { viewModel.cancelSnooze(display.alarm) },
+                                onEdit = { viewModel.openEditEditor(display.alarm) },
+                                onDelete = { pendingDelete = display.alarm }
+                            )
+                        }
                     }
                 }
 
-                item { Spacer(Modifier.height(76.dp)) }
+                item(key = "alarm_bottom_spacer") { Spacer(Modifier.height(76.dp)) }
             }
         }
 
