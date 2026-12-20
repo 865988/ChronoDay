@@ -32,7 +32,7 @@ data class AlarmItem(
     val ringtoneUri: String = "",
     val ringtoneTitle: String = "系统默认闹钟",
     val vibrate: Boolean = true,
-    val crescendo: Boolean = true,
+    val crescendo: Boolean = false,
     val snoozeMinutes: Int = 10,
     /** 若设置了「跳过下一次」，记录被跳过日期的 ISO 字符串（如 2026-10-08） */
     val skipNextDateIso: String? = null

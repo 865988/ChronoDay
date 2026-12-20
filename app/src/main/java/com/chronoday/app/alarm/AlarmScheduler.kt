@@ -57,9 +57,10 @@ object AlarmScheduler {
         )
         scheduleExactAt(context, triggerAtMillis, operation)
 
-        // 响铃前 30 分钟静默预告通知（带「提前关闭」按钮）
+        // 仅作息起床闹钟发送响铃前 30 分钟静默预告通知（带「提前关闭」按钮），普通闹钟不需要提前通知
+        val isSleepWakeAlarm = alarm.id == com.chronoday.app.domain.model.SleepSchedule.SLEEP_WAKE_ALARM_ID
         val preNoticeAt = triggerAtMillis - PRE_ALARM_LEAD_MS
-        if (preNoticeAt > System.currentTimeMillis() + 60_000L) {
+        if (isSleepWakeAlarm && preNoticeAt > System.currentTimeMillis() + 60_000L) {
             val prePi = buildPreAlarmNoticePendingIntent(context, alarm, scheduledDateIso)
             scheduleExactReminderAt(context, preNoticeAt, prePi)
         } else {

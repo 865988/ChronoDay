@@ -52,6 +52,9 @@ data class Anniversary(
     val colorHex: Long = category.defaultColorHex,
     val reminderEnabled: Boolean = false,
     val reminderDaysBefore: Int = 0,
+    /** 单独设置的提醒时分；为 null 时跟随全局设置中的默认纪念日提醒时间 */
+    val reminderHour: Int? = null,
+    val reminderMinute: Int? = null,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis()
 )

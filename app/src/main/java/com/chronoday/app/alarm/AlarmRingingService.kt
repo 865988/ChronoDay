@@ -43,7 +43,7 @@ class AlarmRingingService : Service() {
     private var activeLabel: String = ""
     private var activeRingtoneUri: String = ""
     private var activeVibrate: Boolean = true
-    private var activeCrescendo: Boolean = true
+    private var activeCrescendo: Boolean = false
     private var activeSnoozeMinutes: Int = 10
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -78,7 +78,7 @@ class AlarmRingingService : Service() {
                 activeLabel = intent?.getStringExtra(AlarmScheduler.EXTRA_ALARM_LABEL).orEmpty()
                 activeRingtoneUri = intent?.getStringExtra(AlarmScheduler.EXTRA_RINGTONE_URI).orEmpty()
                 activeVibrate = intent?.getBooleanExtra(AlarmScheduler.EXTRA_VIBRATE, true) ?: true
-                activeCrescendo = intent?.getBooleanExtra(AlarmScheduler.EXTRA_CRESCENDO, true) ?: true
+                activeCrescendo = intent?.getBooleanExtra(AlarmScheduler.EXTRA_CRESCENDO, false) ?: false
                 activeSnoozeMinutes = intent?.getIntExtra(AlarmScheduler.EXTRA_SNOOZE_MINUTES, 10) ?: 10
                 val isSnooze = intent?.getBooleanExtra(AlarmScheduler.EXTRA_IS_SNOOZE, false) ?: false
 
@@ -93,6 +93,7 @@ class AlarmRingingService : Service() {
 
                 startRingtone(activeRingtoneUri, activeCrescendo)
                 if (activeVibrate) startVibration()
+                releaseTriggerWakeLock()
 
                 // 仅在锁屏或息屏时主动拉起全屏响铃页；已解锁使用手机时由顶部悬浮通知呈现，避免后台偷偷压栈
                 val km = getSystemService(Context.KEYGUARD_SERVICE) as? android.app.KeyguardManager
@@ -323,6 +324,7 @@ class AlarmRingingService : Service() {
 
     private fun stopRingingAndFinish() {
         isRinging = false
+        releaseTriggerWakeLock()
         autoStopJob?.cancel()
         stopRingtone()
         stopVibration()
@@ -333,6 +335,7 @@ class AlarmRingingService : Service() {
 
     override fun onDestroy() {
         isRinging = false
+        releaseTriggerWakeLock()
         autoStopJob?.cancel()
         stopRingtone()
         stopVibration()
@@ -344,6 +347,35 @@ class AlarmRingingService : Service() {
         @Volatile
         var isRinging: Boolean = false
             private set
+
+        @Volatile
+        private var triggerWakeLock: android.os.PowerManager.WakeLock? = null
+
+        fun acquireTriggerWakeLock(context: Context) {
+            runCatching {
+                val pm = context.applicationContext.getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager ?: return
+                synchronized(this) {
+                    val wl = triggerWakeLock ?: pm.newWakeLock(
+                        android.os.PowerManager.PARTIAL_WAKE_LOCK,
+                        "ChronoDay:AlarmTriggerWakeLock"
+                    ).apply {
+                        setReferenceCounted(false)
+                    }.also { triggerWakeLock = it }
+                    wl.acquire(15_000L)
+                }
+            }
+        }
+
+        fun releaseTriggerWakeLock() {
+            runCatching {
+                synchronized(this) {
+                    triggerWakeLock?.let { wl ->
+                        if (wl.isHeld) wl.release()
+                    }
+                    triggerWakeLock = null
+                }
+            }
+        }
 
         const val CHANNEL_ID_ALARM = "chronoday_alarm_ringing"
         const val NOTIFICATION_ID = 49001

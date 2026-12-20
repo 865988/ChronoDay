@@ -25,7 +25,7 @@ data class SleepSchedule(
     val ringtoneUri: String = "",
     val ringtoneTitle: String = "系统默认闹钟",
     val vibrate: Boolean = true,
-    val crescendo: Boolean = true,
+    val crescendo: Boolean = false,
     val snoozeMinutes: Int = 10,
     /** 开启后，在就寝时间自动进入系统勿扰模式，起床时间自动退出 */
     val sleepDndEnabled: Boolean = false,

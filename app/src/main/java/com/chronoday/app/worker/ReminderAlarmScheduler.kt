@@ -38,14 +38,28 @@ object ReminderAlarmScheduler {
     ) {
         val app = context.applicationContext as? ChronoDayApplication ?: return
         CoroutineScope(Dispatchers.IO).launch {
-            val hasAnyEnabled = runCatching {
-                app.container.anniversaryRepository.getAllOnce().any { it.reminderEnabled }
-            }.getOrDefault(false)
-            if (!hasAnyEnabled) {
+            val enabledItems = runCatching {
+                app.container.anniversaryRepository.getAllOnce().filter { it.reminderEnabled }
+            }.getOrDefault(emptyList())
+            if (enabledItems.isEmpty()) {
                 cancelPending(context, ReminderAlarmReceiver.ACTION_ANNIVERSARY_REMINDER, REQ_ANNIVERSARY)
                 return@launch
             }
-            val triggerMs = nextDailyTriggerMillis(hour, minute, forceNextDay)
+            val now = LocalDateTime.now()
+            val baseNow = if (forceNextDay) now.plusSeconds(65) else now
+            val today = now.toLocalDate()
+            val nextTrigger = computeNextAnniversaryTrigger(
+                items = enabledItems,
+                defaultHour = hour,
+                defaultMinute = minute,
+                baseNow = baseNow,
+                isItemFiredToday = { itemId -> hasAnniversaryItemFiredToday(context, itemId, today) }
+            )
+            if (nextTrigger == null) {
+                cancelPending(context, ReminderAlarmReceiver.ACTION_ANNIVERSARY_REMINDER, REQ_ANNIVERSARY)
+                return@launch
+            }
+            val triggerMs = nextTrigger.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
             scheduleExactAt(
                 context = context,
                 triggerAtMillis = triggerMs,
@@ -53,6 +67,32 @@ object ReminderAlarmScheduler {
                 requestCode = REQ_ANNIVERSARY
             )
         }
+    }
+
+    fun computeNextAnniversaryTrigger(
+        items: List<com.chronoday.app.domain.model.Anniversary>,
+        defaultHour: Int,
+        defaultMinute: Int,
+        baseNow: LocalDateTime = LocalDateTime.now(),
+        isItemFiredToday: (Long) -> Boolean = { false }
+    ): LocalDateTime? {
+        val today = baseNow.toLocalDate()
+        var earliest: LocalDateTime? = null
+        items.forEach { item ->
+            if (!item.reminderEnabled) return@forEach
+            val h = (item.reminderHour ?: defaultHour).coerceIn(0, 23)
+            val m = (item.reminderMinute ?: defaultMinute).coerceIn(0, 59)
+            val todayTarget = LocalDateTime.of(today, LocalTime.of(h, m))
+            val candidate = if (todayTarget.isAfter(baseNow) && !isItemFiredToday(item.id)) {
+                todayTarget
+            } else {
+                todayTarget.plusDays(1)
+            }
+            if (earliest == null || candidate.isBefore(earliest)) {
+                earliest = candidate
+            }
+        }
+        return earliest
     }
 
     fun scheduleMorningWeather(
@@ -126,21 +166,52 @@ object ReminderAlarmScheduler {
 
     /**
      * 打开 App 时的纪念日当日补发兜底：
-     * 若今天已经过了设定的提醒时间但后台被省电拦截未发，则立即补发一次（按日去重，绝不重复）。
+     * 若今天已有纪念日过了其设定的提醒时间（单独时间或全局默认）但后台被省电拦截未发，则立即补发（按纪念日+日期去重）。
      */
     fun catchUpTodayAnniversaryIfMissed(context: Context) {
         val app = context.applicationContext as? ChronoDayApplication ?: return
         CoroutineScope(Dispatchers.IO).launch {
             val prefs = runCatching { app.container.preferencesRepository.getPreferencesOnce() }.getOrNull() ?: return@launch
+            val items = runCatching { app.container.anniversaryRepository.getAllOnce() }.getOrDefault(emptyList())
             val now = LocalDateTime.now()
-            val todayTarget = now.withHour(prefs.reminderHour.coerceIn(0, 23))
-                .withMinute(prefs.reminderMinute.coerceIn(0, 59))
-                .withSecond(0).withNano(0)
-            if (now.isAfter(todayTarget) && !hasAnniversaryFiredToday(context, now.toLocalDate())) {
+            val today = now.toLocalDate()
+            val hasMissed = items.any { item ->
+                if (!item.reminderEnabled) return@any false
+                if (hasAnniversaryItemFiredToday(context, item.id, today)) return@any false
+                val h = (item.reminderHour ?: prefs.reminderHour).coerceIn(0, 23)
+                val m = (item.reminderMinute ?: prefs.reminderMinute).coerceIn(0, 59)
+                val target = LocalDateTime.of(today, LocalTime.of(h, m))
+                now.isAfter(target)
+            }
+            if (hasMissed) {
                 ReminderAlarmReceiver.runAnniversaryCheck(context)
             }
         }
     }
+
+    fun hasAnniversaryItemFiredToday(context: Context, anniversaryId: Long, today: LocalDate = LocalDate.now()): Boolean {
+        val sp = context.applicationContext.getSharedPreferences(PREF_DEDUP, Context.MODE_PRIVATE)
+        return sp.getBoolean(annivItemKey(anniversaryId, today), false)
+    }
+
+    fun markAnniversaryItemFiredToday(context: Context, anniversaryId: Long, today: LocalDate = LocalDate.now()) {
+        val sp = context.applicationContext.getSharedPreferences(PREF_DEDUP, Context.MODE_PRIVATE)
+        sp.edit().putBoolean(annivItemKey(anniversaryId, today), true).apply()
+    }
+
+    fun cleanupStaleAnniversaryKeys(context: Context, today: LocalDate = LocalDate.now()) {
+        val sp = context.applicationContext.getSharedPreferences(PREF_DEDUP, Context.MODE_PRIVATE)
+        val todayStr = today.toString()
+        val staleKeys = sp.all.keys.filter { key ->
+            key.startsWith("anniv_item_") && !key.endsWith("_$todayStr")
+        }
+        if (staleKeys.isNotEmpty()) {
+            sp.edit().apply { staleKeys.forEach { remove(it) } }.apply()
+        }
+    }
+
+    private fun annivItemKey(anniversaryId: Long, today: LocalDate): String =
+        "anniv_item_${anniversaryId}_${today}"
 
     fun hasAnniversaryFiredToday(context: Context, today: LocalDate = LocalDate.now()): Boolean {
         val sp = context.applicationContext.getSharedPreferences(PREF_DEDUP, Context.MODE_PRIVATE)

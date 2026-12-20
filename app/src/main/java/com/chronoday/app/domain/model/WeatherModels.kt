@@ -212,5 +212,13 @@ data class WeatherBundle(
     val yesterdayComparison: YesterdayComparison? = null,
     val lifeIndices: List<LifeIndex> = emptyList(),
     val alerts: List<WeatherAlert> = emptyList(),
-    val isFromCache: Boolean = false
+    val isFromCache: Boolean = false,
+    // 分级缓存时间戳：各子接口按合理周期独立更新，避免每次刷新重复调用低频接口
+    val nowUpdatedAtMs: Long = 0L,
+    val minutelyUpdatedAtMs: Long = 0L,
+    val alertUpdatedAtMs: Long = 0L,
+    val airUpdatedAtMs: Long = 0L,
+    val hourlyUpdatedAtMs: Long = 0L,
+    val dailyUpdatedAtMs: Long = 0L,
+    val airDailyDateYmd: String = ""
 )

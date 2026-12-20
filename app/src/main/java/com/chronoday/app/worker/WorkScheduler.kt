@@ -41,7 +41,7 @@ object WorkScheduler {
     }
 
     fun schedulePeriodicWidgetRefresh(context: Context) {
-        val request = PeriodicWorkRequestBuilder<WidgetRefreshWorker>(1, TimeUnit.HOURS).build()
+        val request = PeriodicWorkRequestBuilder<WidgetRefreshWorker>(2, TimeUnit.HOURS).build()
         WorkManager.getInstance(context).enqueueUniquePeriodicWork(
             WORK_WIDGET_REFRESH,
             ExistingPeriodicWorkPolicy.UPDATE,

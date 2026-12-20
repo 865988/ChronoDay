@@ -63,7 +63,7 @@ class AlarmTriggerReceiver : BroadcastReceiver() {
         val label = intent.getStringExtra(AlarmScheduler.EXTRA_ALARM_LABEL).orEmpty()
         val ringtoneUri = intent.getStringExtra(AlarmScheduler.EXTRA_RINGTONE_URI).orEmpty()
         val vibrate = intent.getBooleanExtra(AlarmScheduler.EXTRA_VIBRATE, true)
-        val crescendo = intent.getBooleanExtra(AlarmScheduler.EXTRA_CRESCENDO, true)
+        val crescendo = intent.getBooleanExtra(AlarmScheduler.EXTRA_CRESCENDO, false)
         val snoozeMinutes = intent.getIntExtra(AlarmScheduler.EXTRA_SNOOZE_MINUTES, 10)
         val isSnooze = intent.getBooleanExtra(AlarmScheduler.EXTRA_IS_SNOOZE, false)
         if (isSnooze && alarmId > 0L) {
@@ -73,7 +73,10 @@ class AlarmTriggerReceiver : BroadcastReceiver() {
             cancelPreAlarmNotification(context, alarmId)
         }
 
-        // 1. 立即拉起前台响铃服务（播放铃声、震动、弹全屏响铃页）
+        // 1. 申请短暂唤醒锁，防止息屏状态下广播返回到前台服务启动之间 CPU 休眠导致延迟响铃
+        AlarmRingingService.acquireTriggerWakeLock(context)
+
+        // 2. 立即拉起前台响铃服务（播放铃声、震动、弹全屏响铃页）
         val serviceIntent = Intent(context, AlarmRingingService::class.java).apply {
             action = AlarmRingingService.ACTION_START_RINGING
             putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)

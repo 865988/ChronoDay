@@ -44,8 +44,14 @@ class WeatherRepositoryFallbackTest {
     fun `uses Open-Meteo directly when QWeather key is not configured`() = runTest {
         val repo = WeatherRepository(
             qWeatherSource = object : QWeatherRemoteSource {
-                override suspend fun fetchWeather(city: City, apiKey: String, apiHost: String, sameDayCache: WeatherBundle?) =
-                    error("Should not call QWeather")
+                override suspend fun fetchWeather(
+                    city: City,
+                    apiKey: String,
+                    apiHost: String,
+                    sameDayCache: WeatherBundle?,
+                    cachedBundle: WeatherBundle?,
+                    forceRefreshHighFreq: Boolean
+                ) = error("Should not call QWeather")
                 override suspend fun searchCities(keyword: String, apiKey: String, apiHost: String) = emptyList<City>()
                 override suspend fun testConnection(apiKey: String, apiHost: String) = Result.success("ok")
             },
@@ -65,7 +71,14 @@ class WeatherRepositoryFallbackTest {
     fun `prefers QWeather when configured and falls back to Open-Meteo on failure`() = runTest {
         val repo = WeatherRepository(
             qWeatherSource = object : QWeatherRemoteSource {
-                override suspend fun fetchWeather(city: City, apiKey: String, apiHost: String, sameDayCache: WeatherBundle?): WeatherBundle {
+                override suspend fun fetchWeather(
+                    city: City,
+                    apiKey: String,
+                    apiHost: String,
+                    sameDayCache: WeatherBundle?,
+                    cachedBundle: WeatherBundle?,
+                    forceRefreshHighFreq: Boolean
+                ): WeatherBundle {
                     throw RuntimeException("QWeather quota exceeded")
                 }
                 override suspend fun searchCities(keyword: String, apiKey: String, apiHost: String) = emptyList<City>()
@@ -89,7 +102,14 @@ class WeatherRepositoryFallbackTest {
         val cached = sampleBundle("和风天气").copy(updatedAtEpochMs = 1_000L)
         val repo = WeatherRepository(
             qWeatherSource = object : QWeatherRemoteSource {
-                override suspend fun fetchWeather(city: City, apiKey: String, apiHost: String, sameDayCache: WeatherBundle?) = throw RuntimeException("offline")
+                override suspend fun fetchWeather(
+                    city: City,
+                    apiKey: String,
+                    apiHost: String,
+                    sameDayCache: WeatherBundle?,
+                    cachedBundle: WeatherBundle?,
+                    forceRefreshHighFreq: Boolean
+                ) = throw RuntimeException("offline")
                 override suspend fun searchCities(keyword: String, apiKey: String, apiHost: String) = emptyList<City>()
                 override suspend fun testConnection(apiKey: String, apiHost: String) = Result.failure<String>(Exception("offline"))
             },

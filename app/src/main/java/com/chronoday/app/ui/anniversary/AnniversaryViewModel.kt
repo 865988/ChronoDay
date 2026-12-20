@@ -28,7 +28,9 @@ data class AnniversaryUiState(
     val allItems: List<AnniversaryComputed> = emptyList(),
     val filteredItems: List<AnniversaryComputed> = emptyList(),
     val editingAnniversary: Anniversary? = null,
-    val isEditorOpen: Boolean = false
+    val isEditorOpen: Boolean = false,
+    val defaultReminderHour: Int = 9,
+    val defaultReminderMinute: Int = 0
 )
 
 class AnniversaryViewModel(
@@ -47,6 +49,16 @@ class AnniversaryViewModel(
                     state.copy(
                         allItems = computed,
                         filteredItems = applyFilter(computed, state.selectedFilter)
+                    )
+                }
+            }
+        }
+        viewModelScope.launch {
+            container.preferencesRepository.preferencesFlow.collect { prefs ->
+                _uiState.update { state ->
+                    state.copy(
+                        defaultReminderHour = prefs.reminderHour,
+                        defaultReminderMinute = prefs.reminderMinute
                     )
                 }
             }

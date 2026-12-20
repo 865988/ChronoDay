@@ -121,7 +121,7 @@ class AlarmRingingActivity : ComponentActivity() {
         val label = intent.getStringExtra(AlarmScheduler.EXTRA_ALARM_LABEL).orEmpty()
         val ringtoneUri = intent.getStringExtra(AlarmScheduler.EXTRA_RINGTONE_URI).orEmpty()
         val vibrate = intent.getBooleanExtra(AlarmScheduler.EXTRA_VIBRATE, true)
-        val crescendo = intent.getBooleanExtra(AlarmScheduler.EXTRA_CRESCENDO, true)
+        val crescendo = intent.getBooleanExtra(AlarmScheduler.EXTRA_CRESCENDO, false)
         val snoozeMinutes = intent.getIntExtra(AlarmScheduler.EXTRA_SNOOZE_MINUTES, 10)
         val isSnooze = intent.getBooleanExtra(AlarmScheduler.EXTRA_IS_SNOOZE, false)
 
@@ -391,6 +391,7 @@ private fun AlarmRingingContent(
                 onClick = onSnooze,
                 modifier = Modifier
                     .fillMaxWidth()
+                    .padding(horizontal = 32.dp)
                     .height(54.dp),
                 shape = RoundedCornerShape(999.dp)
             ) {

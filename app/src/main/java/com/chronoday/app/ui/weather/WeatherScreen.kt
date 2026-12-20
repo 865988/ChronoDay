@@ -999,6 +999,7 @@ private fun HeroGlassPill(
 private fun MinutelyPrecipCard(minutely: MinutelyPrecip) {
     val maxPrecip = (minutely.points.maxOfOrNull { it.precipMm } ?: 0.0).coerceAtLeast(0.1)
     val hasRain = minutely.points.any { it.precipMm > 0.0 }
+    val recent5MinPrecip = minutely.points.firstOrNull()?.precipMm ?: 0.0
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -1007,7 +1008,10 @@ private fun MinutelyPrecipCard(minutely: MinutelyPrecip) {
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Box(
                     modifier = Modifier
                         .size(32.dp)
@@ -1023,13 +1027,28 @@ private fun MinutelyPrecipCard(minutely: MinutelyPrecip) {
                     )
                 }
                 Spacer(Modifier.width(10.dp))
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text("未来 2 小时分钟级降水", style = MaterialTheme.typography.titleMedium)
                     Text(
                         text = minutely.summary.ifBlank { if (hasRain) "未来两小时预计有降水" else "未来两小时无降水" },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                }
+                if (recent5MinPrecip > 0.0) {
+                    Spacer(Modifier.width(8.dp))
+                    Surface(
+                        color = Color(0xFF0284C7).copy(alpha = 0.12f),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Text(
+                            text = "近5分钟 ${String.format(java.util.Locale.US, "%.2f", recent5MinPrecip)} mm",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color(0xFF0284C7),
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
                 }
             }
 

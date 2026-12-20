@@ -28,6 +28,8 @@ data class AnniversaryEntity(
     val colorHex: Long = AnniversaryCategory.LIFE.defaultColorHex,
     val reminderEnabled: Boolean = false,
     val reminderDaysBefore: Int = 0,
+    val reminderHour: Int? = null,
+    val reminderMinute: Int? = null,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis()
 )
@@ -50,6 +52,8 @@ fun AnniversaryEntity.toDomain(): Anniversary = Anniversary(
     colorHex = colorHex,
     reminderEnabled = reminderEnabled,
     reminderDaysBefore = reminderDaysBefore,
+    reminderHour = reminderHour,
+    reminderMinute = reminderMinute,
     createdAt = createdAt,
     updatedAt = updatedAt
 )
@@ -72,6 +76,8 @@ fun Anniversary.toEntity(): AnniversaryEntity = AnniversaryEntity(
     colorHex = colorHex,
     reminderEnabled = reminderEnabled,
     reminderDaysBefore = reminderDaysBefore,
+    reminderHour = reminderHour,
+    reminderMinute = reminderMinute,
     createdAt = createdAt,
     updatedAt = updatedAt
 )

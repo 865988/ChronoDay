@@ -76,13 +76,23 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
             val app = context.applicationContext as? ChronoDayApplication ?: return
             val container = app.container
             val today = LocalDate.now()
-            if (ReminderAlarmScheduler.hasAnniversaryFiredToday(context, today)) return
+            val now = LocalTime.now()
+            val nowMinutes = now.hour * 60 + now.minute
 
             runCatching {
+                ReminderAlarmScheduler.cleanupStaleAnniversaryKeys(context, today)
+                val prefs = container.preferencesRepository.getPreferencesOnce()
                 val items = container.anniversaryRepository.getAllOnce()
-                var sentAny = false
                 for (item in items) {
                     if (!container.anniversaryCalculator.shouldRemindToday(item, today)) continue
+                    if (ReminderAlarmScheduler.hasAnniversaryItemFiredToday(context, item.id, today)) continue
+
+                    val targetHour = (item.reminderHour ?: prefs.reminderHour).coerceIn(0, 23)
+                    val targetMinute = (item.reminderMinute ?: prefs.reminderMinute).coerceIn(0, 59)
+                    val targetMinutes = targetHour * 60 + targetMinute
+                    // 允许 1 分钟提前容差（兼容系统 AlarmManager 毫秒抖动），未到点则留待后续触发
+                    if (nowMinutes < targetMinutes - 1) continue
+
                     val computed = container.anniversaryCalculator.compute(item, today)
                     val title = "时光天气 · ${item.title}"
                     val body = when (item.mode) {
@@ -108,11 +118,8 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
                             body = body
                         )
                     ) {
-                        sentAny = true
+                        ReminderAlarmScheduler.markAnniversaryItemFiredToday(context, item.id, today)
                     }
-                }
-                if (sentAny || items.none { it.reminderEnabled }) {
-                    ReminderAlarmScheduler.markAnniversaryFiredToday(context, today)
                 }
             }
         }

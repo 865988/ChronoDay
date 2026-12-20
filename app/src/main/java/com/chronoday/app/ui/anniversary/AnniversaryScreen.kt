@@ -234,6 +234,8 @@ fun AnniversaryScreen(
     if (state.isEditorOpen && editingTarget != null) {
         AnniversaryEditorSheet(
             initial = editingTarget,
+            defaultReminderHour = state.defaultReminderHour,
+            defaultReminderMinute = state.defaultReminderMinute,
             lunarEngine = lunarEngine,
             onSave = viewModel::saveAnniversary,
             onDismiss = viewModel::closeEditor
@@ -455,6 +457,8 @@ private fun AnniversaryItemCard(
 @Composable
 private fun AnniversaryEditorSheet(
     initial: Anniversary,
+    defaultReminderHour: Int,
+    defaultReminderMinute: Int,
     lunarEngine: LunarCalendarEngine,
     onSave: (Anniversary) -> Unit,
     onDismiss: () -> Unit
@@ -483,8 +487,11 @@ private fun AnniversaryEditorSheet(
     var syncToSystemCalendar by remember { mutableStateOf(false) }
     var reminderEnabled by remember { mutableStateOf(initial.reminderEnabled) }
     var reminderDaysBefore by remember { mutableIntStateOf(initial.reminderDaysBefore) }
+    var reminderHour by remember { mutableStateOf(initial.reminderHour) }
+    var reminderMinute by remember { mutableStateOf(initial.reminderMinute) }
 
     var showSolarDatePicker by remember { mutableStateOf(false) }
+    var showReminderTimePicker by remember { mutableStateOf(false) }
     val selectedSolarDayInfo = remember(solarDate) { lunarEngine.getDayInfo(solarDate) }
 
     ModalBottomSheet(
@@ -717,6 +724,52 @@ private fun AnniversaryEditorSheet(
                         )
                     }
                 }
+
+                val hasCustomTime = reminderHour != null && reminderMinute != null
+                val displayTimeText = if (hasCustomTime) {
+                    "%02d:%02d（已自定义）".format(reminderHour, reminderMinute)
+                } else {
+                    "跟随全局默认（%02d:%02d）".format(defaultReminderHour, defaultReminderMinute)
+                }
+                Surface(
+                    onClick = { showReminderTimePicker = true },
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("提醒时间", style = MaterialTheme.typography.bodyMedium)
+                            Text(
+                                text = displayTimeText,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (hasCustomTime) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        if (hasCustomTime) {
+                            TextButton(
+                                onClick = {
+                                    reminderHour = null
+                                    reminderMinute = null
+                                }
+                            ) {
+                                Text("跟随默认")
+                            }
+                        } else {
+                            Text(
+                                text = "自定义",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                }
             }
 
             OutlinedTextField(
@@ -747,7 +800,9 @@ private fun AnniversaryEditorSheet(
                             isPinned = isPinned,
                             colorHex = colorHex,
                             reminderEnabled = reminderEnabled,
-                            reminderDaysBefore = reminderDaysBefore
+                            reminderDaysBefore = reminderDaysBefore,
+                            reminderHour = if (reminderEnabled) reminderHour else null,
+                            reminderMinute = if (reminderEnabled) reminderMinute else null
                         )
                         onSave(savedItem)
                         if (syncToSystemCalendar) {
@@ -784,6 +839,21 @@ private fun AnniversaryEditorSheet(
                 showSolarDatePicker = false
             },
             onDismiss = { showSolarDatePicker = false }
+        )
+    }
+
+    if (showReminderTimePicker) {
+        com.chronoday.app.ui.alarm.AlarmTimeWheelPickerDialog(
+            initialHour = reminderHour ?: defaultReminderHour,
+            initialMinute = reminderMinute ?: defaultReminderMinute,
+            title = "设置纪念日提醒时间",
+            showSeconds = false,
+            onDismiss = { showReminderTimePicker = false },
+            onConfirm = { h, m, _ ->
+                reminderHour = h
+                reminderMinute = m
+                showReminderTimePicker = false
+            }
         )
     }
 }

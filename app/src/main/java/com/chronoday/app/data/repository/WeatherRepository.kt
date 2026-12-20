@@ -56,8 +56,16 @@ class WeatherRepository(
         forceRefresh: Boolean = false
     ): Result<WeatherBundle> {
         val cached = if (city.id > 0L) cacheStore.getCached(city.id) else null
+        val isRainyCached = cached != null && (
+            cached.minutelyPrecip?.points?.any { it.precipMm > 0.0 } == true ||
+                cached.current.condition == com.chronoday.app.domain.model.WeatherCondition.DRIZZLE ||
+                cached.current.condition == com.chronoday.app.domain.model.WeatherCondition.RAIN ||
+                cached.current.condition == com.chronoday.app.domain.model.WeatherCondition.HEAVY_RAIN ||
+                cached.current.condition == com.chronoday.app.domain.model.WeatherCondition.THUNDERSTORM
+            )
+        val effectiveTtlMs = if (isRainyCached) RAIN_CACHE_TTL_MS else CACHE_TTL_MS
         val isCacheFresh = cached != null &&
-            (System.currentTimeMillis() - cached.updatedAtEpochMs) < CACHE_TTL_MS
+            (System.currentTimeMillis() - cached.updatedAtEpochMs) < effectiveTtlMs
 
         if (!forceRefresh && isCacheFresh) {
             return Result.success(cached)
@@ -70,7 +78,13 @@ class WeatherRepository(
                     .toLocalDate() == java.time.LocalDate.now()
         }
 
-        val remoteResult = fetchFromRemote(city, prefs, sameDayQWeatherCache)
+        val remoteResult = fetchFromRemote(
+            city = city,
+            prefs = prefs,
+            sameDayQWeatherCache = sameDayQWeatherCache,
+            cachedBundle = cached,
+            forceRefreshHighFreq = forceRefresh
+        )
         return remoteResult.fold(
             onSuccess = { fresh ->
                 if (city.id > 0L) {
@@ -125,7 +139,9 @@ class WeatherRepository(
     private suspend fun fetchFromRemote(
         city: City,
         prefs: UserPreferences,
-        sameDayQWeatherCache: WeatherBundle? = null
+        sameDayQWeatherCache: WeatherBundle? = null,
+        cachedBundle: WeatherBundle? = null,
+        forceRefreshHighFreq: Boolean = false
     ): Result<WeatherBundle> {
         if (prefs.isQWeatherConfigured) {
             val qResult = runCatching {
@@ -133,7 +149,9 @@ class WeatherRepository(
                     city = city,
                     apiKey = prefs.qweatherApiKey,
                     apiHost = prefs.qweatherApiHost,
-                    sameDayCache = sameDayQWeatherCache
+                    sameDayCache = sameDayQWeatherCache,
+                    cachedBundle = cachedBundle,
+                    forceRefreshHighFreq = forceRefreshHighFreq
                 )
             }
             if (qResult.isSuccess) return qResult
@@ -146,6 +164,7 @@ class WeatherRepository(
     }
 
     companion object {
-        private const val CACHE_TTL_MS = 20 * 60 * 1000L // 20 分钟缓存
+        private const val CACHE_TTL_MS = 30 * 60 * 1000L // 晴/常规天气 30 分钟缓存
+        private const val RAIN_CACHE_TTL_MS = 15 * 60 * 1000L // 降水天气 15 分钟缓存
     }
 }

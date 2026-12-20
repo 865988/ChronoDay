@@ -87,14 +87,12 @@ class WeatherViewModel(
                     if (!autoLocateAttempted) {
                         autoLocateAttempted = true
                         if (container.locationProvider.hasLocationPermission()) {
-                            locateCurrentCity(silent = cities.isNotEmpty())
+                            locateCurrentCity(silent = cities.isNotEmpty(), forceRefresh = configChanged)
                         } else if (currentSelected != null && needsFetch) {
-                            val isFirstLoad = _uiState.value.weatherByCityId[currentSelected.id] == null
-                            loadWeather(currentSelected, forceRefresh = isFirstLoad || configChanged)
+                            loadWeather(currentSelected, forceRefresh = configChanged)
                         }
                     } else if (currentSelected != null && needsFetch) {
-                        val isFirstLoad = _uiState.value.weatherByCityId[currentSelected.id] == null
-                        loadWeather(currentSelected, forceRefresh = isFirstLoad || configChanged)
+                        loadWeather(currentSelected, forceRefresh = configChanged)
                     }
                 }
         }
@@ -116,7 +114,7 @@ class WeatherViewModel(
     fun selectCity(city: City) {
         val cachedInMem = _uiState.value.weatherByCityId[city.id]
         _uiState.update { it.copy(selectedCity = city, weather = cachedInMem ?: it.weather) }
-        loadWeather(city, forceRefresh = cachedInMem == null)
+        loadWeather(city, forceRefresh = false)
     }
 
     fun selectCityByIndex(index: Int) {
@@ -130,14 +128,14 @@ class WeatherViewModel(
         val city = _uiState.value.selectedCity ?: return
         if (city.isCurrentLocation && container.locationProvider.hasLocationPermission()) {
             // 定位城市页下拉刷新时联动静默重新定位；定位失败则自动回退用原坐标刷新天气
-            locateCurrentCity(silent = true)
+            locateCurrentCity(silent = true, forceRefresh = true)
         } else {
             loadWeather(city, forceRefresh = true)
         }
     }
 
     /**
-     * App 从后台切回前台（ON_RESUME）时自动检查当前城市缓存是否超过 20 分钟，过期则静默刷新。
+     * App 从后台切回前台（ON_RESUME）时自动检查当前城市缓存是否过期（常规 30 分钟，降水 15 分钟），过期则静默刷新。
      */
     fun onAppResumed() {
         val state = _uiState.value
@@ -149,12 +147,14 @@ class WeatherViewModel(
         } else {
             Long.MAX_VALUE
         }
-        if (ageMs >= AUTO_REFRESH_TTL_MS) {
-            refresh()
+        val isRainy = currentWeather?.minutelyPrecip?.points?.any { it.precipMm > 0.0 } == true
+        val thresholdMs = if (isRainy) AUTO_REFRESH_RAIN_TTL_MS else AUTO_REFRESH_TTL_MS
+        if (ageMs >= thresholdMs) {
+            loadWeather(city, forceRefresh = false)
         }
     }
 
-    fun locateCurrentCity(silent: Boolean = false) {
+    fun locateCurrentCity(silent: Boolean = false, forceRefresh: Boolean = true) {
         if (_uiState.value.isLocating) return
         viewModelScope.launch {
             _uiState.update { it.copy(isLocating = true, errorMessage = null, statusMessage = null) }
@@ -180,7 +180,7 @@ class WeatherViewModel(
                             statusMessage = if (silent) null else successHint
                         )
                     }
-                    loadWeather(saved, forceRefresh = true)
+                    loadWeather(saved, forceRefresh = forceRefresh)
                 },
                 onFailure = { err ->
                     val msg = err.message ?: "定位失败，请检查定位开关与网络"
@@ -192,7 +192,7 @@ class WeatherViewModel(
                         )
                     }
                     if (silent) {
-                        _uiState.value.selectedCity?.let { loadWeather(it, forceRefresh = true) }
+                        _uiState.value.selectedCity?.let { loadWeather(it, forceRefresh = forceRefresh) }
                     }
                 }
             )
@@ -447,7 +447,8 @@ class WeatherViewModel(
     }
 
     companion object {
-        private const val AUTO_REFRESH_TTL_MS = 20 * 60 * 1000L
+        private const val AUTO_REFRESH_TTL_MS = 30 * 60 * 1000L
+        private const val AUTO_REFRESH_RAIN_TTL_MS = 15 * 60 * 1000L
 
         fun factory(container: AppContainer): ViewModelProvider.Factory =
             object : ViewModelProvider.Factory {
