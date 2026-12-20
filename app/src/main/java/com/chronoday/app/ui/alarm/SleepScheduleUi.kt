@@ -219,7 +219,7 @@ fun SleepScheduleCard(
                     val bedtimeHint = if (!schedule.enabled || schedule.bedtimeRemindMinutesBefore < 0) {
                         "提醒已关闭"
                     } else {
-                        val nextTime = display.nextBedtimeReminder?.format(DateTimeFormatter.ofPattern("HH:mm"))
+                        val nextTime = display.nextBedtimeReminder?.format(BEDTIME_HM_FORMATTER)
                         if (nextTime != null) "${schedule.bedtimeRemindLabel()} ($nextTime)" else schedule.bedtimeRemindLabel()
                     }
                     Text(
@@ -948,3 +948,5 @@ fun SleepScheduleSettingsSheet(
         )
     }
 }
+
+private val BEDTIME_HM_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")

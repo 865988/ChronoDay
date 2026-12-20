@@ -94,7 +94,7 @@ class AlarmViewModel(
                 val snoozeDt = java.time.Instant.ofEpochMilli(snoozeMs)
                     .atZone(java.time.ZoneId.systemDefault())
                     .toLocalDateTime()
-                val timeStr = snoozeDt.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
+                val timeStr = snoozeDt.format(SNOOZE_TIME_FORMATTER)
                 NextAlarmResult(
                     triggerDateTime = snoozeDt,
                     countdownText = com.chronoday.app.domain.alarm.AlarmScheduleCalculator.formatCountdown(now, snoozeDt),
@@ -114,7 +114,7 @@ class AlarmViewModel(
             val snoozeDt = java.time.Instant.ofEpochMilli(wakeSnoozeMs)
                 .atZone(java.time.ZoneId.systemDefault())
                 .toLocalDateTime()
-            val timeStr = snoozeDt.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
+            val timeStr = snoozeDt.format(SNOOZE_TIME_FORMATTER)
             NextAlarmResult(
                 triggerDateTime = snoozeDt,
                 countdownText = com.chronoday.app.domain.alarm.AlarmScheduleCalculator.formatCountdown(now, snoozeDt),
@@ -364,6 +364,9 @@ class AlarmViewModel(
     }
 
     companion object {
+        private val SNOOZE_TIME_FORMATTER: java.time.format.DateTimeFormatter =
+            java.time.format.DateTimeFormatter.ofPattern("HH:mm")
+
         fun factory(container: AppContainer): ViewModelProvider.Factory =
             object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")

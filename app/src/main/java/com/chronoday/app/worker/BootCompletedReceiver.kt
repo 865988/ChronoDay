@@ -6,6 +6,7 @@ import android.content.Intent
 import com.chronoday.app.ChronoDayApplication
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
 class BootCompletedReceiver : BroadcastReceiver() {
@@ -17,7 +18,7 @@ class BootCompletedReceiver : BroadcastReceiver() {
         if (!isBootOrTimeChange) return
         val app = context.applicationContext as? ChronoDayApplication ?: return
         val pendingResult = goAsync()
-        CoroutineScope(Dispatchers.IO).launch {
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
                 runCatching {
                     val prefs = app.container.preferencesRepository.getPreferencesOnce()

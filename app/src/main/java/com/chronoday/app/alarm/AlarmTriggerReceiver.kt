@@ -114,7 +114,7 @@ class AlarmTriggerReceiver : BroadcastReceiver() {
         if (alarmId > 0L && !isSnooze) {
             val app = context.applicationContext as? ChronoDayApplication ?: return
             val pendingResult = goAsync()
-            CoroutineScope(Dispatchers.IO).launch {
+            CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO).launch {
                 try {
                     runCatching {
                         val alarm = app.container.alarmRepository.getById(alarmId) ?: return@runCatching
@@ -219,7 +219,7 @@ class AlarmTriggerReceiver : BroadcastReceiver() {
 
         val app = context.applicationContext as? ChronoDayApplication ?: return
         val pendingResult = goAsync()
-        CoroutineScope(Dispatchers.IO).launch {
+        CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO).launch {
             try {
                 runCatching {
                     val alarm = app.container.alarmRepository.getById(alarmId) ?: return@runCatching

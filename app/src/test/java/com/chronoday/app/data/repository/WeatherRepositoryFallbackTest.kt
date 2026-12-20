@@ -125,4 +125,72 @@ class WeatherRepositoryFallbackTest {
         assertTrue(result.getOrThrow().isFromCache)
         assertEquals("和风天气", result.getOrThrow().providerName)
     }
+
+    @Test
+    fun `reuses dry cache within 30 minutes without calling remote source`() = runTest {
+        val twentyMinAgo = System.currentTimeMillis() - 20 * 60 * 1000L
+        val cached = sampleBundle("和风天气").copy(updatedAtEpochMs = twentyMinAgo, isFromCache = true)
+        val repo = WeatherRepository(
+            qWeatherSource = object : QWeatherRemoteSource {
+                override suspend fun fetchWeather(
+                    city: City,
+                    apiKey: String,
+                    apiHost: String,
+                    sameDayCache: WeatherBundle?,
+                    cachedBundle: WeatherBundle?,
+                    forceRefreshHighFreq: Boolean
+                ) = error("Should use dry cache within 30 min")
+                override suspend fun searchCities(keyword: String, apiKey: String, apiHost: String) = emptyList<City>()
+                override suspend fun testConnection(apiKey: String, apiHost: String) = Result.success("ok")
+            },
+            openMeteoSource = object : OpenMeteoRemoteSource {
+                override suspend fun fetchWeather(city: City) = error("Should not call Open-Meteo")
+                override suspend fun searchCities(keyword: String) = emptyList<City>()
+            },
+            cacheStore = FakeCacheStore(cached)
+        )
+
+        val prefs = UserPreferences(qweatherApiKey = "demo-key", qweatherApiHost = "devapi.qweather.com")
+        val result = repo.getWeather(testCity, prefs, forceRefresh = false)
+        assertTrue(result.isSuccess)
+        assertTrue(result.getOrThrow().isFromCache)
+        assertEquals(twentyMinAgo, result.getOrThrow().updatedAtEpochMs)
+    }
+
+    @Test
+    fun `refreshes rainy cache after 15 minutes`() = runTest {
+        val sixteenMinAgo = System.currentTimeMillis() - 16 * 60 * 1000L
+        val cachedRain = sampleBundle("和风天气").copy(
+            updatedAtEpochMs = sixteenMinAgo,
+            current = sampleBundle("和风天气").current.copy(condition = WeatherCondition.RAIN)
+        )
+        var remoteCalled = false
+        val repo = WeatherRepository(
+            qWeatherSource = object : QWeatherRemoteSource {
+                override suspend fun fetchWeather(
+                    city: City,
+                    apiKey: String,
+                    apiHost: String,
+                    sameDayCache: WeatherBundle?,
+                    cachedBundle: WeatherBundle?,
+                    forceRefreshHighFreq: Boolean
+                ): WeatherBundle {
+                    remoteCalled = true
+                    return sampleBundle("和风天气")
+                }
+                override suspend fun searchCities(keyword: String, apiKey: String, apiHost: String) = emptyList<City>()
+                override suspend fun testConnection(apiKey: String, apiHost: String) = Result.success("ok")
+            },
+            openMeteoSource = object : OpenMeteoRemoteSource {
+                override suspend fun fetchWeather(city: City) = error("Should not call Open-Meteo")
+                override suspend fun searchCities(keyword: String) = emptyList<City>()
+            },
+            cacheStore = FakeCacheStore(cachedRain)
+        )
+
+        val prefs = UserPreferences(qweatherApiKey = "demo-key", qweatherApiHost = "devapi.qweather.com")
+        val result = repo.getWeather(testCity, prefs, forceRefresh = false)
+        assertTrue(result.isSuccess)
+        assertTrue(remoteCalled)
+    }
 }

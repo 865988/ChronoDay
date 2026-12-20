@@ -37,7 +37,7 @@ class OpenMeteoDataSource(
         val current = forecast.current ?: throw IllegalStateException("Open-Meteo 未返回实时天气数据")
         val currentCond = mapWmoCode(current.weatherCode)
 
-        val nowPrefix = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH"))
+        val nowPrefix = LocalDateTime.now().format(HOURLY_PREFIX_FORMATTER)
         var currentVisibilityKm: Double? = null
         val hourlyItems = forecast.hourly?.let { h ->
             val startIndex = h.time.indexOfFirst { it >= nowPrefix }.coerceAtLeast(0)
@@ -268,5 +268,7 @@ class OpenMeteoDataSource(
                 LifeIndex("9", "感冒指数", flu.first, flu.second)
             )
         }
+
+        private val HOURLY_PREFIX_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH")
     }
 }

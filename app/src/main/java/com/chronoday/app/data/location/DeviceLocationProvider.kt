@@ -193,15 +193,17 @@ class DeviceLocationProvider(
 
                     val listener = object : BDAbstractLocationListener() {
                         override fun onReceiveLocation(location: BDLocation?) {
-                            val validCoord = location != null &&
-                                (location.locType == BDLocation.TypeGpsLocation ||
-                                    location.locType == BDLocation.TypeNetWorkLocation ||
-                                    location.locType == BDLocation.TypeOffLineLocation) &&
+                            if (location == null) {
+                                return
+                            }
+                            val validCoord = (location.locType == BDLocation.TypeGpsLocation ||
+                                location.locType == BDLocation.TypeNetWorkLocation ||
+                                location.locType == BDLocation.TypeOffLineLocation) &&
                                 location.latitude != 0.0 &&
                                 location.longitude != 0.0 &&
                                 location.latitude != 4.9E-324
 
-                            if (validCoord && location != null) {
+                            if (validCoord) {
                                 val hasAddress = !location.city.isNullOrBlank() ||
                                     !location.district.isNullOrBlank() ||
                                     !location.province.isNullOrBlank()

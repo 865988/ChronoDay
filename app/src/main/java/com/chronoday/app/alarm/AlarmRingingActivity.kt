@@ -82,6 +82,8 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 
+private val ALARM_CLOCK_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
+
 /**
  * 锁屏亮屏全屏响铃页面：
  * 展示超大实时时钟、闹钟标签、今日天气卡片与农历/法定节假日问候，提供大按钮「稍后提醒」与「关闭闹钟」。
@@ -287,7 +289,7 @@ private fun AlarmRingingContent(
 
             Spacer(Modifier.height(18.dp))
             Text(
-                text = nowTime.format(DateTimeFormatter.ofPattern("HH:mm")),
+                text = nowTime.format(ALARM_CLOCK_FORMATTER),
                 style = MaterialTheme.typography.displayLarge.copy(
                     fontSize = 72.sp,
                     fontWeight = FontWeight.Bold

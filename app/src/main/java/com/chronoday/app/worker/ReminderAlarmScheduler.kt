@@ -9,6 +9,7 @@ import com.chronoday.app.alarm.AlarmScheduler
 import com.chronoday.app.domain.model.NoteReminderType
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -22,6 +23,8 @@ import java.time.ZoneId
  * 3. 早安天气播报：每日按设定时分精准播报天气、降温与气象预警。
  */
 object ReminderAlarmScheduler {
+    private val schedulerScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     private const val REQ_ANNIVERSARY = 95001
     private const val REQ_NOTE = 95002
     private const val REQ_MORNING_WEATHER = 95003
@@ -37,7 +40,7 @@ object ReminderAlarmScheduler {
         forceNextDay: Boolean = false
     ) {
         val app = context.applicationContext as? ChronoDayApplication ?: return
-        CoroutineScope(Dispatchers.IO).launch {
+        schedulerScope.launch {
             val enabledItems = runCatching {
                 app.container.anniversaryRepository.getAllOnce().filter { it.reminderEnabled }
             }.getOrDefault(emptyList())
@@ -117,7 +120,7 @@ object ReminderAlarmScheduler {
 
     fun scheduleNextNoteReminder(context: Context, now: LocalDateTime = LocalDateTime.now()) {
         val app = context.applicationContext as? ChronoDayApplication ?: return
-        CoroutineScope(Dispatchers.IO).launch {
+        schedulerScope.launch {
             val notes = runCatching { app.container.noteRepository.getAllNotesOnce() }.getOrDefault(emptyList())
             val nextTrigger = computeNextNoteTrigger(notes, now)
             if (nextTrigger == null) {
@@ -170,7 +173,7 @@ object ReminderAlarmScheduler {
      */
     fun catchUpTodayAnniversaryIfMissed(context: Context) {
         val app = context.applicationContext as? ChronoDayApplication ?: return
-        CoroutineScope(Dispatchers.IO).launch {
+        schedulerScope.launch {
             val prefs = runCatching { app.container.preferencesRepository.getPreferencesOnce() }.getOrNull() ?: return@launch
             val items = runCatching { app.container.anniversaryRepository.getAllOnce() }.getOrDefault(emptyList())
             val now = LocalDateTime.now()

@@ -100,7 +100,10 @@ fun formatTemperature(tempC: Double, unit: TemperatureUnit, withUnit: Boolean = 
     return if (withUnit) "$rounded${unit.symbol}" else "$rounded°"
 }
 
+private val UPDATE_TIME_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
+
 fun formatUpdateTime(epochMs: Long): String {
-    val formatter = DateTimeFormatter.ofPattern("HH:mm").withZone(ZoneId.systemDefault())
-    return formatter.format(Instant.ofEpochMilli(epochMs))
+    return Instant.ofEpochMilli(epochMs)
+        .atZone(ZoneId.systemDefault())
+        .format(UPDATE_TIME_FORMATTER)
 }

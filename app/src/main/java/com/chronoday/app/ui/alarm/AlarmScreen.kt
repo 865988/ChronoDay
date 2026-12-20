@@ -450,8 +450,12 @@ private fun NextAlarmSummaryCard(soonest: AlarmDisplayItem?) {
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 if (soonest != null && soonest.nextTrigger != null) {
                     val trigger = soonest.nextTrigger
-                    val pattern = if (trigger.triggerDateTime.second != 0) "MM月dd日 HH:mm:ss" else "MM月dd日 HH:mm"
-                    val dateLabel = trigger.triggerDateTime.format(DateTimeFormatter.ofPattern(pattern))
+                    val formatter = if (trigger.triggerDateTime.second != 0) {
+                        NEXT_ALARM_DATE_HMS_FORMATTER
+                    } else {
+                        NEXT_ALARM_DATE_HM_FORMATTER
+                    }
+                    val dateLabel = trigger.triggerDateTime.format(formatter)
                     Text(
                         text = trigger.countdownText,
                         style = MaterialTheme.typography.titleMedium,
@@ -1168,6 +1172,9 @@ private fun openOemAutoStartSettings(context: android.content.Context) {
     }
     openAppDetailsSettings(context)
 }
+
+private val NEXT_ALARM_DATE_HM_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("MM月dd日 HH:mm")
+private val NEXT_ALARM_DATE_HMS_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("MM月dd日 HH:mm:ss")
 
 private fun openAppDetailsSettings(context: android.content.Context) {
     runCatching {

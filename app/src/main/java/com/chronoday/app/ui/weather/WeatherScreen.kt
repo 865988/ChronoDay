@@ -3400,12 +3400,14 @@ private fun WeatherTimeMachineSheet(
 }
 }
 
+private val DAILY_MONTH_DAY_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("MM/dd")
+
 private fun formatDailyDateLabel(dateIso: String, index: Int): String {
     if (index == 0) return "今天"
     if (index == 1) return "明天"
     return runCatching {
         val date = LocalDate.parse(dateIso)
-        date.format(DateTimeFormatter.ofPattern("MM/dd"))
+        date.format(DAILY_MONTH_DAY_FORMATTER)
     }.getOrElse { dateIso.takeLast(5) }
 }
 

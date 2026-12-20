@@ -225,10 +225,10 @@ class QWeatherDataSource(
         val resolvedDailyTs = if (needDaily && fetchedDailyList.isNotEmpty()) nowMs else moduleTs(prev?.dailyUpdatedAtMs ?: 0L)
 
         val airQuality: AirQuality? = if (!needAirCurrent) {
-            val cachedAir = prev?.airQuality
-            if (cachedAir != null && needAirDaily && airDailyV1 != null) {
-                val mappedDaily = mapAirQualityV1(null, airDailyV1)?.dailyForecast
-                if (!mappedDaily.isNullOrEmpty()) cachedAir.copy(dailyForecast = mappedDaily) else cachedAir
+            val cachedAir = prev.airQuality
+            if (needAirDaily && airDailyV1 != null) {
+                val mappedDaily = mapAirDailyV1(airDailyV1)
+                if (mappedDaily.isNotEmpty()) cachedAir.copy(dailyForecast = mappedDaily) else cachedAir
             } else {
                 cachedAir
             }
@@ -501,14 +501,8 @@ class QWeatherDataSource(
         }.getOrNull()?.takeIf { it.isNotBlank() }
     }
 
-    private fun mapAirQualityV1(
-        current: QWeatherAirV1Response?,
-        daily: QWeatherAirDailyV1Response?
-    ): AirQuality? {
-        if (current == null || current.indexes.isEmpty()) return null
-        val index = pickPreferredAirIndex(current.indexes) ?: return null
-        val pollutantMap = current.pollutants.associateBy { it.code.lowercase(Locale.US) }
-        val forecast = daily?.days.orEmpty().mapNotNull { day ->
+    private fun mapAirDailyV1(daily: QWeatherAirDailyV1Response?): List<AirQualityDaily> {
+        return daily?.days.orEmpty().mapNotNull { day ->
             val dayIdx = pickPreferredAirIndex(day.indexes) ?: return@mapNotNull null
             val dateIso = day.forecastStartTime.take(10).ifBlank { return@mapNotNull null }
             AirQualityDaily(
@@ -518,6 +512,16 @@ class QWeatherDataSource(
                 primary = dayIdx.primaryPollutant?.name?.takeIf { it.isNotBlank() }
             )
         }
+    }
+
+    private fun mapAirQualityV1(
+        current: QWeatherAirV1Response?,
+        daily: QWeatherAirDailyV1Response?
+    ): AirQuality? {
+        if (current == null || current.indexes.isEmpty()) return null
+        val index = pickPreferredAirIndex(current.indexes) ?: return null
+        val pollutantMap = current.pollutants.associateBy { it.code.lowercase(Locale.US) }
+        val forecast = mapAirDailyV1(daily)
         return AirQuality(
             aqi = index.aqi,
             category = index.category.ifBlank { "良" },
