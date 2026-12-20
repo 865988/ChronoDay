@@ -305,11 +305,21 @@ object AlarmScheduler {
 
     private fun scheduleExactReminderAt(context: Context, triggerAtMillis: Long, operation: PendingIntent) {
         val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+        val showIntent = PendingIntent.getActivity(
+            context,
+            90002,
+            MainActivity.createOpenTabIntent(context, "alarm"),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
         if (canScheduleExactAlarms(context)) {
             runCatching {
-                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, operation)
+                am.setAlarmClock(AlarmManager.AlarmClockInfo(triggerAtMillis, showIntent), operation)
             }.onFailure {
-                runCatching { am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, operation) }
+                runCatching {
+                    am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, operation)
+                }.onFailure {
+                    runCatching { am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, operation) }
+                }
             }
         } else {
             runCatching { am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, operation) }

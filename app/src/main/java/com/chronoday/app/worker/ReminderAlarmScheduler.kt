@@ -256,11 +256,26 @@ object ReminderAlarmScheduler {
             Intent(context, ReminderAlarmReceiver::class.java).apply { this.action = action },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+        val tabRoute = when (action) {
+            ReminderAlarmReceiver.ACTION_ANNIVERSARY_REMINDER -> "anniversary"
+            ReminderAlarmReceiver.ACTION_NOTE_REMINDER -> "notes"
+            else -> "weather"
+        }
+        val showIntent = PendingIntent.getActivity(
+            context,
+            requestCode + 1000,
+            com.chronoday.app.MainActivity.createOpenTabIntent(context, tabRoute),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
         if (AlarmScheduler.canScheduleExactAlarms(context)) {
             runCatching {
-                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pi)
+                am.setAlarmClock(AlarmManager.AlarmClockInfo(triggerAtMillis, showIntent), pi)
             }.onFailure {
-                runCatching { am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pi) }
+                runCatching {
+                    am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pi)
+                }.onFailure {
+                    runCatching { am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pi) }
+                }
             }
         } else {
             runCatching { am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pi) }
