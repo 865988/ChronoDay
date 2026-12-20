@@ -621,60 +621,7 @@ fun WeatherScreen(
                                 }
                             }
 
-                            // 10. 天气时光机入口卡片（和风天气支持近 10 天历史回顾）
-                            if (state.isQWeatherConfigured) {
-                                item {
-                                    Card(
-                                        onClick = viewModel::openTimeMachine,
-                                        modifier = Modifier.fillMaxWidth(),
-                                        shape = RoundedCornerShape(22.dp),
-                                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
-                                    ) {
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(16.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(40.dp)
-                                                    .clip(CircleShape)
-                                                    .background(MaterialTheme.colorScheme.primaryContainer),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                Icon(
-                                                    Icons.Rounded.History,
-                                                    contentDescription = null,
-                                                    tint = MaterialTheme.colorScheme.primary,
-                                                    modifier = Modifier.size(22.dp)
-                                                )
-                                            }
-                                            Spacer(Modifier.width(12.dp))
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(
-                                                    "天气时光机",
-                                                    style = MaterialTheme.typography.titleMedium,
-                                                    fontWeight = FontWeight.SemiBold
-                                                )
-                                                Text(
-                                                    "回溯过去 10 天逐小时气温、降水、月相与历史空气质量",
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
-                                            }
-                                            Text(
-                                                "查看 ›",
-                                                style = MaterialTheme.typography.labelLarge,
-                                                color = MaterialTheme.colorScheme.primary
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-
-                            // 11. 未配置和风 Key 时的可选升级提示
+                            // 10. 未配置和风 Key 时的可选升级提示
                             if (!state.isQWeatherConfigured) {
                                 item {
                                     Card(
@@ -1558,14 +1505,14 @@ private fun DailyForecastCard(
                     text = if (expanded && hasMoreThan7) "未来 ${daily.size} 天预报" else "未来 7 天预报",
                     style = MaterialTheme.typography.titleMedium
                 )
-                if (hasMoreThan7) {
+                if (hasMoreThan7 && expanded) {
                     Text(
-                        text = if (expanded) "收起" else "共 ${daily.size} 天",
+                        text = "收起",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
-                            .clickable { expanded = !expanded }
+                            .clickable { expanded = false }
                             .padding(horizontal = 8.dp, vertical = 4.dp)
                     )
                 }
@@ -1973,13 +1920,13 @@ private fun AstronomyCard(astronomy: AstronomyInfo) {
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(
-                                    Icons.Rounded.NightlightRound,
-                                    contentDescription = null,
-                                    tint = Color(0xFF6366F1),
-                                    modifier = Modifier.size(14.dp)
+                                MoonPhaseIcon(
+                                    moonPhase = phase,
+                                    litColor = Color(0xFF6366F1),
+                                    shadowColor = Color(0xFF6366F1).copy(alpha = 0.18f),
+                                    modifier = Modifier.size(15.dp)
                                 )
-                                Spacer(Modifier.width(4.dp))
+                                Spacer(Modifier.width(5.dp))
                                 Text(
                                     text = phase,
                                     style = MaterialTheme.typography.labelSmall,
@@ -2031,7 +1978,7 @@ private fun AstronomyCard(astronomy: AstronomyInfo) {
             if (hasMoon && moonState != null) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
 
-                // 月亮运行轨迹（与日出日落风格一致的冷月星辉渐变曲线）
+                // 月亮运行轨迹（与日出日落风格一致的冷月星辉渐变曲线 + 真实月相形态）
                 CelestialOrbitCanvas(
                     progress = moonState.dayProgress,
                     isAboveHorizon = moonState.isDaytime,
@@ -2045,6 +1992,7 @@ private fun AstronomyCard(astronomy: AstronomyInfo) {
                     setNodeColor = Color(0xFFA78BFA),
                     orbCoreColor = Color(0xFF6366F1),
                     orbHaloColor = Color(0xFF818CF8),
+                    moonPhase = astronomy.moonPhase ?: "满月",
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(98.dp)
@@ -2095,6 +2043,7 @@ private fun CelestialOrbitCanvas(
     setNodeColor: Color,
     orbCoreColor: Color,
     orbHaloColor: Color,
+    moonPhase: String? = null,
     modifier: Modifier = Modifier
 ) {
     Canvas(modifier = modifier) {
@@ -2219,7 +2168,7 @@ private fun CelestialOrbitCanvas(
         drawCircle(color = setNodeColor.copy(alpha = 0.28f), radius = 9f, center = Offset(setX, horizonY))
         drawCircle(color = setNodeColor, radius = 4.5f, center = Offset(setX, horizonY))
 
-        // 7. 当前位置多层呼吸光晕
+        // 7. 当前位置多层呼吸光晕（月亮模式绘制真实月相盈亏形态）
         val orbX = when {
             isAboveHorizon -> riseX + spanX * progress
             isBeforeRise -> riseX * 0.45f
@@ -2236,9 +2185,138 @@ private fun CelestialOrbitCanvas(
             radius = 13.5f * pulseScale,
             center = Offset(orbX, orbY)
         )
-        drawCircle(color = Color.White, radius = 8.5f, center = Offset(orbX, orbY))
-        drawCircle(color = orbCoreColor, radius = 6.5f, center = Offset(orbX, orbY))
+        if (moonPhase != null) {
+            drawMoonPhase(
+                center = Offset(orbX, orbY),
+                radius = 10.5f,
+                phaseFraction = resolveMoonPhaseFraction(moonPhase),
+                litColor = Color(0xFFFEF3C7),
+                shadowColor = Color(0xFF312E81),
+                rimColor = orbCoreColor.copy(alpha = 0.85f)
+            )
+        } else {
+            drawCircle(color = Color.White, radius = 8.5f, center = Offset(orbX, orbY))
+            drawCircle(color = orbCoreColor, radius = 6.5f, center = Offset(orbX, orbY))
+        }
     }
+}
+
+@Composable
+private fun MoonPhaseIcon(
+    moonPhase: String,
+    litColor: Color,
+    shadowColor: Color,
+    modifier: Modifier = Modifier
+) {
+    val phaseFraction = remember(moonPhase) { resolveMoonPhaseFraction(moonPhase) }
+    Canvas(modifier = modifier) {
+        val r = size.minDimension / 2f * 0.88f
+        drawMoonPhase(
+            center = Offset(size.width / 2f, size.height / 2f),
+            radius = r,
+            phaseFraction = phaseFraction,
+            litColor = litColor,
+            shadowColor = shadowColor,
+            rimColor = litColor.copy(alpha = 0.65f)
+        )
+    }
+}
+
+/**
+ * 将和风天气返回的月相中文/英文名称映射为北半球月相周期 [0f, 1f)：
+ * 0.0=新月, 0.125=蛾眉月, 0.25=上弦月, 0.375=盈凸月,
+ * 0.5=满月, 0.625=亏凸月, 0.75=下弦月, 0.875=残月
+ */
+private fun resolveMoonPhaseFraction(phaseName: String): Float {
+    val s = phaseName.trim().lowercase(java.util.Locale.US)
+    return when {
+        s.contains("新月") || s.contains("朔") || s.contains("new") -> 0.0f
+        s.contains("蛾眉") || s.contains("峨眉") || s.contains("waxing crescent") -> 0.125f
+        s.contains("上弦") || s.contains("first quarter") -> 0.25f
+        s.contains("盈凸") || s.contains("waxing gibbous") -> 0.375f
+        s.contains("满月") || s.contains("望") || s.contains("full") -> 0.5f
+        s.contains("亏凸") || s.contains("waning gibbous") -> 0.625f
+        s.contains("下弦") || s.contains("last quarter") || s.contains("third quarter") -> 0.75f
+        s.contains("残月") || s.contains("晦") || s.contains("waning crescent") -> 0.875f
+        else -> 0.375f
+    }
+}
+
+/**
+ * 基于球面光照投影的真实北半球月相绘制（支持新月/蛾眉月/上弦月/盈凸月/满月/亏凸月/下弦月/残月）。
+ */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawMoonPhase(
+    center: Offset,
+    radius: Float,
+    phaseFraction: Float,
+    litColor: Color,
+    shadowColor: Color,
+    rimColor: Color
+) {
+    val p = ((phaseFraction % 1f) + 1f) % 1f
+    // 暗面底盘
+    drawCircle(color = shadowColor, radius = radius, center = center)
+
+    val outerRect = androidx.compose.ui.geometry.Rect(
+        left = center.x - radius,
+        top = center.y - radius,
+        right = center.x + radius,
+        bottom = center.y + radius
+    )
+
+    when {
+        p < 0.03f || p > 0.97f -> {
+            // 新月：全暗，仅保留外环描边
+        }
+        kotlin.math.abs(p - 0.5f) < 0.03f -> {
+            // 满月：全亮
+            drawCircle(color = litColor, radius = radius, center = center)
+        }
+        else -> {
+            val k = cos(2.0 * PI * p).toFloat()
+            val rx = kotlin.math.abs(k) * radius
+            val path = androidx.compose.ui.graphics.Path()
+            val waxing = p < 0.5f // 北半球：盈月亮右侧，亏月亮左侧
+            if (waxing) {
+                path.arcTo(outerRect, startAngleDegrees = -90f, sweepAngleDegrees = 180f, forceMoveTo = true)
+                if (rx < 0.5f) {
+                    path.lineTo(center.x, center.y - radius)
+                } else {
+                    val innerRect = androidx.compose.ui.geometry.Rect(
+                        left = center.x - rx,
+                        top = center.y - radius,
+                        right = center.x + rx,
+                        bottom = center.y + radius
+                    )
+                    val sweep = if (k > 0f) -180f else 180f
+                    path.arcTo(innerRect, startAngleDegrees = 90f, sweepAngleDegrees = sweep, forceMoveTo = false)
+                }
+            } else {
+                path.arcTo(outerRect, startAngleDegrees = 90f, sweepAngleDegrees = 180f, forceMoveTo = true)
+                if (rx < 0.5f) {
+                    path.lineTo(center.x, center.y + radius)
+                } else {
+                    val innerRect = androidx.compose.ui.geometry.Rect(
+                        left = center.x - rx,
+                        top = center.y - radius,
+                        right = center.x + rx,
+                        bottom = center.y + radius
+                    )
+                    val sweep = if (k < 0f) 180f else -180f
+                    path.arcTo(innerRect, startAngleDegrees = -90f, sweepAngleDegrees = sweep, forceMoveTo = false)
+                }
+            }
+            path.close()
+            drawPath(path = path, color = litColor)
+        }
+    }
+
+    drawCircle(
+        color = rimColor,
+        radius = radius,
+        center = center,
+        style = Stroke(width = (radius * 0.14f).coerceAtLeast(1.2f))
+    )
 }
 
 @Composable
@@ -2367,9 +2445,6 @@ private fun MetricTile(
 @Composable
 private fun LifeIndicesGridCard(indices: List<LifeIndex>) {
     var selectedIndex by remember { mutableStateOf<LifeIndex?>(null) }
-    var expanded by remember { mutableStateOf(false) }
-    val hasMore = indices.size > 6
-    val visibleIndices = if (expanded && hasMore) indices else indices.take(6)
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -2378,8 +2453,8 @@ private fun LifeIndicesGridCard(indices: List<LifeIndex>) {
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("生活指数（${indices.size} 项）", style = MaterialTheme.typography.titleMedium)
-            visibleIndices.chunked(2).forEach { row ->
+            Text("生活指数", style = MaterialTheme.typography.titleMedium)
+            indices.chunked(2).forEach { row ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -2437,16 +2512,6 @@ private fun LifeIndicesGridCard(indices: List<LifeIndex>) {
                     }
                     if (row.size == 1) {
                         Spacer(Modifier.weight(1f))
-                    }
-                }
-            }
-            if (hasMore) {
-                Box(
-                    modifier = Modifier.fillMaxWidth(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    TextButton(onClick = { expanded = !expanded }) {
-                        Text(if (expanded) "收起至 6 项" else "展开全部 ${indices.size} 项生活指数")
                     }
                 }
             }
