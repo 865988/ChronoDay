@@ -7,6 +7,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -908,12 +909,39 @@ private fun MoonPhaseCalendarCard(
             val rowHeightDp = 56.dp
             val totalHeightDp = rowHeightDp * rowCount
 
-            // 单 Canvas 统一绘制整月 35~42 格月相网格，drawWithCache 缓存所有月相 Path，彻底消除卡顿
+            // 预热前后相邻月份缓存，确保左右滑动切换月份零延迟
+            androidx.compose.runtime.LaunchedEffect(displayedMonth) {
+                withContext(Dispatchers.Default) {
+                    val todayRef = LocalDate.now()
+                    AstronomyCalendarCache.getOrComputeMonthRows(displayedMonth.minusMonths(1), todayRef)
+                    AstronomyCalendarCache.getOrComputeMonthRows(displayedMonth.plusMonths(1), todayRef)
+                }
+            }
+
+            // 单 Canvas 统一绘制整月 35~42 格月相网格，支持点击选日与左右滑动切换月份
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(totalHeightDp)
                     .graphicsLayer { alpha = gridAlpha }
+                    .pointerInput(displayedMonth) {
+                        val thresholdPx = 42.dp.toPx()
+                        var totalDragX = 0f
+                        detectHorizontalDragGestures(
+                            onDragStart = { totalDragX = 0f },
+                            onDragCancel = { totalDragX = 0f },
+                            onDragEnd = {
+                                when {
+                                    totalDragX < -thresholdPx -> onNextMonth()
+                                    totalDragX > thresholdPx -> onPrevMonth()
+                                }
+                                totalDragX = 0f
+                            },
+                            onHorizontalDrag = { _, dragAmount ->
+                                totalDragX += dragAmount
+                            }
+                        )
+                    }
                     .pointerInput(rows) {
                         if (rows.isEmpty()) return@pointerInput
                         detectTapGestures { offset ->

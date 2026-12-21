@@ -5,6 +5,7 @@ import android.graphics.Typeface
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -61,6 +62,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -272,11 +274,22 @@ fun WeatherTimeMachineScreen(
                     }
                     else -> {
                         if (data != null) {
+                            val currentIdx = past10Days.indexOf(targetDate)
                             TimeMachineDayContent(
                                 date = targetDate,
                                 data = data,
                                 todayAvgTempC = todayAvgTempC,
-                                unit = unit
+                                unit = unit,
+                                onSwipeToEarlierDay = {
+                                    if (currentIdx in 0 until past10Days.lastIndex) {
+                                        viewModel.selectHistoryDate(past10Days[currentIdx + 1])
+                                    }
+                                },
+                                onSwipeToNewerDay = {
+                                    if (currentIdx > 0) {
+                                        viewModel.selectHistoryDate(past10Days[currentIdx - 1])
+                                    }
+                                }
                             )
                         }
                     }
@@ -291,7 +304,9 @@ private fun TimeMachineDayContent(
     date: LocalDate,
     data: HistoricalDayWeather,
     todayAvgTempC: Double?,
-    unit: TemperatureUnit
+    unit: TemperatureUnit,
+    onSwipeToEarlierDay: () -> Unit,
+    onSwipeToNewerDay: () -> Unit
 ) {
     var selectedHourIndex by remember(data.dateIso) { mutableStateOf<Int?>(null) }
 
@@ -300,13 +315,15 @@ private fun TimeMachineDayContent(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // 1. 当日核心气温、与今日温差对比、以及气象/月相指标摘要卡片
+        // 1. 当日核心气温、与今日温差对比、以及气象/月相指标摘要卡片（支持左右滑动切换日期）
         item(key = "summary_${data.dateIso}") {
             HistoricalSummaryCard(
                 date = date,
                 data = data,
                 todayAvgTempC = todayAvgTempC,
-                unit = unit
+                unit = unit,
+                onSwipeToEarlierDay = onSwipeToEarlierDay,
+                onSwipeToNewerDay = onSwipeToNewerDay
             )
         }
 
@@ -352,7 +369,9 @@ private fun HistoricalSummaryCard(
     date: LocalDate,
     data: HistoricalDayWeather,
     todayAvgTempC: Double?,
-    unit: TemperatureUnit
+    unit: TemperatureUnit,
+    onSwipeToEarlierDay: () -> Unit,
+    onSwipeToNewerDay: () -> Unit
 ) {
     val dayPhaseFraction = remember(date) { computeDailyMoonPhaseFraction(date) }
     val diffLabel = remember(data.tempMinC, data.tempMaxC, todayAvgTempC, unit) {
@@ -371,7 +390,26 @@ private fun HistoricalSummaryCard(
     }
 
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .pointerInput(date) {
+                val thresholdPx = 42.dp.toPx()
+                var totalDragX = 0f
+                detectHorizontalDragGestures(
+                    onDragStart = { totalDragX = 0f },
+                    onDragCancel = { totalDragX = 0f },
+                    onDragEnd = {
+                        when {
+                            totalDragX < -thresholdPx -> onSwipeToEarlierDay()
+                            totalDragX > thresholdPx -> onSwipeToNewerDay()
+                        }
+                        totalDragX = 0f
+                    },
+                    onHorizontalDrag = { _, dragAmount ->
+                        totalDragX += dragAmount
+                    }
+                )
+            },
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
