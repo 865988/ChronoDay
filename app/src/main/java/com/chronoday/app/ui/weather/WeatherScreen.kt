@@ -1156,19 +1156,38 @@ private fun HourlyForecastCard(
 ) {
     val previewHourly = hourly.take(5)
     val previewTemps = previewHourly.map { it.tempC }
+    var selectedHourIndex by remember { mutableStateOf<Int?>(null) }
 
     Card(
-        onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
-            Text(
-                text = "逐小时预报",
-                style = MaterialTheme.typography.titleMedium
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "逐小时预报",
+                    style = MaterialTheme.typography.titleMedium
+                )
+                Surface(
+                    onClick = onClick,
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
+                    shape = RoundedCornerShape(50)
+                ) {
+                    Text(
+                        text = if (hourly.size > 24) "72h" else "24h",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                    )
+                }
+            }
 
             // 5 小时温度趋势折线图（节点与下方 5 列对齐）
             if (previewTemps.size >= 2) {
@@ -1187,7 +1206,7 @@ private fun HourlyForecastCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                previewHourly.forEach { item ->
+                previewHourly.forEachIndexed { idx, item ->
                     val isDay = isHourlySlotDaytime(item.displayHour, sunrise, sunset)
                     val windText = buildString {
                         if (item.windDir.isNotBlank()) append(item.windDir.take(2))
@@ -1201,6 +1220,7 @@ private fun HourlyForecastCard(
                     }
 
                     Surface(
+                        onClick = { selectedHourIndex = idx },
                         modifier = Modifier.weight(1f),
                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
                         shape = RoundedCornerShape(14.dp)
@@ -1250,6 +1270,19 @@ private fun HourlyForecastCard(
                     }
                 }
             }
+        }
+    }
+
+    selectedHourIndex?.let { activeIdx ->
+        if (activeIdx in hourly.indices) {
+            HourlyWeatherDetailDialog(
+                hourly = hourly,
+                initialIndex = activeIdx,
+                unit = unit,
+                sunrise = sunrise,
+                sunset = sunset,
+                onDismiss = { selectedHourIndex = null }
+            )
         }
     }
 }

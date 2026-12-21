@@ -4,6 +4,8 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
+import android.graphics.Paint
+import android.graphics.Typeface
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.horizontalScroll
@@ -25,18 +27,27 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Air
+import androidx.compose.material.icons.rounded.ChevronLeft
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Grain
+import androidx.compose.material.icons.rounded.Umbrella
+import androidx.compose.material.icons.rounded.WaterDrop
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,7 +57,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -58,14 +73,14 @@ import com.chronoday.app.ui.components.formatTemperature
 import com.chronoday.app.ui.components.isHourlySlotDaytime
 import com.chronoday.app.ui.components.toIcon
 import com.chronoday.app.ui.components.toIconTint
+import kotlinx.coroutines.launch
 import java.time.LocalDate
+import kotlin.math.roundToInt
 
-private enum class HourlyDayRange(val label: String) {
-    TODAY("今天"),
-    TOMORROW("明天"),
-    DAY_AFTER("后天"),
-    THREE_DAYS("三天")
-}
+private data class DayAnchor(
+    val label: String,
+    val startIndex: Int
+)
 
 @Composable
 fun HourlyForecastDetailScreen(
@@ -94,45 +109,52 @@ fun HourlyForecastDetailScreen(
     val tomorrowIso = remember(today) { today.plusDays(1).toString() }
     val dayAfterIso = remember(today) { today.plusDays(2).toString() }
 
-    val todayItems = remember(hourly, todayIso) {
-        val exact = hourly.filter { it.timeIso.take(10) == todayIso }
-        if (exact.size >= 2) exact else hourly.take(24)
-    }
-    val tomorrowItems = remember(hourly, tomorrowIso) {
-        hourly.filter { it.timeIso.take(10) == tomorrowIso }
-    }
-    val dayAfterItems = remember(hourly, dayAfterIso) {
-        hourly.filter { it.timeIso.take(10) == dayAfterIso }
-    }
-
-    val availableRanges = remember(todayItems, tomorrowItems, dayAfterItems, hourly) {
+    // 72h 连续长轴 + 今天 / 明天 / 后天 纯定位锚点
+    val anchors = remember(hourly, todayIso, tomorrowIso, dayAfterIso) {
         buildList {
-            add(HourlyDayRange.TODAY)
-            if (tomorrowItems.isNotEmpty()) add(HourlyDayRange.TOMORROW)
-            if (dayAfterItems.isNotEmpty()) add(HourlyDayRange.DAY_AFTER)
-            if (hourly.size > 24) add(HourlyDayRange.THREE_DAYS)
+            if (hourly.isNotEmpty()) {
+                add(DayAnchor("今天", 0))
+            }
+            val tomorrowIdx = hourly.indexOfFirst { it.timeIso.take(10) == tomorrowIso }
+            if (tomorrowIdx > 0) {
+                add(DayAnchor("明天", tomorrowIdx))
+            }
+            val dayAfterIdx = hourly.indexOfFirst { it.timeIso.take(10) == dayAfterIso }
+            if (dayAfterIdx > 0) {
+                add(DayAnchor("后天", dayAfterIdx))
+            }
         }
     }
 
-    var selectedRange by remember { mutableStateOf(HourlyDayRange.TODAY) }
-    val activeRange = if (selectedRange in availableRanges) selectedRange else HourlyDayRange.TODAY
+    val itemWidth = 76.dp
+    val itemSpacing = 10.dp
+    val density = LocalDensity.current
+    val itemStepPx = remember(density) { with(density) { (itemWidth + itemSpacing).toPx() } }
 
-    val displayHourly: List<HourlyWeather> = remember(activeRange, todayItems, tomorrowItems, dayAfterItems, hourly) {
-        when (activeRange) {
-            HourlyDayRange.TODAY -> todayItems
-            HourlyDayRange.TOMORROW -> tomorrowItems.ifEmpty { todayItems }
-            HourlyDayRange.DAY_AFTER -> dayAfterItems.ifEmpty { todayItems }
-            HourlyDayRange.THREE_DAYS -> hourly
-        }
-    }
-
-    val minT = displayHourly.minOfOrNull { it.tempC } ?: 0.0
-    val maxT = displayHourly.maxOfOrNull { it.tempC } ?: 0.0
     val horizontalScrollState = rememberScrollState()
+    val scope = rememberCoroutineScope()
 
-    LaunchedEffect(activeRange) {
-        horizontalScrollState.animateScrollTo(0)
+    // 随横向滚动自动高亮当前所在的日期锚点
+    val activeAnchorIndex by remember(anchors, itemStepPx) {
+        derivedStateOf {
+            if (anchors.isEmpty()) return@derivedStateOf 0
+            val currentHourIdx = ((horizontalScrollState.value + itemStepPx * 0.45f) / itemStepPx)
+                .toInt()
+                .coerceAtLeast(0)
+            var matched = 0
+            for (i in anchors.indices) {
+                if (currentHourIdx >= anchors[i].startIndex) {
+                    matched = i
+                }
+            }
+            matched
+        }
     }
+
+    var selectedDetailIndex by remember { mutableStateOf<Int?>(null) }
+
+    val minT = hourly.minOfOrNull { it.tempC } ?: 0.0
+    val maxT = hourly.maxOfOrNull { it.tempC } ?: 0.0
 
     Scaffold(
         contentWindowInsets = WindowInsets.safeDrawing,
@@ -144,11 +166,11 @@ fun HourlyForecastDetailScreen(
                 .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
         ) {
-            // 顶部紧凑横屏导航栏 + 今天/明天/后天/三天 快捷切换
+            // 顶部紧凑横屏导航栏 + 今天/明天/后天 联动定位锚点
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
@@ -164,14 +186,14 @@ fun HourlyForecastDetailScreen(
                     }
                     Column {
                         Text(
-                            text = "${activeRange.label}逐小时预报",
+                            text = if (hourly.size > 24) "${hourly.size} 小时逐小时预报" else "逐小时预报",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
-                        if (displayHourly.isNotEmpty()) {
+                        if (hourly.isNotEmpty()) {
                             Text(
-                                text = "气温范围 ${formatTemperature(minT, unit)} ~ ${formatTemperature(maxT, unit)} · 共 ${displayHourly.size} 小时",
+                                text = "气温范围 ${formatTemperature(minT, unit)} ~ ${formatTemperature(maxT, unit)}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -183,10 +205,15 @@ fun HourlyForecastDetailScreen(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    availableRanges.forEach { range ->
-                        val selected = range == activeRange
+                    anchors.forEachIndexed { idx, anchor ->
+                        val selected = idx == activeAnchorIndex
                         Surface(
-                            onClick = { selectedRange = range },
+                            onClick = {
+                                val targetPx = (anchor.startIndex * itemStepPx).roundToInt()
+                                scope.launch {
+                                    horizontalScrollState.animateScrollTo(targetPx)
+                                }
+                            },
                             color = if (selected) {
                                 MaterialTheme.colorScheme.primary
                             } else {
@@ -199,7 +226,7 @@ fun HourlyForecastDetailScreen(
                             )
                         ) {
                             Text(
-                                text = range.label,
+                                text = anchor.label,
                                 style = MaterialTheme.typography.labelMedium,
                                 color = if (selected) {
                                     MaterialTheme.colorScheme.onPrimary
@@ -214,7 +241,7 @@ fun HourlyForecastDetailScreen(
                 }
             }
 
-            if (displayHourly.isEmpty()) {
+            if (hourly.isEmpty()) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -228,46 +255,44 @@ fun HourlyForecastDetailScreen(
                     )
                 }
             } else {
-                val itemWidth = 76.dp
-                val itemSpacing = 10.dp
-                val totalRowWidth = itemWidth * displayHourly.size +
-                    itemSpacing * (displayHourly.size - 1).coerceAtLeast(0)
+                val totalRowWidth = itemWidth * hourly.size +
+                    itemSpacing * (hourly.size - 1).coerceAtLeast(0)
 
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(4.dp))
 
-                // 温度曲线 + 逐小时卡片整体联动横向滚动，节点与卡片严格居中对齐
+                // 温度曲线（带圆点上方温度小字）+ 逐小时卡片整体联动横向滚动
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalScroll(horizontalScrollState)
-                        .padding(horizontal = 20.dp, vertical = 6.dp)
+                        .padding(horizontal = 20.dp, vertical = 4.dp)
                 ) {
-                    if (displayHourly.size >= 2) {
+                    if (hourly.size >= 2) {
                         Surface(
                             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
                             shape = RoundedCornerShape(16.dp),
                             modifier = Modifier.width(totalRowWidth)
                         ) {
                             SyncedHourlyTempCurveCanvas(
-                                temps = displayHourly.map { it.tempC },
+                                temps = hourly.map { it.tempC },
+                                tempLabels = hourly.map { formatTemperature(it.tempC, unit) },
                                 itemWidth = itemWidth,
                                 itemSpacing = itemSpacing,
                                 modifier = Modifier
                                     .width(totalRowWidth)
-                                    .height(74.dp)
-                                    .padding(vertical = 10.dp)
+                                    .height(92.dp)
+                                    .padding(vertical = 8.dp)
                             )
                         }
-                        Spacer(Modifier.height(12.dp))
+                        Spacer(Modifier.height(10.dp))
                     }
 
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(itemSpacing)
                     ) {
-                        displayHourly.forEach { item ->
+                        hourly.forEachIndexed { idx, item ->
                             val itemDate = item.timeIso.take(10)
                             val dayTag = if (
-                                activeRange == HourlyDayRange.THREE_DAYS &&
                                 itemDate.length == 10 &&
                                 itemDate != todayIso &&
                                 item.displayHour == "00:00"
@@ -293,6 +318,7 @@ fun HourlyForecastDetailScreen(
                             }
 
                             Surface(
+                                onClick = { selectedDetailIndex = idx },
                                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
                                 shape = RoundedCornerShape(16.dp)
                             ) {
@@ -360,11 +386,210 @@ fun HourlyForecastDetailScreen(
             }
         }
     }
+
+    selectedDetailIndex?.let { activeIdx ->
+        if (activeIdx in hourly.indices) {
+            HourlyWeatherDetailDialog(
+                hourly = hourly,
+                initialIndex = activeIdx,
+                unit = unit,
+                sunrise = sunrise,
+                sunset = sunset,
+                onDismiss = { selectedDetailIndex = null }
+            )
+        }
+    }
+}
+
+@Composable
+internal fun HourlyWeatherDetailDialog(
+    hourly: List<HourlyWeather>,
+    initialIndex: Int,
+    unit: TemperatureUnit,
+    sunrise: String? = null,
+    sunset: String? = null,
+    onDismiss: () -> Unit
+) {
+    var index by remember(initialIndex, hourly) {
+        mutableStateOf(initialIndex.coerceIn(0, (hourly.size - 1).coerceAtLeast(0)))
+    }
+    val item = hourly.getOrNull(index) ?: return
+    val isDay = isHourlySlotDaytime(item.displayHour, sunrise, sunset)
+    val todayIso = remember { LocalDate.now().toString() }
+    val tomorrowIso = remember { LocalDate.now().plusDays(1).toString() }
+    val dayAfterIso = remember { LocalDate.now().plusDays(2).toString() }
+
+    val datePrefix = when (val d = item.timeIso.take(10)) {
+        todayIso -> "今天"
+        tomorrowIso -> "明天"
+        dayAfterIso -> "后天"
+        else -> if (d.length == 10) d.substring(5).replace('-', '/') else ""
+    }
+    val windDisplay = buildString {
+        if (item.windDir.isNotBlank()) append(item.windDir)
+        if (item.windScale.isNotBlank()) {
+            if (isNotEmpty()) append(" ")
+            append("${item.windScale}级")
+        }
+    }.ifBlank { "--" }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("关闭")
+            }
+        },
+        title = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "$datePrefix ${item.displayHour}".trim(),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = { if (index > 0) index-- },
+                        enabled = index > 0,
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(Icons.Rounded.ChevronLeft, contentDescription = "上一小时")
+                    }
+                    IconButton(
+                        onClick = { if (index < hourly.lastIndex) index++ },
+                        enabled = index < hourly.lastIndex,
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(Icons.Rounded.ChevronRight, contentDescription = "下一小时")
+                    }
+                }
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                        shape = RoundedCornerShape(16.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(12.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = item.condition.toIcon(isDay),
+                                contentDescription = item.conditionText,
+                                tint = item.condition.toIconTint(isDay),
+                                modifier = Modifier.size(34.dp)
+                            )
+                        }
+                    }
+                    Column {
+                        Text(
+                            text = formatTemperature(item.tempC, unit),
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = item.conditionText.ifBlank { if (isDay) "晴朗" else "晴夜" },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    HourlyMetricBox(
+                        icon = Icons.Rounded.Umbrella,
+                        label = "降水概率",
+                        value = "${item.precipProbability ?: 0}%",
+                        modifier = Modifier.weight(1f)
+                    )
+                    HourlyMetricBox(
+                        icon = Icons.Rounded.Grain,
+                        label = "降水量",
+                        value = "${item.precipMm ?: 0.0} mm",
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    HourlyMetricBox(
+                        icon = Icons.Rounded.WaterDrop,
+                        label = "相对湿度",
+                        value = item.humidityPercent?.let { "$it%" } ?: "--",
+                        modifier = Modifier.weight(1f)
+                    )
+                    HourlyMetricBox(
+                        icon = Icons.Rounded.Air,
+                        label = "风向风力",
+                        value = windDisplay,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
+    )
+}
+
+@Composable
+private fun HourlyMetricBox(
+    icon: ImageVector,
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier,
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+        shape = RoundedCornerShape(12.dp)
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(14.dp)
+                )
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Spacer(Modifier.height(3.dp))
+            Text(
+                text = value,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
 }
 
 @Composable
 private fun SyncedHourlyTempCurveCanvas(
     temps: List<Double>,
+    tempLabels: List<String>,
     itemWidth: Dp,
     itemSpacing: Dp,
     modifier: Modifier = Modifier
@@ -373,16 +598,27 @@ private fun SyncedHourlyTempCurveCanvas(
     val lineColor = MaterialTheme.colorScheme.primary
     val fillStart = lineColor.copy(alpha = 0.24f)
     val dotCenter = MaterialTheme.colorScheme.surface
+    val labelColor = MaterialTheme.colorScheme.onSurface.toArgb()
+    val density = LocalDensity.current
+    val textPaint = remember(labelColor, density) {
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = labelColor
+            textAlign = Paint.Align.CENTER
+            textSize = with(density) { 10.5.dp.toPx() }
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
+    }
 
     Canvas(modifier = modifier) {
         val minT = temps.min()
         val maxT = temps.max()
         val span = (maxT - minT).coerceAtLeast(1.0)
-        val topPad = 6.dp.toPx()
+        val topPad = 20.dp.toPx()
         val bottomPad = 6.dp.toPx()
         val usableH = (size.height - topPad - bottomPad).coerceAtLeast(1f)
         val itemWidthPx = itemWidth.toPx()
         val spacingPx = itemSpacing.toPx()
+        val labelOffsetY = 7.dp.toPx()
 
         val points = temps.mapIndexed { idx, temp ->
             val x = idx * (itemWidthPx + spacingPx) + itemWidthPx * 0.5f
@@ -421,9 +657,18 @@ private fun SyncedHourlyTempCurveCanvas(
             color = lineColor,
             style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round)
         )
-        points.forEach { pt ->
+        points.forEachIndexed { idx, pt ->
             drawCircle(color = lineColor, radius = 3.8.dp.toPx(), center = pt)
             drawCircle(color = dotCenter, radius = 1.8.dp.toPx(), center = pt)
+            val label = tempLabels.getOrNull(idx)
+            if (!label.isNullOrBlank()) {
+                drawContext.canvas.nativeCanvas.drawText(
+                    label,
+                    pt.x,
+                    pt.y - labelOffsetY,
+                    textPaint
+                )
+            }
         }
     }
 }

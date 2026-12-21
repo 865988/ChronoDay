@@ -1,7 +1,6 @@
 package com.chronoday.app.ui.weather
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -9,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -19,9 +19,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.ChevronLeft
@@ -43,14 +42,17 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -63,18 +65,32 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.chronoday.app.domain.calendar.LunarCalendarEngine
 import com.chronoday.app.domain.model.AstronomyInfo
 import com.chronoday.app.ui.components.CleanMoonPhaseIcon
+import com.chronoday.app.ui.components.buildCleanMoonLitPath
 import com.chronoday.app.ui.components.computeDailyMoonPhaseFraction
 import com.chronoday.app.ui.components.computeMoonAgeDays
 import com.chronoday.app.ui.components.computeMoonIlluminationPercent
 import com.chronoday.app.ui.components.computeNextTargetMoonPhase
-import com.chronoday.app.ui.components.drawCleanMoonPhaseBrush
 import com.chronoday.app.ui.components.resolveChineseMoonPhaseName
 import com.nlf.calendar.Solar
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 import java.util.Locale
+
+@Immutable
+private data class MoonCalendarCell(
+    val date: LocalDate,
+    val dayOfMonthText: String,
+    val shortLabel: String,
+    val isHighlightLabel: Boolean,
+    val isCurrentMonth: Boolean,
+    val isToday: Boolean,
+    val phaseFraction: Float
+)
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -121,12 +137,20 @@ fun AstronomyDetailScreen(
         val lunar = Solar.fromYmd(selectedDate.year, selectedDate.monthValue, selectedDate.dayOfMonth).lunar
         "${lunar.yearInGanZhi}年(${lunar.yearShengXiao}) · ${lunar.monthInGanZhi}月 · ${lunar.dayInGanZhi}日"
     }
+    // O(1) 直接从 cn.6tail:lunar 读取当前/下一个节气，避免逐日循环阻塞主线程
     val nextSolarTerm = remember(selectedDate) {
-        findNextSolarTerm(lunarEngine, selectedDate)
+        findNextSolarTermFast(selectedDate)
     }
 
-    val monthGrid = remember(displayedMonth, today) {
-        lunarEngine.getMonthGrid(displayedMonth.year, displayedMonth.monthValue, today)
+    // 异步在后台线程预计算整月轻量月相网格，彻底消除进入页面与滚动时的掉帧
+    val monthRows by produceState<List<List<MoonCalendarCell>>>(
+        initialValue = emptyList(),
+        key1 = displayedMonth,
+        key2 = today
+    ) {
+        value = withContext(Dispatchers.Default) {
+            buildLightweightMoonMonthRows(displayedMonth, today)
+        }
     }
 
     Scaffold(
@@ -173,61 +197,70 @@ fun AstronomyDetailScreen(
             )
         }
     ) { innerPadding ->
-        Column(
+        LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .padding(innerPadding),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             // 模块 1：大月相视觉与核心参数
-            MoonHeroCard(
-                phaseFraction = selectedPhaseFraction,
-                phaseName = moonPhaseLabel,
-                moonAgeDays = moonAgeDays,
-                illuminationPercent = illuminationPercent,
-                nextFullMoon = nextFullMoon,
-                nextNewMoon = nextNewMoon
-            )
-
-            // 模块 2：当日公农历与节气信息
-            CalendarLunarDetailCard(
-                selectedDate = selectedDate,
-                isToday = selectedDate == today,
-                weekDayText = selectedDayInfo.weekDayText,
-                lunarMonthDayText = selectedDayInfo.lunarMonthDayText,
-                ganZhiDetail = ganZhiDetail,
-                solarTerm = selectedDayInfo.solarTerm,
-                festivals = selectedDayInfo.festivals,
-                nextSolarTerm = nextSolarTerm
-            )
-
-            // 模块 3：光照与黄金/蓝调时刻
-            if (astronomy != null) {
-                LightAndGoldenHourCard(
-                    astronomy = astronomy,
-                    isToday = selectedDate == today
+            item(key = "moon_hero") {
+                MoonHeroCard(
+                    phaseFraction = selectedPhaseFraction,
+                    phaseName = moonPhaseLabel,
+                    moonAgeDays = moonAgeDays,
+                    illuminationPercent = illuminationPercent,
+                    nextFullMoon = nextFullMoon,
+                    nextNewMoon = nextNewMoon
                 )
             }
 
-            // 模块 4：可点选的当月月相日历
-            MoonPhaseCalendarCard(
-                displayedMonth = displayedMonth,
-                selectedDate = selectedDate,
-                monthDays = monthGrid.days,
-                onPrevMonth = { displayedMonth = displayedMonth.minusMonths(1) },
-                onNextMonth = { displayedMonth = displayedMonth.plusMonths(1) },
-                onSelectDate = { date ->
-                    selectedDate = date
-                    val ym = YearMonth.from(date)
-                    if (ym != displayedMonth) {
-                        displayedMonth = ym
-                    }
-                }
-            )
+            // 模块 2：当日公农历与节气信息
+            item(key = "calendar_lunar") {
+                CalendarLunarDetailCard(
+                    selectedDate = selectedDate,
+                    isToday = selectedDate == today,
+                    weekDayText = selectedDayInfo.weekDayText,
+                    lunarMonthDayText = selectedDayInfo.lunarMonthDayText,
+                    ganZhiDetail = ganZhiDetail,
+                    solarTerm = selectedDayInfo.solarTerm,
+                    festivals = selectedDayInfo.festivals,
+                    nextSolarTerm = nextSolarTerm
+                )
+            }
 
-            Spacer(Modifier.height(16.dp))
+            // 模块 3：光照与黄金/蓝调时刻
+            if (astronomy != null) {
+                item(key = "light_golden") {
+                    LightAndGoldenHourCard(
+                        astronomy = astronomy,
+                        isToday = selectedDate == today
+                    )
+                }
+            }
+
+            // 模块 4：可点选的当月月相日历
+            item(key = "moon_calendar") {
+                MoonPhaseCalendarCard(
+                    displayedMonth = displayedMonth,
+                    selectedDate = selectedDate,
+                    rows = monthRows,
+                    onPrevMonth = { displayedMonth = displayedMonth.minusMonths(1) },
+                    onNextMonth = { displayedMonth = displayedMonth.plusMonths(1) },
+                    onSelectDate = { date ->
+                        selectedDate = date
+                        val ym = YearMonth.from(date)
+                        if (ym != displayedMonth) {
+                            displayedMonth = ym
+                        }
+                    }
+                )
+            }
+
+            item(key = "bottom_spacer") {
+                Spacer(Modifier.height(16.dp))
+            }
         }
     }
 }
@@ -242,9 +275,11 @@ private fun MoonHeroCard(
     nextNewMoon: Pair<LocalDate, Long>
 ) {
     val dateFmt = remember { DateTimeFormatter.ofPattern("M月d日") }
-    val bgBrush = Brush.verticalGradient(
-        colors = listOf(Color(0xFF0F172A), Color(0xFF1E1B4B), Color(0xFF1E293B))
-    )
+    val bgBrush = remember {
+        Brush.verticalGradient(
+            colors = listOf(Color(0xFF0F172A), Color(0xFF1E1B4B), Color(0xFF1E293B))
+        )
+    }
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -259,15 +294,12 @@ private fun MoonHeroCard(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Box(
-                modifier = Modifier.size(116.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val center = Offset(size.width / 2f, size.height / 2f)
-                    val moonR = size.minDimension * 0.36f
-                    // 柔蓝月晕
-                    drawCircle(
-                        brush = Brush.radialGradient(
+                modifier = Modifier
+                    .size(116.dp)
+                    .drawWithCache {
+                        val center = Offset(size.width / 2f, size.height / 2f)
+                        val moonR = size.minDimension * 0.36f
+                        val haloBrush = Brush.radialGradient(
                             colors = listOf(
                                 Color(0xFFBFDBFE).copy(alpha = 0.28f),
                                 Color(0xFF818CF8).copy(alpha = 0.10f),
@@ -275,23 +307,24 @@ private fun MoonHeroCard(
                             ),
                             center = center,
                             radius = moonR * 1.65f
-                        ),
-                        radius = moonR * 1.65f,
-                        center = center
-                    )
-                    drawCleanMoonPhaseBrush(
-                        center = center,
-                        radius = moonR,
-                        phaseFraction = phaseFraction,
-                        litBrush = Brush.linearGradient(
+                        )
+                        val litBrush = Brush.linearGradient(
                             colors = listOf(Color(0xFFFFFBEB), Color(0xFFFDE68A), Color(0xFFCBD5E1)),
                             start = Offset(center.x - moonR, center.y - moonR),
                             end = Offset(center.x + moonR, center.y + moonR)
-                        ),
-                        newMoonDiscColor = Color(0xFF94A3B8).copy(alpha = 0.36f)
-                    )
-                }
-            }
+                        )
+                        val litPath = buildCleanMoonLitPath(center, moonR, phaseFraction)
+                        val newMoonColor = Color(0xFF94A3B8).copy(alpha = 0.36f)
+                        onDrawBehind {
+                            drawCircle(brush = haloBrush, radius = moonR * 1.65f, center = center)
+                            if (litPath == null) {
+                                drawCircle(color = newMoonColor, radius = moonR, center = center)
+                            } else {
+                                drawPath(path = litPath, brush = litBrush)
+                            }
+                        }
+                    }
+            )
 
             Spacer(Modifier.height(6.dp))
             Text(
@@ -523,7 +556,6 @@ private fun LightAndGoldenHourCard(
                 }
             }
 
-            // 日出 / 日落 / 月出 / 月落
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween
@@ -580,10 +612,10 @@ private fun LightAndGoldenHourCard(
 
             if (riseTime != null && setTime != null) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
-                val morningBlue = "${riseTime.minusMinutes(30).format(fmt)} - ${riseTime.format(fmt)}"
-                val morningGold = "${riseTime.format(fmt)} - ${riseTime.plusMinutes(40).format(fmt)}"
-                val eveningGold = "${setTime.minusMinutes(40).format(fmt)} - ${setTime.format(fmt)}"
-                val eveningBlue = "${setTime.format(fmt)} - ${setTime.plusMinutes(30).format(fmt)}"
+                val morningBlue = remember(riseTime) { "${riseTime.minusMinutes(30).format(fmt)} - ${riseTime.format(fmt)}" }
+                val morningGold = remember(riseTime) { "${riseTime.format(fmt)} - ${riseTime.plusMinutes(40).format(fmt)}" }
+                val eveningGold = remember(setTime) { "${setTime.minusMinutes(40).format(fmt)} - ${setTime.format(fmt)}" }
+                val eveningBlue = remember(setTime) { "${setTime.format(fmt)} - ${setTime.plusMinutes(30).format(fmt)}" }
 
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(
@@ -684,20 +716,12 @@ private fun PhotographySlotTile(
 private fun MoonPhaseCalendarCard(
     displayedMonth: YearMonth,
     selectedDate: LocalDate,
-    monthDays: List<com.chronoday.app.domain.model.CalendarDayInfo>,
+    rows: List<List<MoonCalendarCell>>,
     onPrevMonth: () -> Unit,
     onNextMonth: () -> Unit,
     onSelectDate: (LocalDate) -> Unit
 ) {
-    val weekHeaders = listOf("一", "二", "三", "四", "五", "六", "日")
-    val rows = remember(monthDays) {
-        val chunked = monthDays.chunked(7)
-        if (chunked.size == 6 && chunked.last().none { it.isCurrentMonth }) {
-            chunked.dropLast(1)
-        } else {
-            chunked
-        }
-    }
+    val weekHeaders = remember { listOf("一", "二", "三", "四", "五", "六", "日") }
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -747,73 +771,128 @@ private fun MoonPhaseCalendarCard(
                 }
             }
 
-            rows.forEach { week ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    week.forEach { day ->
-                        val isSelected = day.date == selectedDate
-                        val dayPhase = remember(day.date) { computeDailyMoonPhaseFraction(day.date) }
-                        val cellBg = when {
-                            isSelected -> MaterialTheme.colorScheme.primary
-                            day.isToday -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-                            else -> Color.Transparent
-                        }
-                        val dayNumColor = when {
-                            isSelected -> MaterialTheme.colorScheme.onPrimary
-                            day.isToday -> MaterialTheme.colorScheme.primary
-                            else -> MaterialTheme.colorScheme.onSurface
-                        }
-                        val subTextColor = when {
-                            isSelected -> MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f)
-                            day.isHighlightLabel -> MaterialTheme.colorScheme.primary
-                            else -> MaterialTheme.colorScheme.onSurfaceVariant
-                        }
-                        val moonColor = if (isSelected) Color(0xFFFDE68A) else Color(0xFF6366F1)
-                        val newMoonColor = if (isSelected) {
-                            Color.White.copy(alpha = 0.28f)
-                        } else {
-                            Color(0xFF6366F1).copy(alpha = 0.22f)
-                        }
+            if (rows.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(260.dp)
+                )
+            } else {
+                rows.forEach { week ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        week.forEach { cell ->
+                            val isSelected = cell.date == selectedDate
+                            val cellBg = when {
+                                isSelected -> MaterialTheme.colorScheme.primary
+                                cell.isToday -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                                else -> Color.Transparent
+                            }
+                            val dayNumColor = when {
+                                isSelected -> MaterialTheme.colorScheme.onPrimary
+                                cell.isToday -> MaterialTheme.colorScheme.primary
+                                else -> MaterialTheme.colorScheme.onSurface
+                            }
+                            val subTextColor = when {
+                                isSelected -> MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f)
+                                cell.isHighlightLabel -> MaterialTheme.colorScheme.primary
+                                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                            val moonColor = if (isSelected) Color(0xFFFDE68A) else Color(0xFF6366F1)
+                            val newMoonColor = if (isSelected) {
+                                Color.White.copy(alpha = 0.28f)
+                            } else {
+                                Color(0xFF6366F1).copy(alpha = 0.22f)
+                            }
 
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(cellBg)
-                                .clickable { onSelectDate(day.date) }
-                                .alpha(if (day.isCurrentMonth) 1f else 0.35f)
-                                .padding(vertical = 6.dp, horizontal = 2.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Text(
-                                text = day.date.dayOfMonth.toString(),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = dayNumColor,
-                                fontWeight = if (isSelected || day.isToday) FontWeight.Bold else FontWeight.Medium
-                            )
-                            Spacer(Modifier.height(3.dp))
-                            CleanMoonPhaseIcon(
-                                phaseFraction = dayPhase,
-                                litColor = moonColor,
-                                newMoonDiscColor = newMoonColor,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                text = day.shortLabel,
-                                fontSize = 9.sp,
-                                lineHeight = 11.sp,
-                                color = subTextColor,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(cellBg)
+                                    .clickable { onSelectDate(cell.date) }
+                                    .alpha(if (cell.isCurrentMonth) 1f else 0.35f)
+                                    .padding(vertical = 6.dp, horizontal = 2.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(
+                                    text = cell.dayOfMonthText,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = dayNumColor,
+                                    fontWeight = if (isSelected || cell.isToday) FontWeight.Bold else FontWeight.Medium
+                                )
+                                Spacer(Modifier.height(3.dp))
+                                CleanMoonPhaseIcon(
+                                    phaseFraction = cell.phaseFraction,
+                                    litColor = moonColor,
+                                    newMoonDiscColor = newMoonColor,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    text = cell.shortLabel,
+                                    fontSize = 9.sp,
+                                    lineHeight = 11.sp,
+                                    color = subTextColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
                 }
             }
         }
+    }
+}
+
+private fun buildLightweightMoonMonthRows(
+    ym: YearMonth,
+    today: LocalDate
+): List<List<MoonCalendarCell>> {
+    val firstOfMonth = ym.atDay(1)
+    val leadingDays = firstOfMonth.dayOfWeek.value - 1
+    val gridStart = firstOfMonth.minusDays(leadingDays.toLong())
+
+    val cells = (0 until 42).map { index ->
+        val date = gridStart.plusDays(index.toLong())
+        val solar = Solar.fromYmd(date.year, date.monthValue, date.dayOfMonth)
+        val lunar = solar.lunar
+        val solarTerm = lunar.jieQi?.takeIf { it.isNotBlank() }
+        val shortLabel: String
+        val isHighlight: Boolean
+        when {
+            solarTerm != null -> {
+                shortLabel = solarTerm
+                isHighlight = true
+            }
+            lunar.day == 1 -> {
+                shortLabel = "${lunar.monthInChinese}月"
+                isHighlight = false
+            }
+            else -> {
+                shortLabel = lunar.dayInChinese
+                isHighlight = false
+            }
+        }
+        MoonCalendarCell(
+            date = date,
+            dayOfMonthText = date.dayOfMonth.toString(),
+            shortLabel = shortLabel,
+            isHighlightLabel = isHighlight,
+            isCurrentMonth = date.year == ym.year && date.monthValue == ym.monthValue,
+            isToday = date == today,
+            phaseFraction = computeDailyMoonPhaseFraction(date)
+        )
+    }
+
+    val chunked = cells.chunked(7)
+    return if (chunked.size == 6 && chunked.last().none { it.isCurrentMonth }) {
+        chunked.dropLast(1)
+    } else {
+        chunked
     }
 }
 
@@ -826,16 +905,15 @@ private fun parseLocalTimeSafe(hhmm: String?): LocalTime? {
     return runCatching { LocalTime.of(h, m) }.getOrNull()
 }
 
-private fun findNextSolarTerm(
-    lunarEngine: LunarCalendarEngine,
-    fromDate: LocalDate
-): Triple<String, LocalDate, Long>? {
-    for (offset in 0L..35L) {
-        val target = fromDate.plusDays(offset)
-        val term = lunarEngine.getDayInfo(target, isCurrentMonth = true, today = fromDate).solarTerm
-        if (!term.isNullOrBlank()) {
-            return Triple(term, target, offset)
-        }
+private fun findNextSolarTermFast(fromDate: LocalDate): Triple<String, LocalDate, Long>? {
+    val lunar = Solar.fromYmd(fromDate.year, fromDate.monthValue, fromDate.dayOfMonth).lunar
+    val todayTerm = lunar.jieQi?.takeIf { it.isNotBlank() }
+    if (todayTerm != null) {
+        return Triple(todayTerm, fromDate, 0L)
     }
-    return null
+    val nextJq = lunar.nextJieQi ?: return null
+    val nextSolar = nextJq.solar ?: return null
+    val nextDate = LocalDate.of(nextSolar.year, nextSolar.month, nextSolar.day)
+    val daysAway = ChronoUnit.DAYS.between(fromDate, nextDate).coerceAtLeast(0L)
+    return Triple(nextJq.name, nextDate, daysAway)
 }

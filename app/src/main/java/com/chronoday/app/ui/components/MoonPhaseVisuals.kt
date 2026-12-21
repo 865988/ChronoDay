@@ -1,9 +1,9 @@
 package com.chronoday.app.ui.components
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
@@ -214,14 +214,18 @@ fun CleanMoonPhaseIcon(
     newMoonDiscColor: Color = litColor.copy(alpha = 0.28f),
     modifier: Modifier = Modifier
 ) {
-    Canvas(modifier = modifier) {
-        val r = size.minDimension / 2f * 0.90f
-        drawCleanMoonPhase(
-            center = Offset(size.width / 2f, size.height / 2f),
-            radius = r,
-            phaseFraction = phaseFraction,
-            litColor = litColor,
-            newMoonDiscColor = newMoonDiscColor
-        )
-    }
+    androidx.compose.foundation.layout.Spacer(
+        modifier = modifier.drawWithCache {
+            val center = Offset(size.width / 2f, size.height / 2f)
+            val r = size.minDimension / 2f * 0.90f
+            val litPath = buildCleanMoonLitPath(center, r, phaseFraction)
+            onDrawBehind {
+                if (litPath == null) {
+                    drawCircle(color = newMoonDiscColor, radius = r, center = center)
+                } else {
+                    drawPath(path = litPath, color = litColor)
+                }
+            }
+        }
+    )
 }
