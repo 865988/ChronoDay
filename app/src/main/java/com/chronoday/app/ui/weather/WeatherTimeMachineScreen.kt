@@ -745,7 +745,7 @@ private fun HistoricalSyncedTempCurve(
 @Composable
 private fun HistoricalAirQualityCard(data: HistoricalDayWeather) {
     var selectedAirIdx by remember(data.dateIso) {
-        mutableIntStateOf((data.airHourly.size / 2).coerceIn(0, data.airHourly.lastIndex))
+        mutableIntStateOf(0)
     }
     val safeIdx = selectedAirIdx.coerceIn(0, data.airHourly.lastIndex)
     val selectedAir = data.airHourly[safeIdx]
@@ -758,6 +758,24 @@ private fun HistoricalAirQualityCard(data: HistoricalDayWeather) {
     val totalRowWidth = itemWidth * data.airHourly.size +
         itemSpacing * (data.airHourly.size - 1).coerceAtLeast(0)
     val airScrollState = rememberScrollState()
+
+    // 手指左右滑动 AQI 曲线或小时卡片时，实时联动更新选中小时与下方 6 项实测污染物
+    LaunchedEffect(airScrollState, data.airHourly.size) {
+        if (data.airHourly.size <= 1) return@LaunchedEffect
+        androidx.compose.runtime.snapshotFlow {
+            Triple(airScrollState.value, airScrollState.maxValue, airScrollState.isScrollInProgress)
+        }.collect { (scrollVal, maxVal, inProgress) ->
+            if (inProgress && maxVal > 0) {
+                val progress = (scrollVal.toFloat() / maxVal.toFloat()).coerceIn(0f, 1f)
+                val targetIdx = (progress * data.airHourly.lastIndex)
+                    .roundToInt()
+                    .coerceIn(0, data.airHourly.lastIndex)
+                if (targetIdx != selectedAirIdx) {
+                    selectedAirIdx = targetIdx
+                }
+            }
+        }
+    }
 
     val pollutants = buildList {
         selectedAir.pm25?.let { add("PM2.5" to "${it.toInt()}") }
