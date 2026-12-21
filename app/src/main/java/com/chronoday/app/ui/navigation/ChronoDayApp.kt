@@ -2,6 +2,7 @@ package com.chronoday.app.ui.navigation
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -10,6 +11,8 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
@@ -86,6 +89,7 @@ import com.chronoday.app.ui.weather.AstronomyDetailScreen
 import com.chronoday.app.ui.weather.CityManagementScreen
 import com.chronoday.app.ui.weather.HourlyForecastDetailScreen
 import com.chronoday.app.ui.weather.WeatherScreen
+import com.chronoday.app.ui.weather.WeatherTimeMachineScreen
 import com.chronoday.app.ui.weather.WeatherViewModel
 
 enum class MainTab(
@@ -104,12 +108,17 @@ private const val ROUTE_SETTINGS = "settings"
 private const val ROUTE_CITY_MANAGEMENT = "city_management"
 private const val ROUTE_HOURLY_FORECAST = "hourly_forecast"
 private const val ROUTE_ASTRONOMY_DETAIL = "astronomy_detail"
+private const val ROUTE_TIME_MACHINE = "time_machine"
+
+private val EmphasizedDecelerate = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1.0f)
+private val EmphasizedAccelerate = CubicBezierEasing(0.3f, 0.0f, 0.8f, 0.15f)
 
 private fun isSecondaryRoute(route: String?): Boolean =
     route == ROUTE_SETTINGS ||
         route == ROUTE_CITY_MANAGEMENT ||
         route == ROUTE_HOURLY_FORECAST ||
-        route == ROUTE_ASTRONOMY_DETAIL
+        route == ROUTE_ASTRONOMY_DETAIL ||
+        route == ROUTE_TIME_MACHINE
 
 @Composable
 fun ChronoDayApp(
@@ -190,11 +199,11 @@ fun ChronoDayApp(
                     val toIdx = tabIndexOf(targetState.destination.route)
                     when {
                         targetState.destination.route == ROUTE_HOURLY_FORECAST -> {
-                            fadeIn(tween(180, easing = FastOutSlowInEasing))
+                            fadeIn(tween(200, easing = EmphasizedDecelerate))
                         }
                         isSecondaryRoute(targetState.destination.route) -> {
-                            slideInHorizontally(tween(240, easing = FastOutSlowInEasing)) { (it * 0.14f).toInt() } +
-                                fadeIn(tween(220, easing = FastOutSlowInEasing))
+                            slideInHorizontally(tween(300, easing = EmphasizedDecelerate)) { (it * 0.16f).toInt() } +
+                                fadeIn(tween(240, easing = EmphasizedDecelerate))
                         }
                         fromIdx >= 0 && toIdx >= 0 && fromIdx != toIdx -> {
                             val dir = if (toIdx > fromIdx) 1 else -1
@@ -209,11 +218,12 @@ fun ChronoDayApp(
                     val toIdx = tabIndexOf(targetState.destination.route)
                     when {
                         targetState.destination.route == ROUTE_HOURLY_FORECAST -> {
-                            fadeOut(tween(140, easing = FastOutSlowInEasing))
+                            fadeOut(tween(150, easing = EmphasizedAccelerate))
                         }
                         isSecondaryRoute(targetState.destination.route) -> {
-                            slideOutHorizontally(tween(220, easing = FastOutSlowInEasing)) { -(it * 0.08f).toInt() } +
-                                fadeOut(tween(180, easing = FastOutSlowInEasing))
+                            slideOutHorizontally(tween(260, easing = EmphasizedDecelerate)) { -(it * 0.06f).toInt() } +
+                                scaleOut(tween(260, easing = EmphasizedDecelerate), targetScale = 0.97f) +
+                                fadeOut(tween(200, easing = EmphasizedDecelerate))
                         }
                         fromIdx >= 0 && toIdx >= 0 && fromIdx != toIdx -> {
                             val dir = if (toIdx > fromIdx) -1 else 1
@@ -226,11 +236,12 @@ fun ChronoDayApp(
                 popEnterTransition = {
                     when {
                         initialState.destination.route == ROUTE_HOURLY_FORECAST -> {
-                            fadeIn(tween(200, easing = FastOutSlowInEasing))
+                            fadeIn(tween(220, easing = EmphasizedDecelerate))
                         }
                         isSecondaryRoute(initialState.destination.route) -> {
-                            slideInHorizontally(tween(220, easing = FastOutSlowInEasing)) { -(it * 0.08f).toInt() } +
-                                fadeIn(tween(200, easing = FastOutSlowInEasing))
+                            slideInHorizontally(tween(280, easing = EmphasizedDecelerate)) { -(it * 0.06f).toInt() } +
+                                scaleIn(tween(280, easing = EmphasizedDecelerate), initialScale = 0.97f) +
+                                fadeIn(tween(220, easing = EmphasizedDecelerate))
                         }
                         else -> fadeIn(tween(200, easing = FastOutSlowInEasing))
                     }
@@ -238,11 +249,11 @@ fun ChronoDayApp(
                 popExitTransition = {
                     when {
                         initialState.destination.route == ROUTE_HOURLY_FORECAST -> {
-                            fadeOut(tween(140, easing = FastOutSlowInEasing))
+                            fadeOut(tween(150, easing = EmphasizedAccelerate))
                         }
                         isSecondaryRoute(initialState.destination.route) -> {
-                            slideOutHorizontally(tween(220, easing = FastOutSlowInEasing)) { (it * 0.14f).toInt() } +
-                                fadeOut(tween(180, easing = FastOutSlowInEasing))
+                            slideOutHorizontally(tween(240, easing = EmphasizedDecelerate)) { (it * 0.16f).toInt() } +
+                                fadeOut(tween(180, easing = EmphasizedAccelerate))
                         }
                         else -> fadeOut(tween(160, easing = FastOutSlowInEasing))
                     }
@@ -255,7 +266,8 @@ fun ChronoDayApp(
                             onOpenSettings = { navController.navigate(ROUTE_SETTINGS) },
                             onOpenCityManagement = { navController.navigate(ROUTE_CITY_MANAGEMENT) },
                             onOpenHourlyForecast = { navController.navigate(ROUTE_HOURLY_FORECAST) },
-                            onOpenAstronomyDetail = { navController.navigate(ROUTE_ASTRONOMY_DETAIL) }
+                            onOpenAstronomyDetail = { navController.navigate(ROUTE_ASTRONOMY_DETAIL) },
+                            onOpenTimeMachine = { navController.navigate(ROUTE_TIME_MACHINE) }
                         )
                     }
                 }
@@ -336,6 +348,13 @@ fun ChronoDayApp(
                     AstronomyDetailScreen(
                         viewModel = weatherViewModel,
                         lunarEngine = container.lunarCalendarEngine,
+                        onBack = { navController.popBackStack() }
+                    )
+                }
+
+                composable(ROUTE_TIME_MACHINE) {
+                    WeatherTimeMachineScreen(
+                        viewModel = weatherViewModel,
                         onBack = { navController.popBackStack() }
                     )
                 }
