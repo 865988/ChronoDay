@@ -2,10 +2,7 @@ package com.chronoday.app.ui.weather
 
 import android.graphics.Paint
 import android.graphics.Typeface
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,6 +14,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -24,6 +22,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -49,6 +49,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -62,7 +63,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -78,6 +78,7 @@ import com.chronoday.app.ui.components.formatTemperature
 import com.chronoday.app.ui.components.isHourlySlotDaytime
 import com.chronoday.app.ui.components.toIcon
 import com.chronoday.app.ui.components.toIconTint
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -107,21 +108,44 @@ fun WeatherTimeMachineScreen(
     } else {
         past10Days.first()
     }
-    val selectedIndex = past10Days.indexOf(selectedDate).coerceAtLeast(0)
-    val chipListState = rememberLazyListState()
-
-    LaunchedEffect(selectedIndex) {
-        chipListState.animateScrollToItem(selectedIndex)
+    val initialPage = remember(selectedDate, past10Days) {
+        past10Days.indexOf(selectedDate).coerceAtLeast(0)
     }
+    val summaryPagerState = rememberPagerState(
+        initialPage = initialPage,
+        pageCount = { past10Days.size }
+    )
+    val chipListState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+
+    // 顶部胶囊点选或 ViewModel 日期变更 → 平滑滚到对应摘要卡片页
+    LaunchedEffect(selectedDate) {
+        val targetIdx = past10Days.indexOf(selectedDate)
+        if (targetIdx >= 0 && summaryPagerState.currentPage != targetIdx) {
+            summaryPagerState.animateScrollToPage(targetIdx)
+        }
+    }
+
+    // 用户左右滑动顶部摘要卡片稳定后 → 同步选中日期与顶部胶囊滚动位置
+    LaunchedEffect(summaryPagerState.settledPage) {
+        val pageDate = past10Days.getOrNull(summaryPagerState.settledPage) ?: return@LaunchedEffect
+        if (pageDate != selectedDate) {
+            viewModel.selectHistoryDate(pageDate)
+        }
+        chipListState.animateScrollToItem(summaryPagerState.settledPage)
+    }
+
+    val activeDate = past10Days.getOrNull(summaryPagerState.currentPage) ?: selectedDate
+    val isCurrentLoading = activeDate in state.loadingHistoryDates
+    val activeData = state.historicalByDate[activeDate]
+    val activeError = state.historyErrorsByDate[activeDate]
 
     val todayForecast = state.weather?.daily?.firstOrNull()
     val todayAvgTempC = remember(todayForecast) {
         todayForecast?.let { (it.tempMinC + it.tempMaxC) * 0.5 }
     }
 
-    val isCurrentLoading = selectedDate in state.loadingHistoryDates
-    val currentData = state.historicalByDate[selectedDate]
-    val currentError = state.historyErrorsByDate[selectedDate]
+    var selectedHourIndex by remember(activeDate) { mutableStateOf<Int?>(null) }
 
     Scaffold(
         contentWindowInsets = WindowInsets.safeDrawing,
@@ -160,7 +184,7 @@ fun WeatherTimeMachineScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            // 过去 10 天日期选择条（点击切换，避免与下方 24h 横滑抢手势）
+            // 过去 10 天日期选择条（与下方顶部摘要卡片 HorizontalPager 双向丝滑联动）
             LazyRow(
                 state = chipListState,
                 contentPadding = PaddingValues(horizontal = 16.dp),
@@ -174,8 +198,11 @@ fun WeatherTimeMachineScreen(
                         else -> date.format(dateFormatter)
                     }
                     FilterChip(
-                        selected = date == selectedDate,
-                        onClick = { viewModel.selectHistoryDate(date) },
+                        selected = index == summaryPagerState.currentPage,
+                        onClick = {
+                            viewModel.selectHistoryDate(date)
+                            scope.launch { summaryPagerState.animateScrollToPage(index) }
+                        },
                         label = { Text(label) }
                     )
                 }
@@ -201,157 +228,141 @@ fun WeatherTimeMachineScreen(
 
             Spacer(Modifier.height(6.dp))
 
-            val contentStateKey = Triple(
-                selectedDate,
-                when {
-                    currentData != null -> "loaded"
-                    currentError != null -> "error"
-                    else -> "loading"
-                },
-                currentData?.dateIso
-            )
-
-            Crossfade(
-                targetState = contentStateKey,
-                animationSpec = tween(durationMillis = 200),
-                label = "time_machine_content_fade",
+            // 稳定 LazyColumn：仅顶部摘要卡片使用 HorizontalPager 真跟手左右滑动，绝不整屏闪烁
+            LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f)
-            ) { (targetDate, stateTag, _) ->
-                val data = state.historicalByDate[targetDate]
-                val error = state.historyErrorsByDate[targetDate]
-                val isLoading = targetDate in state.loadingHistoryDates
+                    .weight(1f),
+                contentPadding = PaddingValues(vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                // 1. 顶部摘要卡片 HorizontalPager（真跟手左右滑动，与下方横滑曲线互不干扰）
+                item(key = "summary_pager") {
+                    HorizontalPager(
+                        state = summaryPagerState,
+                        beyondViewportPageCount = 1,
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        pageSpacing = 12.dp,
+                        modifier = Modifier.fillMaxWidth()
+                    ) { page ->
+                        val pageDate = past10Days[page]
+                        val pageData = state.historicalByDate[pageDate]
+                        val pageError = state.historyErrorsByDate[pageDate]
+                        val pageLoading = pageDate in state.loadingHistoryDates
 
-                when (stateTag) {
-                    "loading" -> {
-                        if (!isLoading) {
-                            LaunchedEffect(targetDate) { viewModel.selectHistoryDate(targetDate) }
-                        }
-                        Box(
-                            modifier = Modifier.fillMaxSize(),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.6.dp)
-                                Text(
-                                    text = "正在回溯 ${targetDate.format(dateFormatter)} 历史气象...",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                        when {
+                            pageData != null -> {
+                                HistoricalSummaryCard(
+                                    date = pageDate,
+                                    data = pageData,
+                                    todayAvgTempC = todayAvgTempC,
+                                    unit = unit
                                 )
                             }
-                        }
-                    }
-                    "error" -> {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                            contentAlignment = Alignment.TopCenter
-                        ) {
-                            Card(
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(18.dp),
-                                colors = CardDefaults.cardColors(
-                                    containerColor = MaterialTheme.colorScheme.errorContainer
-                                )
-                            ) {
-                                Column(modifier = Modifier.padding(16.dp)) {
-                                    Text(
-                                        text = error.orEmpty(),
-                                        color = MaterialTheme.colorScheme.onErrorContainer
+                            pageError != null -> {
+                                Card(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 188.dp),
+                                    shape = RoundedCornerShape(20.dp),
+                                    colors = CardDefaults.cardColors(
+                                        containerColor = MaterialTheme.colorScheme.errorContainer
                                     )
-                                    Spacer(Modifier.height(8.dp))
-                                    TextButton(onClick = { viewModel.selectHistoryDate(targetDate) }) {
-                                        Text("重试")
+                                ) {
+                                    Column(modifier = Modifier.padding(16.dp)) {
+                                        Text(
+                                            text = pageError,
+                                            color = MaterialTheme.colorScheme.onErrorContainer
+                                        )
+                                        Spacer(Modifier.height(8.dp))
+                                        TextButton(onClick = { viewModel.selectHistoryDate(pageDate) }) {
+                                            Text("重试")
+                                        }
+                                    }
+                                }
+                            }
+                            else -> {
+                                if (!pageLoading) {
+                                    LaunchedEffect(pageDate) { viewModel.selectHistoryDate(pageDate) }
+                                }
+                                Card(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 188.dp),
+                                    shape = RoundedCornerShape(20.dp),
+                                    colors = CardDefaults.cardColors(
+                                        containerColor = MaterialTheme.colorScheme.surface
+                                    ),
+                                    border = BorderStroke(
+                                        1.dp,
+                                        MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
+                                    )
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 188.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Column(
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier.size(24.dp),
+                                                strokeWidth = 2.4.dp
+                                            )
+                                            Text(
+                                                text = "正在加载 ${pageDate.format(dateFormatter)} 历史气象...",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
                                     }
                                 }
                             }
                         }
                     }
-                    else -> {
-                        if (data != null) {
-                            val currentIdx = past10Days.indexOf(targetDate)
-                            TimeMachineDayContent(
-                                date = targetDate,
-                                data = data,
-                                todayAvgTempC = todayAvgTempC,
+                }
+
+                // 2. 联动横滑的 24 小时温度曲线 + 昼夜逐小时实况卡片
+                if (activeData != null && activeData.hourly.isNotEmpty()) {
+                    item(key = "hourly_section") {
+                        Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+                            HistoricalHourlySyncCard(
+                                data = activeData,
                                 unit = unit,
-                                onSwipeToEarlierDay = {
-                                    if (currentIdx in 0 until past10Days.lastIndex) {
-                                        viewModel.selectHistoryDate(past10Days[currentIdx + 1])
-                                    }
-                                },
-                                onSwipeToNewerDay = {
-                                    if (currentIdx > 0) {
-                                        viewModel.selectHistoryDate(past10Days[currentIdx - 1])
-                                    }
-                                }
+                                onClickHour = { idx -> selectedHourIndex = idx }
                             )
                         }
                     }
                 }
+
+                // 3. 当日 24 小时空气质量曲线 + 6 项实测污染物
+                if (activeData != null && activeData.airHourly.isNotEmpty()) {
+                    item(key = "air_section") {
+                        Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+                            HistoricalAirQualityCard(data = activeData)
+                        }
+                    }
+                }
+
+                if (activeData == null && activeError == null) {
+                    item(key = "loading_placeholder") {
+                        Spacer(Modifier.height(120.dp))
+                    }
+                }
+
+                item(key = "spacer_bottom") {
+                    Spacer(Modifier.height(16.dp))
+                }
             }
-        }
-    }
-}
-
-@Composable
-private fun TimeMachineDayContent(
-    date: LocalDate,
-    data: HistoricalDayWeather,
-    todayAvgTempC: Double?,
-    unit: TemperatureUnit,
-    onSwipeToEarlierDay: () -> Unit,
-    onSwipeToNewerDay: () -> Unit
-) {
-    var selectedHourIndex by remember(data.dateIso) { mutableStateOf<Int?>(null) }
-
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        // 1. 当日核心气温、与今日温差对比、以及气象/月相指标摘要卡片（支持左右滑动切换日期）
-        item(key = "summary_${data.dateIso}") {
-            HistoricalSummaryCard(
-                date = date,
-                data = data,
-                todayAvgTempC = todayAvgTempC,
-                unit = unit,
-                onSwipeToEarlierDay = onSwipeToEarlierDay,
-                onSwipeToNewerDay = onSwipeToNewerDay
-            )
-        }
-
-        // 2. 联动横滑的 24 小时温度曲线（含圆点温度小字）+ 昼夜逐小时实况卡片
-        if (data.hourly.isNotEmpty()) {
-            item(key = "hourly_${data.dateIso}") {
-                HistoricalHourlySyncCard(
-                    data = data,
-                    unit = unit,
-                    onClickHour = { idx -> selectedHourIndex = idx }
-                )
-            }
-        }
-
-        // 3. 当日 24 小时空气质量曲线 + 6 项实测污染物
-        if (data.airHourly.isNotEmpty()) {
-            item(key = "air_${data.dateIso}") {
-                HistoricalAirQualityCard(data = data)
-            }
-        }
-
-        item(key = "spacer_bottom") {
-            Spacer(Modifier.height(16.dp))
         }
     }
 
     selectedHourIndex?.let { activeIdx ->
-        if (activeIdx in data.hourly.indices) {
+        val data = activeData
+        if (data != null && activeIdx in data.hourly.indices) {
             HourlyWeatherDetailDialog(
                 hourly = data.hourly,
                 initialIndex = activeIdx,
@@ -369,9 +380,7 @@ private fun HistoricalSummaryCard(
     date: LocalDate,
     data: HistoricalDayWeather,
     todayAvgTempC: Double?,
-    unit: TemperatureUnit,
-    onSwipeToEarlierDay: () -> Unit,
-    onSwipeToNewerDay: () -> Unit
+    unit: TemperatureUnit
 ) {
     val dayPhaseFraction = remember(date) { computeDailyMoonPhaseFraction(date) }
     val diffLabel = remember(data.tempMinC, data.tempMaxC, todayAvgTempC, unit) {
@@ -392,24 +401,7 @@ private fun HistoricalSummaryCard(
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .pointerInput(date) {
-                val thresholdPx = 42.dp.toPx()
-                var totalDragX = 0f
-                detectHorizontalDragGestures(
-                    onDragStart = { totalDragX = 0f },
-                    onDragCancel = { totalDragX = 0f },
-                    onDragEnd = {
-                        when {
-                            totalDragX < -thresholdPx -> onSwipeToEarlierDay()
-                            totalDragX > thresholdPx -> onSwipeToNewerDay()
-                        }
-                        totalDragX = 0f
-                    },
-                    onHorizontalDrag = { _, dragAmount ->
-                        totalDragX += dragAmount
-                    }
-                )
-            },
+            .heightIn(min = 188.dp),
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))

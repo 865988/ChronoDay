@@ -7,7 +7,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,6 +25,8 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -82,7 +83,7 @@ import com.chronoday.app.ui.components.computeNextTargetMoonPhase
 import com.chronoday.app.ui.components.resolveChineseMoonPhaseName
 import com.nlf.calendar.Solar
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.LocalTime
@@ -219,23 +220,6 @@ fun AstronomyDetailScreen(
         }
     }
 
-    val cachedMonthRows = AstronomyCalendarCache.monthRowsCache[displayedMonth to today]
-    val monthRows by produceState<List<List<MoonCalendarCell>>>(
-        initialValue = cachedMonthRows.orEmpty(),
-        key1 = displayedMonth,
-        key2 = today
-    ) {
-        if (cachedMonthRows != null) {
-            value = cachedMonthRows
-            return@produceState
-        }
-        val computed = withContext(Dispatchers.Default) {
-            AstronomyCalendarCache.getOrComputeMonthRows(displayedMonth, today)
-        }
-        delay(240L)
-        value = computed
-    }
-
     Scaffold(
         contentWindowInsets = WindowInsets.safeDrawing,
         containerColor = MaterialTheme.colorScheme.background,
@@ -323,14 +307,13 @@ fun AstronomyDetailScreen(
                 }
             }
 
-            // 模块 4：可点选的当月月相日历
+            // 模块 4：可点选 + 左右真跟手滑动切月的月相日历
             item(key = "moon_calendar") {
                 MoonPhaseCalendarCard(
                     displayedMonth = displayedMonth,
                     selectedDate = selectedDate,
-                    rows = monthRows,
-                    onPrevMonth = { displayedMonth = displayedMonth.minusMonths(1) },
-                    onNextMonth = { displayedMonth = displayedMonth.plusMonths(1) },
+                    today = today,
+                    onDisplayedMonthChange = { ym -> displayedMonth = ym },
                     onSelectDate = { date ->
                         selectedDate = date
                         val ym = YearMonth.from(date)
@@ -809,21 +792,60 @@ private data class CachedMoonCalendarDrawCell(
     val labelY: Float
 )
 
+private const val MOON_CAL_MIN_YEAR = 1901
+private const val MOON_CAL_MAX_YEAR = 2099
+private const val MOON_CAL_TOTAL_PAGES = (MOON_CAL_MAX_YEAR - MOON_CAL_MIN_YEAR + 1) * 12
+
+private fun moonYearMonthToPage(ym: YearMonth): Int {
+    val y = ym.year.coerceIn(MOON_CAL_MIN_YEAR, MOON_CAL_MAX_YEAR)
+    return ((y - MOON_CAL_MIN_YEAR) * 12 + (ym.monthValue - 1)).coerceIn(0, MOON_CAL_TOTAL_PAGES - 1)
+}
+
+private fun moonPageToYearMonth(page: Int): YearMonth {
+    val p = page.coerceIn(0, MOON_CAL_TOTAL_PAGES - 1)
+    return YearMonth.of(MOON_CAL_MIN_YEAR + p / 12, p % 12 + 1)
+}
+
 @Composable
 private fun MoonPhaseCalendarCard(
     displayedMonth: YearMonth,
     selectedDate: LocalDate,
-    rows: List<List<MoonCalendarCell>>,
-    onPrevMonth: () -> Unit,
-    onNextMonth: () -> Unit,
+    today: LocalDate,
+    onDisplayedMonthChange: (YearMonth) -> Unit,
     onSelectDate: (LocalDate) -> Unit
 ) {
     val weekHeaders = remember { listOf("一", "二", "三", "四", "五", "六", "日") }
-    val gridAlpha by animateFloatAsState(
-        targetValue = if (rows.isEmpty()) 0f else 1f,
-        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
-        label = "moonCalendarAlpha"
+    val pagerState = rememberPagerState(
+        initialPage = moonYearMonthToPage(displayedMonth),
+        pageCount = { MOON_CAL_TOTAL_PAGES }
     )
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+
+    // 外部切换月份（如点击“回到今天”或点选跨月日期）→ 同步到 Pager
+    androidx.compose.runtime.LaunchedEffect(displayedMonth) {
+        val targetPage = moonYearMonthToPage(displayedMonth)
+        if (pagerState.currentPage != targetPage) {
+            if (kotlin.math.abs(targetPage - pagerState.currentPage) <= 3) {
+                pagerState.animateScrollToPage(targetPage)
+            } else {
+                pagerState.scrollToPage(targetPage)
+            }
+        }
+    }
+
+    // 用户左右滑动稳定后 → 同步回父状态，并预热相邻月份
+    androidx.compose.runtime.LaunchedEffect(pagerState.settledPage, today) {
+        val settledYm = moonPageToYearMonth(pagerState.settledPage)
+        if (settledYm != displayedMonth) {
+            onDisplayedMonthChange(settledYm)
+        }
+        withContext(Dispatchers.Default) {
+            AstronomyCalendarCache.getOrComputeMonthRows(settledYm.minusMonths(1), today)
+            AstronomyCalendarCache.getOrComputeMonthRows(settledYm.plusMonths(1), today)
+        }
+    }
+
+    val headerMonth = moonPageToYearMonth(pagerState.currentPage)
 
     val primaryColor = MaterialTheme.colorScheme.primary
     val onPrimaryColor = MaterialTheme.colorScheme.onPrimary
@@ -875,16 +897,30 @@ private fun MoonPhaseCalendarCard(
                     fontWeight = FontWeight.SemiBold
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onPrevMonth, modifier = Modifier.size(32.dp)) {
+                    IconButton(
+                        onClick = {
+                            if (pagerState.currentPage > 0) {
+                                scope.launch { pagerState.animateScrollToPage(pagerState.currentPage - 1) }
+                            }
+                        },
+                        modifier = Modifier.size(32.dp)
+                    ) {
                         Icon(Icons.Rounded.ChevronLeft, contentDescription = "上个月")
                     }
                     Text(
-                        text = "${displayedMonth.year}年${displayedMonth.monthValue}月",
+                        text = "${headerMonth.year}年${headerMonth.monthValue}月",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.padding(horizontal = 6.dp)
                     )
-                    IconButton(onClick = onNextMonth, modifier = Modifier.size(32.dp)) {
+                    IconButton(
+                        onClick = {
+                            if (pagerState.currentPage < MOON_CAL_TOTAL_PAGES - 1) {
+                                scope.launch { pagerState.animateScrollToPage(pagerState.currentPage + 1) }
+                            }
+                        },
+                        modifier = Modifier.size(32.dp)
+                    ) {
                         Icon(Icons.Rounded.ChevronRight, contentDescription = "下个月")
                     }
                 }
@@ -902,164 +938,163 @@ private fun MoonPhaseCalendarCard(
                 }
             }
 
-            val rowCount = remember(displayedMonth) {
-                val leading = displayedMonth.atDay(1).dayOfWeek.value - 1
-                ((leading + displayedMonth.lengthOfMonth() + 6) / 7).coerceIn(5, 6)
-            }
-            val rowHeightDp = 56.dp
-            val totalHeightDp = rowHeightDp * rowCount
-
-            // 预热前后相邻月份缓存，确保左右滑动切换月份零延迟
-            androidx.compose.runtime.LaunchedEffect(displayedMonth) {
-                withContext(Dispatchers.Default) {
-                    val todayRef = LocalDate.now()
-                    AstronomyCalendarCache.getOrComputeMonthRows(displayedMonth.minusMonths(1), todayRef)
-                    AstronomyCalendarCache.getOrComputeMonthRows(displayedMonth.plusMonths(1), todayRef)
-                }
-            }
-
-            // 单 Canvas 统一绘制整月 35~42 格月相网格，支持点击选日与左右滑动切换月份
-            Box(
+            // 固定 6 行高度 + HorizontalPager 真跟手左右滑动（每页仅 1 个 drawWithCache Canvas）
+            val pagerHeight = 56.dp * 6
+            HorizontalPager(
+                state = pagerState,
+                beyondViewportPageCount = 1,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(totalHeightDp)
-                    .graphicsLayer { alpha = gridAlpha }
-                    .pointerInput(displayedMonth) {
-                        val thresholdPx = 42.dp.toPx()
-                        var totalDragX = 0f
-                        detectHorizontalDragGestures(
-                            onDragStart = { totalDragX = 0f },
-                            onDragCancel = { totalDragX = 0f },
-                            onDragEnd = {
-                                when {
-                                    totalDragX < -thresholdPx -> onNextMonth()
-                                    totalDragX > thresholdPx -> onPrevMonth()
-                                }
-                                totalDragX = 0f
-                            },
-                            onHorizontalDrag = { _, dragAmount ->
-                                totalDragX += dragAmount
-                            }
-                        )
-                    }
-                    .pointerInput(rows) {
-                        if (rows.isEmpty()) return@pointerInput
-                        detectTapGestures { offset ->
-                            val cellW = size.width / 7f
-                            val cellH = size.height / rows.size.toFloat()
-                            if (cellW <= 0f || cellH <= 0f) return@detectTapGestures
-                            val col = (offset.x / cellW).toInt().coerceIn(0, 6)
-                            val row = (offset.y / cellH).toInt().coerceIn(0, rows.lastIndex)
-                            rows.getOrNull(row)?.getOrNull(col)?.let { tapped ->
-                                onSelectDate(tapped.date)
-                            }
+                    .height(pagerHeight)
+            ) { page ->
+                val pageYm = moonPageToYearMonth(page)
+                val cached = AstronomyCalendarCache.monthRowsCache[pageYm to today]
+                val rows by produceState<List<List<MoonCalendarCell>>>(
+                    initialValue = cached.orEmpty(),
+                    key1 = pageYm,
+                    key2 = today
+                ) {
+                    if (cached != null) {
+                        value = cached
+                    } else {
+                        value = withContext(Dispatchers.Default) {
+                            AstronomyCalendarCache.getOrComputeMonthRows(pageYm, today)
                         }
                     }
-                    .drawWithCache {
-                        val cellW = size.width / 7f
-                        val cellH = if (rows.isEmpty()) size.height / 5f else size.height / rows.size.toFloat()
-                        val padX = 2.dp.toPx()
-                        val padY = 2.dp.toPx()
-                        val moonRadius = 7.2.dp.toPx()
-                        val cornerR = CornerRadius(12.dp.toPx(), 12.dp.toPx())
+                }
+                val pageAlpha by animateFloatAsState(
+                    targetValue = if (rows.isEmpty()) 0f else 1f,
+                    animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing),
+                    label = "moonPageAlpha"
+                )
+                val pageRowCount = rows.size.coerceAtLeast(5)
+                val pageHeightDp = 56.dp * pageRowCount
 
-                        val cachedCells = rows.flatMapIndexed { r, week ->
-                            week.mapIndexed { c, cell ->
-                                val left = c * cellW + padX
-                                val top = r * cellH + padY
-                                val w = (cellW - padX * 2f).coerceAtLeast(1f)
-                                val h = (cellH - padY * 2f).coerceAtLeast(1f)
-                                val cx = left + w * 0.5f
-                                val dayY = top + h * 0.30f
-                                val moonCenter = Offset(cx, top + h * 0.58f)
-                                val labelY = top + h * 0.89f
-                                CachedMoonCalendarDrawCell(
-                                    cell = cell,
-                                    left = left,
-                                    top = top,
-                                    width = w,
-                                    height = h,
-                                    centerX = cx,
-                                    dayY = dayY,
-                                    moonCenter = moonCenter,
-                                    moonRadius = moonRadius,
-                                    moonPath = buildCleanMoonLitPath(moonCenter, moonRadius, cell.phaseFraction),
-                                    labelY = labelY
-                                )
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.TopCenter
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(pageHeightDp)
+                            .graphicsLayer { alpha = pageAlpha }
+                            .pointerInput(rows) {
+                                if (rows.isEmpty()) return@pointerInput
+                                detectTapGestures { offset ->
+                                    val cellW = size.width / 7f
+                                    val cellH = size.height / rows.size.toFloat()
+                                    if (cellW <= 0f || cellH <= 0f) return@detectTapGestures
+                                    val col = (offset.x / cellW).toInt().coerceIn(0, 6)
+                                    val row = (offset.y / cellH).toInt().coerceIn(0, rows.lastIndex)
+                                    rows.getOrNull(row)?.getOrNull(col)?.let { tapped ->
+                                        onSelectDate(tapped.date)
+                                    }
+                                }
                             }
-                        }
+                            .drawWithCache {
+                                val cellW = size.width / 7f
+                                val cellH = if (rows.isEmpty()) size.height / 5f else size.height / rows.size.toFloat()
+                                val padX = 2.dp.toPx()
+                                val padY = 2.dp.toPx()
+                                val moonRadius = 7.2.dp.toPx()
+                                val cornerR = CornerRadius(12.dp.toPx(), 12.dp.toPx())
 
-                        onDrawBehind {
-                            cachedCells.forEach { item ->
-                                val cell = item.cell
-                                val isSelected = cell.date == selectedDate
-                                val alphaFactor = if (cell.isCurrentMonth) 1f else 0.35f
-
-                                // 背景圆角高亮
-                                val bgColor = when {
-                                    isSelected -> primaryColor.copy(alpha = alphaFactor)
-                                    cell.isToday -> primaryContainerColor.copy(alpha = primaryContainerColor.alpha * alphaFactor)
-                                    else -> null
-                                }
-                                if (bgColor != null) {
-                                    drawRoundRect(
-                                        color = bgColor,
-                                        topLeft = Offset(item.left, item.top),
-                                        size = Size(item.width, item.height),
-                                        cornerRadius = cornerR
-                                    )
-                                }
-
-                                // 公历日期数字
-                                val dayColor = when {
-                                    isSelected -> onPrimaryColor
-                                    cell.isToday -> primaryColor
-                                    else -> onSurfaceColor
-                                }.copy(alpha = alphaFactor)
-                                val dayPaint = if (isSelected || cell.isToday) dayPaintBold else dayPaintNormal
-                                dayPaint.color = dayColor.toArgb()
-                                drawContext.canvas.nativeCanvas.drawText(
-                                    cell.dayOfMonthText,
-                                    item.centerX,
-                                    item.dayY,
-                                    dayPaint
-                                )
-
-                                // 缓存的迷你逐日连续月相图形
-                                val moonColor = (if (isSelected) Color(0xFFFDE68A) else Color(0xFF6366F1))
-                                    .copy(alpha = alphaFactor)
-                                val newMoonColor = if (isSelected) {
-                                    Color.White.copy(alpha = 0.28f * alphaFactor)
-                                } else {
-                                    Color(0xFF6366F1).copy(alpha = 0.22f * alphaFactor)
-                                }
-                                if (item.moonPath == null) {
-                                    drawCircle(
-                                        color = newMoonColor,
-                                        radius = item.moonRadius,
-                                        center = item.moonCenter
-                                    )
-                                } else {
-                                    drawPath(path = item.moonPath, color = moonColor)
+                                val cachedCells = rows.flatMapIndexed { r, week ->
+                                    week.mapIndexed { c, cell ->
+                                        val left = c * cellW + padX
+                                        val top = r * cellH + padY
+                                        val w = (cellW - padX * 2f).coerceAtLeast(1f)
+                                        val h = (cellH - padY * 2f).coerceAtLeast(1f)
+                                        val cx = left + w * 0.5f
+                                        val dayY = top + h * 0.30f
+                                        val moonCenter = Offset(cx, top + h * 0.58f)
+                                        val labelY = top + h * 0.89f
+                                        CachedMoonCalendarDrawCell(
+                                            cell = cell,
+                                            left = left,
+                                            top = top,
+                                            width = w,
+                                            height = h,
+                                            centerX = cx,
+                                            dayY = dayY,
+                                            moonCenter = moonCenter,
+                                            moonRadius = moonRadius,
+                                            moonPath = buildCleanMoonLitPath(moonCenter, moonRadius, cell.phaseFraction),
+                                            labelY = labelY
+                                        )
+                                    }
                                 }
 
-                                // 农历 / 节气短标签
-                                val labelColor = when {
-                                    isSelected -> onPrimaryColor.copy(alpha = 0.85f * alphaFactor)
-                                    cell.isHighlightLabel -> primaryColor.copy(alpha = alphaFactor)
-                                    else -> onSurfaceVariantColor.copy(alpha = alphaFactor)
+                                onDrawBehind {
+                                    cachedCells.forEach { item ->
+                                        val cell = item.cell
+                                        val isSelected = cell.date == selectedDate
+                                        val alphaFactor = if (cell.isCurrentMonth) 1f else 0.35f
+
+                                        val bgColor = when {
+                                            isSelected -> primaryColor.copy(alpha = alphaFactor)
+                                            cell.isToday -> primaryContainerColor.copy(alpha = primaryContainerColor.alpha * alphaFactor)
+                                            else -> null
+                                        }
+                                        if (bgColor != null) {
+                                            drawRoundRect(
+                                                color = bgColor,
+                                                topLeft = Offset(item.left, item.top),
+                                                size = Size(item.width, item.height),
+                                                cornerRadius = cornerR
+                                            )
+                                        }
+
+                                        val dayColor = when {
+                                            isSelected -> onPrimaryColor
+                                            cell.isToday -> primaryColor
+                                            else -> onSurfaceColor
+                                        }.copy(alpha = alphaFactor)
+                                        val dayPaint = if (isSelected || cell.isToday) dayPaintBold else dayPaintNormal
+                                        dayPaint.color = dayColor.toArgb()
+                                        drawContext.canvas.nativeCanvas.drawText(
+                                            cell.dayOfMonthText,
+                                            item.centerX,
+                                            item.dayY,
+                                            dayPaint
+                                        )
+
+                                        val moonColor = (if (isSelected) Color(0xFFFDE68A) else Color(0xFF6366F1))
+                                            .copy(alpha = alphaFactor)
+                                        val newMoonColor = if (isSelected) {
+                                            Color.White.copy(alpha = 0.28f * alphaFactor)
+                                        } else {
+                                            Color(0xFF6366F1).copy(alpha = 0.22f * alphaFactor)
+                                        }
+                                        if (item.moonPath == null) {
+                                            drawCircle(
+                                                color = newMoonColor,
+                                                radius = item.moonRadius,
+                                                center = item.moonCenter
+                                            )
+                                        } else {
+                                            drawPath(path = item.moonPath, color = moonColor)
+                                        }
+
+                                        val labelColor = when {
+                                            isSelected -> onPrimaryColor.copy(alpha = 0.85f * alphaFactor)
+                                            cell.isHighlightLabel -> primaryColor.copy(alpha = alphaFactor)
+                                            else -> onSurfaceVariantColor.copy(alpha = alphaFactor)
+                                        }
+                                        subPaint.color = labelColor.toArgb()
+                                        drawContext.canvas.nativeCanvas.drawText(
+                                            cell.shortLabel,
+                                            item.centerX,
+                                            item.labelY,
+                                            subPaint
+                                        )
+                                    }
                                 }
-                                subPaint.color = labelColor.toArgb()
-                                drawContext.canvas.nativeCanvas.drawText(
-                                    cell.shortLabel,
-                                    item.centerX,
-                                    item.labelY,
-                                    subPaint
-                                )
                             }
-                        }
-                    }
-            )
+                    )
+                }
+            }
         }
     }
 }
