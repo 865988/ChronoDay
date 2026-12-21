@@ -63,10 +63,14 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.chronoday.app.domain.model.HistoricalDayWeather
@@ -123,7 +127,6 @@ fun WeatherTimeMachineScreen(
     val activeDate = past10Days.getOrNull(summaryPagerState.currentPage) ?: past10Days.first()
     val isCurrentLoading = activeDate in state.loadingHistoryDates
     val activeData = state.historicalByDate[activeDate]
-    val activeError = state.historyErrorsByDate[activeDate]
 
     val todayForecast = state.weather?.daily?.firstOrNull()
     val todayAvgTempC = remember(todayForecast) {
@@ -212,137 +215,111 @@ fun WeatherTimeMachineScreen(
 
             Spacer(Modifier.height(6.dp))
 
-            // 稳定 LazyColumn：顶部摘要卡片使用全宽 HorizontalPager（内边距放在每页内部，严格与下方卡片左右对齐且无残边）
-            LazyColumn(
+            // 整页 HorizontalPager（与主页切换城市一致的手感：整天所有模块一起丝滑跟手滑动）
+            HorizontalPager(
+                state = summaryPagerState,
+                beyondViewportPageCount = 1,
+                key = { past10Days[it].toEpochDay() },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f),
-                contentPadding = PaddingValues(vertical = 6.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                // 1. 顶部摘要卡片 HorizontalPager（与下方横滑曲线互不干扰）
-                item(key = "summary_pager") {
-                    HorizontalPager(
-                        state = summaryPagerState,
-                        beyondViewportPageCount = 1,
-                        modifier = Modifier.fillMaxWidth()
-                    ) { page ->
-                        val pageDate = past10Days[page]
-                        val pageData = state.historicalByDate[pageDate]
-                        val pageError = state.historyErrorsByDate[pageDate]
-                        val pageLoading = pageDate in state.loadingHistoryDates
+                    .weight(1f)
+            ) { page ->
+                val pageDate = past10Days[page]
+                val pageData = state.historicalByDate[pageDate]
+                val pageError = state.historyErrorsByDate[pageDate]
+                val pageLoading = pageDate in state.loadingHistoryDates
 
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp)
+                when {
+                    pageData != null -> {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                            verticalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
-                            when {
-                                pageData != null -> {
-                                    HistoricalSummaryCard(
-                                        date = pageDate,
+                            // 1. 顶部历史摘要卡片
+                            item(key = "summary_${pageData.dateIso}") {
+                                HistoricalSummaryCard(
+                                    date = pageDate,
+                                    data = pageData,
+                                    todayAvgTempC = todayAvgTempC,
+                                    unit = unit
+                                )
+                            }
+
+                            // 2. 联动横滑的 24 小时温度曲线 + 昼夜逐小时实况卡片（水平防冒泡隔离）
+                            if (pageData.hourly.isNotEmpty()) {
+                                item(key = "hourly_${pageData.dateIso}") {
+                                    HistoricalHourlySyncCard(
                                         data = pageData,
-                                        todayAvgTempC = todayAvgTempC,
-                                        unit = unit
+                                        unit = unit,
+                                        onClickHour = { idx -> selectedHourIndex = idx }
                                     )
                                 }
-                                pageError != null -> {
-                                    Card(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .heightIn(min = 188.dp),
-                                        shape = RoundedCornerShape(20.dp),
-                                        colors = CardDefaults.cardColors(
-                                            containerColor = MaterialTheme.colorScheme.errorContainer
-                                        )
-                                    ) {
-                                        Column(modifier = Modifier.padding(16.dp)) {
-                                            Text(
-                                                text = pageError,
-                                                color = MaterialTheme.colorScheme.onErrorContainer
-                                            )
-                                            Spacer(Modifier.height(8.dp))
-                                            TextButton(onClick = { viewModel.selectHistoryDate(pageDate) }) {
-                                                Text("重试")
-                                            }
-                                        }
-                                    }
+                            }
+
+                            // 3. 当日 24 小时空气质量曲线 + 6 项实测污染物（水平防冒泡隔离）
+                            if (pageData.airHourly.isNotEmpty()) {
+                                item(key = "air_${pageData.dateIso}") {
+                                    HistoricalAirQualityCard(data = pageData)
                                 }
-                                else -> {
-                                    if (!pageLoading) {
-                                        LaunchedEffect(pageDate) { viewModel.selectHistoryDate(pageDate) }
-                                    }
-                                    Card(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .heightIn(min = 188.dp),
-                                        shape = RoundedCornerShape(20.dp),
-                                        colors = CardDefaults.cardColors(
-                                            containerColor = MaterialTheme.colorScheme.surface
-                                        ),
-                                        border = BorderStroke(
-                                            1.dp,
-                                            MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
-                                        )
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .heightIn(min = 188.dp),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Column(
-                                                horizontalAlignment = Alignment.CenterHorizontally,
-                                                verticalArrangement = Arrangement.spacedBy(10.dp)
-                                            ) {
-                                                CircularProgressIndicator(
-                                                    modifier = Modifier.size(24.dp),
-                                                    strokeWidth = 2.4.dp
-                                                )
-                                                Text(
-                                                    text = "正在加载 ${pageDate.format(dateFormatter)} 历史气象...",
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
-                                            }
-                                        }
+                            }
+
+                            item(key = "spacer_bottom") {
+                                Spacer(Modifier.height(16.dp))
+                            }
+                        }
+                    }
+                    pageError != null -> {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            contentAlignment = Alignment.TopCenter
+                        ) {
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(20.dp),
+                                colors = CardDefaults.cardColors(
+                                    containerColor = MaterialTheme.colorScheme.errorContainer
+                                )
+                            ) {
+                                Column(modifier = Modifier.padding(16.dp)) {
+                                    Text(
+                                        text = pageError,
+                                        color = MaterialTheme.colorScheme.onErrorContainer
+                                    )
+                                    Spacer(Modifier.height(8.dp))
+                                    TextButton(onClick = { viewModel.selectHistoryDate(pageDate) }) {
+                                        Text("重试")
                                     }
                                 }
                             }
                         }
                     }
-                }
-
-                // 2. 联动横滑的 24 小时温度曲线 + 昼夜逐小时实况卡片
-                if (activeData != null && activeData.hourly.isNotEmpty()) {
-                    item(key = "hourly_section") {
-                        Box(modifier = Modifier.padding(horizontal = 16.dp)) {
-                            HistoricalHourlySyncCard(
-                                data = activeData,
-                                unit = unit,
-                                onClickHour = { idx -> selectedHourIndex = idx }
-                            )
+                    else -> {
+                        if (!pageLoading) {
+                            LaunchedEffect(pageDate) { viewModel.selectHistoryDate(pageDate) }
+                        }
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(26.dp),
+                                    strokeWidth = 2.5.dp
+                                )
+                                Text(
+                                    text = "正在回溯 ${pageDate.format(dateFormatter)} 历史气象...",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
                     }
-                }
-
-                // 3. 当日 24 小时空气质量曲线 + 6 项实测污染物
-                if (activeData != null && activeData.airHourly.isNotEmpty()) {
-                    item(key = "air_section") {
-                        Box(modifier = Modifier.padding(horizontal = 16.dp)) {
-                            HistoricalAirQualityCard(data = activeData)
-                        }
-                    }
-                }
-
-                if (activeData == null && activeError == null) {
-                    item(key = "loading_placeholder") {
-                        Spacer(Modifier.height(120.dp))
-                    }
-                }
-
-                item(key = "spacer_bottom") {
-                    Spacer(Modifier.height(16.dp))
                 }
             }
         }
@@ -361,6 +338,21 @@ fun WeatherTimeMachineScreen(
             )
         }
     }
+}
+
+/**
+ * 拦截子横向滚动容器到达边缘后的多余水平滚动量，防止误触外层 HorizontalPager 翻天，
+ * 同时完全放行纵向滚动给外层 LazyColumn。
+ */
+private object ConsumeHorizontalOverscrollConnection : NestedScrollConnection {
+    override fun onPostScroll(
+        consumed: Offset,
+        available: Offset,
+        source: NestedScrollSource
+    ): Offset = Offset(x = available.x, y = 0f)
+
+    override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity =
+        Velocity(x = available.x, y = 0f)
 }
 
 @Composable
@@ -566,10 +558,11 @@ private fun HistoricalHourlySyncCard(
                 )
             }
 
-            // 温度曲线 + 逐小时卡片整体联动横向滚动
+            // 温度曲线 + 逐小时卡片整体联动横向滚动（水平防冒泡，滑到尽头不误翻天）
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .nestedScroll(ConsumeHorizontalOverscrollConnection)
                     .horizontalScroll(scrollState)
                     .padding(horizontal = 16.dp)
             ) {
@@ -834,10 +827,11 @@ private fun HistoricalAirQualityCard(data: HistoricalDayWeather) {
                 )
             }
 
-            // AQI 曲线（含节点 AQI 小字与选中高亮）+ 24 小时 AQI 卡片整体联动横滑
+            // AQI 曲线（含节点 AQI 小字与选中高亮）+ 24 小时 AQI 卡片整体联动横滑（水平防冒泡，滑到尽头不误翻天）
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .nestedScroll(ConsumeHorizontalOverscrollConnection)
                     .horizontalScroll(airScrollState)
                     .padding(horizontal = 16.dp)
             ) {
