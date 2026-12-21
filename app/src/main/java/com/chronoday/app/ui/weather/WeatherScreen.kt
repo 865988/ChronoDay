@@ -74,7 +74,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -86,7 +85,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -145,12 +143,12 @@ import kotlin.math.sin
 fun WeatherScreen(
     viewModel: WeatherViewModel,
     onOpenSettings: () -> Unit,
-    onOpenCityManagement: () -> Unit = {},
     onOpenHourlyForecast: () -> Unit = {},
     onOpenAstronomyDetail: () -> Unit = {},
     onOpenTimeMachine: () -> Unit = {}
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    var showCitySheet by remember { mutableStateOf(false) }
 
     val context = androidx.compose.ui.platform.LocalContext.current
     var autoPermissionRequested by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
@@ -216,7 +214,7 @@ fun WeatherScreen(
                             Icon(Icons.Outlined.History, contentDescription = "天气时光机")
                         }
                     }
-                    IconButton(onClick = onOpenCityManagement) {
+                    IconButton(onClick = { showCitySheet = true }) {
                         Icon(Icons.Rounded.LocationCity, contentDescription = "城市管理")
                     }
                     IconButton(
@@ -489,7 +487,7 @@ fun WeatherScreen(
                                                 Spacer(Modifier.width(6.dp))
                                                 Text("重新定位")
                                             }
-                                            OutlinedButton(onClick = onOpenCityManagement) {
+                                            OutlinedButton(onClick = { showCitySheet = true }) {
                                                 Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(16.dp))
                                                 Spacer(Modifier.width(6.dp))
                                                 Text("手动搜索城市")
@@ -678,6 +676,13 @@ fun WeatherScreen(
         onDismiss = viewModel::clearStatusMessage,
         modifier = Modifier.align(Alignment.TopCenter)
     )
+    }
+
+    if (showCitySheet) {
+        CityManagementSheet(
+            viewModel = viewModel,
+            onDismiss = { showCitySheet = false }
+        )
     }
 }
 

@@ -79,7 +79,6 @@ import com.chronoday.app.ui.notes.NotesViewModel
 import com.chronoday.app.ui.settings.SettingsScreen
 import com.chronoday.app.ui.settings.SettingsViewModel
 import com.chronoday.app.ui.weather.AstronomyDetailScreen
-import com.chronoday.app.ui.weather.CityManagementScreen
 import com.chronoday.app.ui.weather.HourlyForecastDetailScreen
 import com.chronoday.app.ui.weather.WeatherScreen
 import com.chronoday.app.ui.weather.WeatherTimeMachineScreen
@@ -99,7 +98,6 @@ enum class MainTab(
 
 private const val ROUTE_MAIN_SHELL = "main_shell"
 private const val ROUTE_SETTINGS = "settings"
-private const val ROUTE_CITY_MANAGEMENT = "city_management"
 private const val ROUTE_HOURLY_FORECAST = "hourly_forecast"
 private const val ROUTE_ASTRONOMY_DETAIL = "astronomy_detail"
 private const val ROUTE_TIME_MACHINE = "time_machine"
@@ -109,7 +107,6 @@ private val EmphasizedAccelerate = CubicBezierEasing(0.3f, 0.0f, 0.8f, 0.15f)
 
 private fun isSecondaryRoute(route: String?): Boolean =
     route == ROUTE_SETTINGS ||
-        route == ROUTE_CITY_MANAGEMENT ||
         route == ROUTE_HOURLY_FORECAST ||
         route == ROUTE_ASTRONOMY_DETAIL ||
         route == ROUTE_TIME_MACHINE
@@ -248,7 +245,6 @@ fun ChronoDayApp(
                                 MainTab.WEATHER.route -> WeatherScreen(
                                     viewModel = weatherViewModel,
                                     onOpenSettings = { navController.navigate(ROUTE_SETTINGS) },
-                                    onOpenCityManagement = { navController.navigate(ROUTE_CITY_MANAGEMENT) },
                                     onOpenHourlyForecast = { navController.navigate(ROUTE_HOURLY_FORECAST) },
                                     onOpenAstronomyDetail = { navController.navigate(ROUTE_ASTRONOMY_DETAIL) },
                                     onOpenTimeMachine = { navController.navigate(ROUTE_TIME_MACHINE) }
@@ -287,7 +283,6 @@ fun ChronoDayApp(
                                 else -> WeatherScreen(
                                     viewModel = weatherViewModel,
                                     onOpenSettings = { navController.navigate(ROUTE_SETTINGS) },
-                                    onOpenCityManagement = { navController.navigate(ROUTE_CITY_MANAGEMENT) },
                                     onOpenHourlyForecast = { navController.navigate(ROUTE_HOURLY_FORECAST) },
                                     onOpenAstronomyDetail = { navController.navigate(ROUTE_ASTRONOMY_DETAIL) },
                                     onOpenTimeMachine = { navController.navigate(ROUTE_TIME_MACHINE) }
@@ -311,13 +306,6 @@ fun ChronoDayApp(
             composable(ROUTE_SETTINGS) {
                 SettingsScreen(
                     viewModel = settingsViewModel,
-                    onBack = { navController.popBackStack() }
-                )
-            }
-
-            composable(ROUTE_CITY_MANAGEMENT) {
-                CityManagementScreen(
-                    viewModel = weatherViewModel,
                     onBack = { navController.popBackStack() }
                 )
             }

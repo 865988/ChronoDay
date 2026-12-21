@@ -8,19 +8,21 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -38,11 +40,11 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -56,18 +58,21 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.chronoday.app.data.repository.CityRepository
 
 /**
- * 独立全屏「城市管理」二级页面：
- * - 不存在底部弹窗下滑误触关闭的问题；
- * - 搜索栏固定在顶部导航栏下方，弹出输入法时不会被顶高晃动；
- * - 搜索结果与已添加城市均拥有更宽敞的浏览和操作空间。
+ * 固定高度「城市管理」底部抽屉（与闹钟页新建抽屉样式和交互保持一致）：
+ * - skipPartiallyExpanded + 禁止下滑隐藏（confirmValueChange），抽屉弹出后固定不晃动、防误触关闭；
+ * - 固定撑满状态栏下方空间，弹出输入法时抽屉顶部位置保持不动，列表区域自动避让键盘滚动。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CityManagementScreen(
+fun CityManagementSheet(
     viewModel: WeatherViewModel,
-    onBack: () -> Unit
+    onDismiss: () -> Unit
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val sheetState = rememberModalBottomSheetState(
+        skipPartiallyExpanded = true,
+        confirmValueChange = { it != SheetValue.Hidden }
+    )
 
     DisposableEffect(Unit) {
         onDispose {
@@ -77,31 +82,41 @@ fun CityManagementScreen(
         }
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("城市管理", style = MaterialTheme.typography.titleLarge) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "返回"
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
-            )
-        },
-        containerColor = MaterialTheme.colorScheme.background
-    ) { innerPadding ->
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        dragHandle = null,
+        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 1f),
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        modifier = Modifier
+            .statusBarsPadding()
+            .padding(top = 12.dp)
+    ) {
         Column(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
+                .fillMaxWidth()
+                .fillMaxHeight()
                 .navigationBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .imePadding()
+                .padding(horizontal = 18.dp, vertical = 18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "城市管理",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontWeight = FontWeight.Bold
+                )
+                IconButton(onClick = onDismiss) {
+                    Icon(Icons.Rounded.Close, contentDescription = "关闭")
+                }
+            }
+
             OutlinedTextField(
                 value = state.searchQuery,
                 onValueChange = viewModel::onSearchQueryChange,
@@ -122,7 +137,6 @@ fun CityManagementScreen(
             )
 
             if (state.searchQuery.isNotBlank()) {
-                // 搜索模式：搜索结果占满剩余空间，输入法弹出时仍可顺畅滚动选择
                 Text(
                     text = "搜索结果",
                     style = MaterialTheme.typography.labelMedium,
@@ -133,8 +147,8 @@ fun CityManagementScreen(
                         .fillMaxWidth()
                         .weight(1f),
                     shape = RoundedCornerShape(22.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
                 ) {
                     when {
                         state.searchResults.isNotEmpty() -> {
@@ -150,7 +164,7 @@ fun CityManagementScreen(
                                             .clickable {
                                                 viewModel.addCity(candidate, setAsDefault = false)
                                                 viewModel.onSearchQueryChange("")
-                                                onBack()
+                                                onDismiss()
                                             }
                                             .padding(vertical = 12.dp, horizontal = 8.dp),
                                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -200,7 +214,6 @@ fun CityManagementScreen(
                     }
                 }
             } else {
-                // 常规模式：热门城市快捷添加 + 已添加城市列表
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         text = "热门城市快捷添加",
@@ -213,7 +226,7 @@ fun CityManagementScreen(
                                 selected = false,
                                 onClick = {
                                     viewModel.addCity(popular, setAsDefault = false)
-                                    onBack()
+                                    onDismiss()
                                 },
                                 label = { Text("+ ${popular.name}") }
                             )
@@ -232,8 +245,8 @@ fun CityManagementScreen(
                         .fillMaxWidth()
                         .weight(1f),
                     shape = RoundedCornerShape(22.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
                 ) {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
@@ -246,7 +259,7 @@ fun CityManagementScreen(
                                     .clip(RoundedCornerShape(12.dp))
                                     .clickable {
                                         viewModel.selectCity(city)
-                                        onBack()
+                                        onDismiss()
                                     }
                                     .padding(vertical = 10.dp, horizontal = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically
