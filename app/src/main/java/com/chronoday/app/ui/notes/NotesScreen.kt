@@ -142,7 +142,8 @@ fun NotesScreen(
                     ) {
                         Icon(
                             if (showSearchBar) Icons.Rounded.Close else Icons.Rounded.Search,
-                            contentDescription = "搜索记事"
+                            contentDescription = "搜索记事",
+                            modifier = Modifier.size(26.dp)
                         )
                     }
                     TopBarAddButton(
@@ -150,7 +151,11 @@ fun NotesScreen(
                         onClick = viewModel::openBlankEditor
                     )
                     IconButton(onClick = onOpenSettings) {
-                        Icon(Icons.Rounded.Settings, contentDescription = "设置")
+                        Icon(
+                            Icons.Rounded.Settings,
+                            contentDescription = "设置",
+                            modifier = Modifier.size(26.dp)
+                        )
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)

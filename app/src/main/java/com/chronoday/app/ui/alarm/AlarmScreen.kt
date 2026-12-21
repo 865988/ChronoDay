@@ -153,7 +153,11 @@ fun AlarmScreen(
                             onClick = viewModel::openNewEditor
                         )
                         IconButton(onClick = onOpenSettings) {
-                            Icon(Icons.Rounded.Settings, contentDescription = "设置")
+                            Icon(
+                                Icons.Rounded.Settings,
+                                contentDescription = "设置",
+                                modifier = Modifier.size(26.dp)
+                            )
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
