@@ -12,7 +12,6 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -57,10 +56,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -325,19 +326,23 @@ fun HourlyForecastDetailScreen(
                         .padding(horizontal = 20.dp, vertical = 4.dp)
                 ) {
                     if (hourly.size >= 2) {
+                        val temps = remember(hourly) { hourly.map { it.tempC } }
+                        val tempLabels = remember(hourly, unit) { hourly.map { formatTemperature(it.tempC, unit) } }
+                        val dayDividerIndices = remember(anchors) { anchors.drop(1).map { it.startIndex } }
                         Surface(
                             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
                             shape = RoundedCornerShape(16.dp),
                             modifier = Modifier.width(totalRowWidth)
                         ) {
                             SyncedHourlyTempCurveCanvas(
-                                temps = hourly.map { it.tempC },
-                                tempLabels = hourly.map { formatTemperature(it.tempC, unit) },
+                                temps = temps,
+                                tempLabels = tempLabels,
+                                dayDividerIndices = dayDividerIndices,
                                 itemWidth = itemWidth,
                                 itemSpacing = itemSpacing,
                                 modifier = Modifier
                                     .width(totalRowWidth)
-                                    .height(92.dp)
+                                    .height(104.dp)
                                     .padding(vertical = 8.dp)
                             )
                         }
@@ -647,6 +652,7 @@ private fun HourlyMetricBox(
 private fun SyncedHourlyTempCurveCanvas(
     temps: List<Double>,
     tempLabels: List<String>,
+    dayDividerIndices: List<Int>,
     itemWidth: Dp,
     itemSpacing: Dp,
     modifier: Modifier = Modifier
@@ -655,6 +661,7 @@ private fun SyncedHourlyTempCurveCanvas(
     val lineColor = MaterialTheme.colorScheme.primary
     val fillStart = lineColor.copy(alpha = 0.24f)
     val dotCenter = MaterialTheme.colorScheme.surface
+    val dividerColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.38f)
     val labelColor = MaterialTheme.colorScheme.onSurface.toArgb()
     val density = LocalDensity.current
     val textPaint = remember(labelColor, density) {
@@ -666,68 +673,89 @@ private fun SyncedHourlyTempCurveCanvas(
         }
     }
 
-    Canvas(modifier = modifier) {
-        val minT = temps.min()
-        val maxT = temps.max()
-        val span = (maxT - minT).coerceAtLeast(1.0)
-        val topPad = 20.dp.toPx()
-        val bottomPad = 6.dp.toPx()
-        val usableH = (size.height - topPad - bottomPad).coerceAtLeast(1f)
-        val itemWidthPx = itemWidth.toPx()
-        val spacingPx = itemSpacing.toPx()
-        val labelOffsetY = 7.dp.toPx()
+    Spacer(
+        modifier = modifier.drawWithCache {
+            val minT = temps.min()
+            val maxT = temps.max()
+            val span = (maxT - minT).coerceAtLeast(1.0)
+            val topPad = 22.dp.toPx()
+            val bottomPad = 6.dp.toPx()
+            val usableH = (size.height - topPad - bottomPad).coerceAtLeast(1f)
+            val itemWidthPx = itemWidth.toPx()
+            val spacingPx = itemSpacing.toPx()
+            val labelOffsetY = 7.dp.toPx()
+            val strokeWidthPx = 2.6.dp.toPx()
+            val outerDotR = 3.8.dp.toPx()
+            val innerDotR = 1.8.dp.toPx()
+            val dashEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f))
+            val dividerStrokeWidth = 1.dp.toPx()
 
-        val points = temps.mapIndexed { idx, temp ->
-            val x = idx * (itemWidthPx + spacingPx) + itemWidthPx * 0.5f
-            val ratio = ((temp - minT) / span).toFloat()
-            val y = topPad + usableH * (1f - ratio)
-            Offset(x, y)
-        }
-
-        val curvePath = Path().apply {
-            moveTo(points.first().x, points.first().y)
-            for (i in 0 until points.lastIndex) {
-                val p0 = points[i]
-                val p1 = points[i + 1]
-                val midX = (p0.x + p1.x) * 0.5f
-                cubicTo(midX, p0.y, midX, p1.y, p1.x, p1.y)
+            val points = temps.mapIndexed { idx, temp ->
+                val x = idx * (itemWidthPx + spacingPx) + itemWidthPx * 0.5f
+                val ratio = ((temp - minT) / span).toFloat()
+                val y = topPad + usableH * (1f - ratio)
+                Offset(x, y)
             }
-        }
 
-        val fillPath = Path().apply {
-            addPath(curvePath)
-            lineTo(points.last().x, size.height)
-            lineTo(points.first().x, size.height)
-            close()
-        }
+            val dividerXs = dayDividerIndices.mapNotNull { idx ->
+                if (idx in 1 until temps.size) {
+                    idx * (itemWidthPx + spacingPx) - spacingPx * 0.5f
+                } else null
+            }
 
-        drawPath(
-            path = fillPath,
-            brush = Brush.verticalGradient(
+            val curvePath = Path().apply {
+                moveTo(points.first().x, points.first().y)
+                for (i in 0 until points.lastIndex) {
+                    val p0 = points[i]
+                    val p1 = points[i + 1]
+                    val midX = (p0.x + p1.x) * 0.5f
+                    cubicTo(midX, p0.y, midX, p1.y, p1.x, p1.y)
+                }
+            }
+
+            val fillPath = Path().apply {
+                addPath(curvePath)
+                lineTo(points.last().x, size.height)
+                lineTo(points.first().x, size.height)
+                close()
+            }
+
+            val fillBrush = Brush.verticalGradient(
                 colors = listOf(fillStart, Color.Transparent),
                 startY = topPad,
                 endY = size.height
             )
-        )
-        drawPath(
-            path = curvePath,
-            color = lineColor,
-            style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round)
-        )
-        points.forEachIndexed { idx, pt ->
-            drawCircle(color = lineColor, radius = 3.8.dp.toPx(), center = pt)
-            drawCircle(color = dotCenter, radius = 1.8.dp.toPx(), center = pt)
-            val label = tempLabels.getOrNull(idx)
-            if (!label.isNullOrBlank()) {
-                drawContext.canvas.nativeCanvas.drawText(
-                    label,
-                    pt.x,
-                    pt.y - labelOffsetY,
-                    textPaint
-                )
+            val strokeStyle = Stroke(width = strokeWidthPx, cap = StrokeCap.Round)
+
+            onDrawBehind {
+                // 跨天虚线分隔线（00:00 边界）
+                dividerXs.forEach { dx ->
+                    drawLine(
+                        color = dividerColor,
+                        start = Offset(dx, 2.dp.toPx()),
+                        end = Offset(dx, size.height),
+                        strokeWidth = dividerStrokeWidth,
+                        pathEffect = dashEffect
+                    )
+                }
+                drawPath(path = fillPath, brush = fillBrush)
+                drawPath(path = curvePath, color = lineColor, style = strokeStyle)
+                points.forEachIndexed { idx, pt ->
+                    drawCircle(color = lineColor, radius = outerDotR, center = pt)
+                    drawCircle(color = dotCenter, radius = innerDotR, center = pt)
+                    val label = tempLabels.getOrNull(idx)
+                    if (!label.isNullOrBlank()) {
+                        drawContext.canvas.nativeCanvas.drawText(
+                            label,
+                            pt.x,
+                            pt.y - labelOffsetY,
+                            textPaint
+                        )
+                    }
+                }
             }
         }
-    }
+    )
 }
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {

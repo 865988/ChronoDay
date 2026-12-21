@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -42,13 +43,14 @@ import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -56,6 +58,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -167,37 +171,20 @@ fun ChronoDayApp(
     val tabIndexOf: (String?) -> Int = { route ->
         visibleTabs.indexOfFirst { it.route == route }
     }
+    val density = LocalDensity.current
+    var navBarHeightPx by remember { mutableIntStateOf(with(density) { 80.dp.roundToPx() }) }
+    val mainTabBottomPadding = if (visibleTabs.size > 1) {
+        with(density) { navBarHeightPx.toDp() }
+    } else {
+        0.dp
+    }
 
     com.chronoday.app.ui.theme.GlassBackdrop {
-        Scaffold(
-            containerColor = Color.Transparent,
-            contentWindowInsets = WindowInsets(0, 0, 0, 0),
-            bottomBar = {
-                AnimatedVisibility(
-                    visible = showBottomBar,
-                    enter = slideInVertically(
-                        animationSpec = tween(220, easing = FastOutSlowInEasing),
-                        initialOffsetY = { it / 2 }
-                    ) + fadeIn(tween(180)),
-                    exit = slideOutVertically(
-                        animationSpec = tween(180, easing = FastOutSlowInEasing),
-                        targetOffsetY = { it / 2 }
-                    ) + fadeOut(tween(140))
-                ) {
-                    FluidGlassNavigationBar(
-                        tabs = visibleTabs,
-                        currentRoute = currentRoute,
-                        containerColor = glass.navBarColor,
-                        borderColor = glass.navBarBorderColor,
-                        onSelectTab = navigateToTab
-                    )
-                }
-            }
-        ) { innerPadding ->
+        Box(modifier = Modifier.fillMaxSize()) {
             NavHost(
                 navController = navController,
                 startDestination = MainTab.WEATHER.route,
-                modifier = Modifier.padding(innerPadding),
+                modifier = Modifier.fillMaxSize(),
                 enterTransition = {
                     val fromIdx = tabIndexOf(initialState.destination.route)
                     val toIdx = tabIndexOf(targetState.destination.route)
@@ -262,56 +249,66 @@ fun ChronoDayApp(
                 }
             ) {
                 composable(MainTab.WEATHER.route) {
-                    WeatherScreen(
-                        viewModel = weatherViewModel,
-                        onOpenSettings = { navController.navigate(ROUTE_SETTINGS) },
-                        onOpenCityManagement = { navController.navigate(ROUTE_CITY_MANAGEMENT) },
-                        onOpenHourlyForecast = { navController.navigate(ROUTE_HOURLY_FORECAST) },
-                        onOpenAstronomyDetail = { navController.navigate(ROUTE_ASTRONOMY_DETAIL) }
-                    )
+                    Box(modifier = Modifier.fillMaxSize().padding(bottom = mainTabBottomPadding)) {
+                        WeatherScreen(
+                            viewModel = weatherViewModel,
+                            onOpenSettings = { navController.navigate(ROUTE_SETTINGS) },
+                            onOpenCityManagement = { navController.navigate(ROUTE_CITY_MANAGEMENT) },
+                            onOpenHourlyForecast = { navController.navigate(ROUTE_HOURLY_FORECAST) },
+                            onOpenAstronomyDetail = { navController.navigate(ROUTE_ASTRONOMY_DETAIL) }
+                        )
+                    }
                 }
 
                 composable(MainTab.CALENDAR.route) {
-                    CalendarScreen(
-                        viewModel = calendarViewModel,
-                        lunarEngine = container.lunarCalendarEngine,
-                        onAddAnniversaryForDate = { date ->
-                            anniversaryViewModel.openNewEditor(prefillDate = date)
-                            navigateToTab(MainTab.ANNIVERSARY)
-                        },
-                        onOpenAnniversary = { anniv ->
-                            anniversaryViewModel.openEditEditor(anniv)
-                            navigateToTab(MainTab.ANNIVERSARY)
-                        },
-                        onOpenNote = { note ->
-                            notesViewModel.openEditNote(note)
-                            navigateToTab(MainTab.NOTES)
-                        },
-                        onOpenSettings = { navController.navigate(ROUTE_SETTINGS) }
-                    )
+                    Box(modifier = Modifier.fillMaxSize().padding(bottom = mainTabBottomPadding)) {
+                        CalendarScreen(
+                            viewModel = calendarViewModel,
+                            lunarEngine = container.lunarCalendarEngine,
+                            onAddAnniversaryForDate = { date ->
+                                anniversaryViewModel.openNewEditor(prefillDate = date)
+                                navigateToTab(MainTab.ANNIVERSARY)
+                            },
+                            onOpenAnniversary = { anniv ->
+                                anniversaryViewModel.openEditEditor(anniv)
+                                navigateToTab(MainTab.ANNIVERSARY)
+                            },
+                            onOpenNote = { note ->
+                                notesViewModel.openEditNote(note)
+                                navigateToTab(MainTab.NOTES)
+                            },
+                            onOpenSettings = { navController.navigate(ROUTE_SETTINGS) }
+                        )
+                    }
                 }
 
                 composable(MainTab.ANNIVERSARY.route) {
-                    AnniversaryScreen(
-                        viewModel = anniversaryViewModel,
-                        lunarEngine = container.lunarCalendarEngine,
-                        onOpenSettings = { navController.navigate(ROUTE_SETTINGS) }
-                    )
+                    Box(modifier = Modifier.fillMaxSize().padding(bottom = mainTabBottomPadding)) {
+                        AnniversaryScreen(
+                            viewModel = anniversaryViewModel,
+                            lunarEngine = container.lunarCalendarEngine,
+                            onOpenSettings = { navController.navigate(ROUTE_SETTINGS) }
+                        )
+                    }
                 }
 
                 composable(MainTab.NOTES.route) {
-                    NotesScreen(
-                        viewModel = notesViewModel,
-                        lunarEngine = container.lunarCalendarEngine,
-                        onOpenSettings = { navController.navigate(ROUTE_SETTINGS) }
-                    )
+                    Box(modifier = Modifier.fillMaxSize().padding(bottom = mainTabBottomPadding)) {
+                        NotesScreen(
+                            viewModel = notesViewModel,
+                            lunarEngine = container.lunarCalendarEngine,
+                            onOpenSettings = { navController.navigate(ROUTE_SETTINGS) }
+                        )
+                    }
                 }
 
                 composable(MainTab.ALARM.route) {
-                    AlarmScreen(
-                        viewModel = alarmViewModel,
-                        onOpenSettings = { navController.navigate(ROUTE_SETTINGS) }
-                    )
+                    Box(modifier = Modifier.fillMaxSize().padding(bottom = mainTabBottomPadding)) {
+                        AlarmScreen(
+                            viewModel = alarmViewModel,
+                            onOpenSettings = { navController.navigate(ROUTE_SETTINGS) }
+                        )
+                    }
                 }
 
                 composable(ROUTE_SETTINGS) {
@@ -343,6 +340,31 @@ fun ChronoDayApp(
                     )
                 }
             }
+
+            // 浮层底部导航栏：进入二级页时优雅向下滑出，不再裁切或跳变二级页高度
+            AnimatedVisibility(
+                visible = showBottomBar,
+                modifier = Modifier.align(Alignment.BottomCenter),
+                enter = slideInVertically(
+                    animationSpec = tween(220, easing = FastOutSlowInEasing),
+                    initialOffsetY = { it / 2 }
+                ) + fadeIn(tween(180)),
+                exit = slideOutVertically(
+                    animationSpec = tween(180, easing = FastOutSlowInEasing),
+                    targetOffsetY = { it / 2 }
+                ) + fadeOut(tween(140))
+            ) {
+                FluidGlassNavigationBar(
+                    tabs = visibleTabs,
+                    currentRoute = currentRoute,
+                    containerColor = glass.navBarColor,
+                    borderColor = glass.navBarBorderColor,
+                    onSelectTab = navigateToTab,
+                    modifier = Modifier.onSizeChanged { size ->
+                        if (size.height > 0) navBarHeightPx = size.height
+                    }
+                )
+            }
         }
     }
 }
@@ -358,7 +380,8 @@ private fun FluidGlassNavigationBar(
     currentRoute: String?,
     containerColor: Color,
     borderColor: Color,
-    onSelectTab: (MainTab) -> Unit
+    onSelectTab: (MainTab) -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
     val selectedIndex = tabs.indexOfFirst { it.route == currentRoute }.coerceAtLeast(0)
@@ -368,6 +391,7 @@ private fun FluidGlassNavigationBar(
     val inactiveContentColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.80f)
 
     Surface(
+        modifier = modifier,
         color = containerColor,
         tonalElevation = 0.dp
     ) {
