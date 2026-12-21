@@ -26,9 +26,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import com.chronoday.app.ui.components.draggedItemVisual
 import com.chronoday.app.ui.components.longPressDragReorder
 import com.chronoday.app.ui.components.rememberLongPressDragReorderState
+import com.chronoday.app.ui.components.TopBarAddButton
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
@@ -50,7 +50,6 @@ import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -119,6 +118,10 @@ fun AnniversaryScreen(
             TopAppBar(
                 title = { Text("纪念日与倒计时", style = MaterialTheme.typography.titleLarge) },
                 actions = {
+                    TopBarAddButton(
+                        contentDescription = "添加纪念日",
+                        onClick = { viewModel.openNewEditor() }
+                    )
                     IconButton(onClick = onOpenSettings) {
                         Icon(Icons.Rounded.Settings, contentDescription = "设置")
                     }
@@ -127,15 +130,6 @@ fun AnniversaryScreen(
                     containerColor = Color.Transparent
                 )
             )
-        },
-        floatingActionButton = {
-            FloatingActionButton(
-                onClick = { viewModel.openNewEditor() },
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary
-            ) {
-                Icon(Icons.Rounded.Add, contentDescription = "添加纪念日")
-            }
         },
         containerColor = Color.Transparent
     ) { innerPadding ->
@@ -221,7 +215,7 @@ fun AnniversaryScreen(
                 }
             }
 
-            item(key = "anniv_bottom_spacer") { Spacer(modifier = Modifier.height(72.dp)) }
+            item(key = "anniv_bottom_spacer") { Spacer(modifier = Modifier.height(16.dp)) }
         }
     }
 
