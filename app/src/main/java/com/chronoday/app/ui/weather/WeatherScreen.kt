@@ -39,7 +39,9 @@ import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Compress
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Eco
-import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.MyLocation
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.LocationCity
@@ -211,7 +213,7 @@ fun WeatherScreen(
                 actions = {
                     if (state.isQWeatherConfigured && state.selectedCity != null) {
                         IconButton(onClick = onOpenTimeMachine) {
-                            Icon(Icons.Rounded.History, contentDescription = "天气时光机")
+                            Icon(Icons.Outlined.History, contentDescription = "天气时光机")
                         }
                     }
                     IconButton(onClick = onOpenCityManagement) {
@@ -227,10 +229,10 @@ fun WeatherScreen(
                             )
                         }
                     ) {
-                        Icon(Icons.Rounded.MyLocation, contentDescription = "定位当前城市")
+                        Icon(Icons.Outlined.MyLocation, contentDescription = "定位当前城市")
                     }
                     IconButton(onClick = onOpenSettings) {
-                        Icon(Icons.Rounded.Settings, contentDescription = "设置")
+                        Icon(Icons.Outlined.Settings, contentDescription = "设置")
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(

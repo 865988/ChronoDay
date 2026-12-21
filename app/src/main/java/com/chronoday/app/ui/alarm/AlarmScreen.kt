@@ -38,7 +38,7 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.NotificationsActive
-import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -154,9 +154,8 @@ fun AlarmScreen(
                         )
                         IconButton(onClick = onOpenSettings) {
                             Icon(
-                                Icons.Rounded.Settings,
-                                contentDescription = "设置",
-                                modifier = Modifier.size(26.dp)
+                                Icons.Outlined.Settings,
+                                contentDescription = "设置"
                             )
                         }
                     },

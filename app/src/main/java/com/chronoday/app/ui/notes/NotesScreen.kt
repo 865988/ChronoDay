@@ -47,8 +47,9 @@ import androidx.compose.material.icons.rounded.Medication
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.ShoppingBag
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.AlertDialog
@@ -141,9 +142,8 @@ fun NotesScreen(
                         }
                     ) {
                         Icon(
-                            if (showSearchBar) Icons.Rounded.Close else Icons.Rounded.Search,
-                            contentDescription = "搜索记事",
-                            modifier = Modifier.size(26.dp)
+                            if (showSearchBar) Icons.Outlined.Close else Icons.Outlined.Search,
+                            contentDescription = "搜索记事"
                         )
                     }
                     TopBarAddButton(
@@ -152,9 +152,8 @@ fun NotesScreen(
                     )
                     IconButton(onClick = onOpenSettings) {
                         Icon(
-                            Icons.Rounded.Settings,
-                            contentDescription = "设置",
-                            modifier = Modifier.size(26.dp)
+                            Icons.Outlined.Settings,
+                            contentDescription = "设置"
                         )
                     }
                 },

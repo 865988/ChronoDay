@@ -37,7 +37,7 @@ import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Repeat
-import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Widgets
@@ -124,9 +124,8 @@ fun AnniversaryScreen(
                     )
                     IconButton(onClick = onOpenSettings) {
                         Icon(
-                            Icons.Rounded.Settings,
-                            contentDescription = "设置",
-                            modifier = Modifier.size(26.dp)
+                            Icons.Outlined.Settings,
+                            contentDescription = "设置"
                         )
                     }
                 },
