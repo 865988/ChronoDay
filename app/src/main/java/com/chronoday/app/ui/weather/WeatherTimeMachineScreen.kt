@@ -753,7 +753,11 @@ private fun HistoricalAirQualityCard(data: HistoricalDayWeather) {
     val aqiVals = remember(data.airHourly) { data.airHourly.map { it.aqi } }
     val minAqi = aqiVals.minOrNull() ?: 0
     val maxAqi = aqiVals.maxOrNull() ?: 1
-    val spanAqi = (maxAqi - minAqi).coerceAtLeast(10).toFloat()
+    val itemWidth = 64.dp
+    val itemSpacing = 8.dp
+    val totalRowWidth = itemWidth * data.airHourly.size +
+        itemSpacing * (data.airHourly.size - 1).coerceAtLeast(0)
+    val airScrollState = rememberScrollState()
 
     val pollutants = buildList {
         selectedAir.pm25?.let { add("PM2.5" to "${it.toInt()}") }
@@ -771,11 +775,13 @@ private fun HistoricalAirQualityCard(data: HistoricalDayWeather) {
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -792,119 +798,85 @@ private fun HistoricalAirQualityCard(data: HistoricalDayWeather) {
                 )
             }
 
-            if (data.airHourly.size >= 2) {
-                val firstHour = data.airHourly.first().displayHour
-                val midHour = data.airHourly[data.airHourly.size / 2].displayHour
-                val lastHour = data.airHourly.last().displayHour
-
-                Spacer(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(58.dp)
-                        .padding(horizontal = 6.dp)
-                        .drawWithCache {
-                            val stepX = size.width / (aqiVals.size - 1).coerceAtLeast(1)
-                            val pts = aqiVals.mapIndexed { idx, v ->
-                                val normY = ((v - minAqi) / spanAqi).coerceIn(0f, 1f)
-                                Offset(idx * stepX, size.height - 8f - normY * (size.height - 16f))
-                            }
-                            val linePath = Path()
-                            val fillPath = Path()
-                            pts.forEachIndexed { idx, pt ->
-                                if (idx == 0) {
-                                    linePath.moveTo(pt.x, pt.y)
-                                    fillPath.moveTo(pt.x, size.height)
-                                    fillPath.lineTo(pt.x, pt.y)
-                                } else {
-                                    val prev = pts[idx - 1]
-                                    val midX = (prev.x + pt.x) / 2f
-                                    linePath.cubicTo(midX, prev.y, midX, pt.y, pt.x, pt.y)
-                                    fillPath.cubicTo(midX, prev.y, midX, pt.y, pt.x, pt.y)
-                                }
-                            }
-                            fillPath.lineTo(pts.last().x, size.height)
-                            fillPath.close()
-
-                            val strokeStyle = Stroke(width = 4f, cap = StrokeCap.Round)
-                            onDrawBehind {
-                                drawPath(
-                                    path = fillPath,
-                                    brush = Brush.verticalGradient(
-                                        colors = listOf(selectedColor.copy(alpha = 0.28f), selectedColor.copy(alpha = 0.02f))
-                                    )
-                                )
-                                drawPath(
-                                    path = linePath,
-                                    brush = Brush.horizontalGradient(
-                                        colors = listOf(aqiColor(minAqi), selectedColor, aqiColor(maxAqi))
-                                    ),
-                                    style = strokeStyle
-                                )
-                                val activePt = pts[safeIdx]
-                                drawCircle(color = selectedColor.copy(alpha = 0.25f), radius = 11f, center = activePt)
-                                drawCircle(color = Color.White, radius = 6f, center = activePt)
-                                drawCircle(color = selectedColor, radius = 4f, center = activePt)
-                            }
-                        }
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(firstHour, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(midHour, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(lastHour, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(data.airHourly.size) { idx ->
-                    val item = data.airHourly[idx]
-                    val itemColor = aqiColor(item.aqi)
-                    val isSelected = idx == safeIdx
+            // AQI 曲线（含节点 AQI 小字与选中高亮）+ 24 小时 AQI 卡片整体联动横滑
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(airScrollState)
+                    .padding(horizontal = 16.dp)
+            ) {
+                if (data.airHourly.size >= 2) {
                     Surface(
-                        onClick = { selectedAirIdx = idx },
-                        color = if (isSelected) {
-                            itemColor.copy(alpha = 0.16f)
-                        } else {
-                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.52f)
-                        },
-                        shape = RoundedCornerShape(12.dp),
-                        border = if (isSelected) BorderStroke(1.2.dp, itemColor.copy(alpha = 0.7f)) else null
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.width(totalRowWidth)
                     ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
+                        HistoricalSyncedAqiCurve(
+                            aqiVals = aqiVals,
+                            selectedIndex = safeIdx,
+                            selectedColor = selectedColor,
+                            itemWidth = itemWidth,
+                            itemSpacing = itemSpacing,
                             modifier = Modifier
-                                .width(62.dp)
-                                .padding(vertical = 7.dp, horizontal = 4.dp)
+                                .width(totalRowWidth)
+                                .height(84.dp)
+                                .padding(vertical = 6.dp)
+                        )
+                    }
+                    Spacer(Modifier.height(10.dp))
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(itemSpacing)) {
+                    data.airHourly.forEachIndexed { idx, item ->
+                        val itemColor = aqiColor(item.aqi)
+                        val isSelected = idx == safeIdx
+                        Surface(
+                            onClick = { selectedAirIdx = idx },
+                            color = if (isSelected) {
+                                itemColor.copy(alpha = 0.16f)
+                            } else {
+                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.52f)
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            border = if (isSelected) BorderStroke(1.2.dp, itemColor.copy(alpha = 0.7f)) else null
                         ) {
-                            Text(
-                                text = item.displayHour,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (isSelected) itemColor else MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
-                            )
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                text = "${item.aqi}",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = itemColor
-                            )
-                            Text(
-                                text = item.category.ifBlank { "良" },
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier
+                                    .width(itemWidth)
+                                    .padding(vertical = 7.dp, horizontal = 4.dp)
+                            ) {
+                                Text(
+                                    text = item.displayHour,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (isSelected) itemColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
+                                )
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    text = "${item.aqi}",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = itemColor
+                                )
+                                Text(
+                                    text = item.category.ifBlank { "良" },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
                 }
             }
 
+            // 选中小时的 6 项实测污染物（固定在卡片底部，不随横向滚走）
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -923,7 +895,9 @@ private fun HistoricalAirQualityCard(data: HistoricalDayWeather) {
             }
             if (pollutants.isNotEmpty()) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     pollutants.take(6).forEach { (label, value) ->
@@ -953,4 +927,107 @@ private fun HistoricalAirQualityCard(data: HistoricalDayWeather) {
             }
         }
     }
+}
+
+@Composable
+private fun HistoricalSyncedAqiCurve(
+    aqiVals: List<Int>,
+    selectedIndex: Int,
+    selectedColor: Color,
+    itemWidth: Dp,
+    itemSpacing: Dp,
+    modifier: Modifier = Modifier
+) {
+    if (aqiVals.size < 2) return
+    val minAqi = aqiVals.min()
+    val maxAqi = aqiVals.max()
+    val spanAqi = (maxAqi - minAqi).coerceAtLeast(10).toFloat()
+    val dotCenter = MaterialTheme.colorScheme.surface
+    val defaultLabelColor = MaterialTheme.colorScheme.onSurfaceVariant.toArgb()
+    val density = LocalDensity.current
+    val textPaint = remember(density) {
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textAlign = Paint.Align.CENTER
+            textSize = with(density) { 10.dp.toPx() }
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
+    }
+
+    Spacer(
+        modifier = modifier.drawWithCache {
+            val topPad = 20.dp.toPx()
+            val bottomPad = 6.dp.toPx()
+            val usableH = (size.height - topPad - bottomPad).coerceAtLeast(1f)
+            val itemWidthPx = itemWidth.toPx()
+            val spacingPx = itemSpacing.toPx()
+            val labelOffsetY = 6.5.dp.toPx()
+            val outerDotR = 3.4.dp.toPx()
+            val innerDotR = 1.6.dp.toPx()
+            val activeGlowR = 8.dp.toPx()
+            val activeOuterR = 4.8.dp.toPx()
+            val strokeStyle = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round)
+
+            val points = aqiVals.mapIndexed { idx, v ->
+                val x = idx * (itemWidthPx + spacingPx) + itemWidthPx * 0.5f
+                val normY = ((v - minAqi) / spanAqi).coerceIn(0f, 1f)
+                val y = topPad + usableH * (1f - normY)
+                Offset(x, y)
+            }
+            val dotColors = aqiVals.map { aqiColor(it) }
+
+            val curvePath = Path().apply {
+                moveTo(points.first().x, points.first().y)
+                for (i in 0 until points.lastIndex) {
+                    val p0 = points[i]
+                    val p1 = points[i + 1]
+                    val midX = (p0.x + p1.x) * 0.5f
+                    cubicTo(midX, p0.y, midX, p1.y, p1.x, p1.y)
+                }
+            }
+            val fillPath = Path().apply {
+                addPath(curvePath)
+                lineTo(points.last().x, size.height)
+                lineTo(points.first().x, size.height)
+                close()
+            }
+
+            onDrawBehind {
+                drawPath(
+                    path = fillPath,
+                    brush = Brush.verticalGradient(
+                        colors = listOf(selectedColor.copy(alpha = 0.24f), Color.Transparent),
+                        startY = topPad,
+                        endY = size.height
+                    )
+                )
+                drawPath(
+                    path = curvePath,
+                    brush = Brush.horizontalGradient(
+                        colors = listOf(aqiColor(minAqi), selectedColor, aqiColor(maxAqi))
+                    ),
+                    style = strokeStyle
+                )
+                points.forEachIndexed { idx, pt ->
+                    val c = dotColors[idx]
+                    val isSel = idx == selectedIndex
+                    if (isSel) {
+                        drawCircle(color = c.copy(alpha = 0.26f), radius = activeGlowR, center = pt)
+                        drawCircle(color = c, radius = activeOuterR, center = pt)
+                        drawCircle(color = Color.White, radius = innerDotR, center = pt)
+                        textPaint.color = c.toArgb()
+                    } else {
+                        drawCircle(color = c, radius = outerDotR, center = pt)
+                        drawCircle(color = dotCenter, radius = innerDotR, center = pt)
+                        textPaint.color = defaultLabelColor
+                    }
+                    drawContext.canvas.nativeCanvas.drawText(
+                        aqiVals[idx].toString(),
+                        pt.x,
+                        pt.y - labelOffsetY,
+                        textPaint
+                    )
+                }
+            }
+        }
+    )
 }

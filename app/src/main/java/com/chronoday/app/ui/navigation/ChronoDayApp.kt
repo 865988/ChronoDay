@@ -11,8 +11,6 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
@@ -202,8 +200,7 @@ fun ChronoDayApp(
                             fadeIn(tween(200, easing = EmphasizedDecelerate))
                         }
                         isSecondaryRoute(targetState.destination.route) -> {
-                            slideInHorizontally(tween(300, easing = EmphasizedDecelerate)) { (it * 0.16f).toInt() } +
-                                fadeIn(tween(240, easing = EmphasizedDecelerate))
+                            slideInHorizontally(tween(300, easing = EmphasizedDecelerate)) { it }
                         }
                         fromIdx >= 0 && toIdx >= 0 && fromIdx != toIdx -> {
                             val dir = if (toIdx > fromIdx) 1 else -1
@@ -221,9 +218,7 @@ fun ChronoDayApp(
                             fadeOut(tween(150, easing = EmphasizedAccelerate))
                         }
                         isSecondaryRoute(targetState.destination.route) -> {
-                            slideOutHorizontally(tween(260, easing = EmphasizedDecelerate)) { -(it * 0.06f).toInt() } +
-                                scaleOut(tween(260, easing = EmphasizedDecelerate), targetScale = 0.97f) +
-                                fadeOut(tween(200, easing = EmphasizedDecelerate))
+                            slideOutHorizontally(tween(300, easing = EmphasizedDecelerate)) { -(it * 0.25f).toInt() }
                         }
                         fromIdx >= 0 && toIdx >= 0 && fromIdx != toIdx -> {
                             val dir = if (toIdx > fromIdx) -1 else 1
@@ -239,9 +234,7 @@ fun ChronoDayApp(
                             fadeIn(tween(220, easing = EmphasizedDecelerate))
                         }
                         isSecondaryRoute(initialState.destination.route) -> {
-                            slideInHorizontally(tween(280, easing = EmphasizedDecelerate)) { -(it * 0.06f).toInt() } +
-                                scaleIn(tween(280, easing = EmphasizedDecelerate), initialScale = 0.97f) +
-                                fadeIn(tween(220, easing = EmphasizedDecelerate))
+                            slideInHorizontally(tween(280, easing = EmphasizedDecelerate)) { -(it * 0.25f).toInt() }
                         }
                         else -> fadeIn(tween(200, easing = FastOutSlowInEasing))
                     }
@@ -252,8 +245,7 @@ fun ChronoDayApp(
                             fadeOut(tween(150, easing = EmphasizedAccelerate))
                         }
                         isSecondaryRoute(initialState.destination.route) -> {
-                            slideOutHorizontally(tween(240, easing = EmphasizedDecelerate)) { (it * 0.16f).toInt() } +
-                                fadeOut(tween(180, easing = EmphasizedAccelerate))
+                            slideOutHorizontally(tween(280, easing = EmphasizedDecelerate)) { it }
                         }
                         else -> fadeOut(tween(160, easing = FastOutSlowInEasing))
                     }

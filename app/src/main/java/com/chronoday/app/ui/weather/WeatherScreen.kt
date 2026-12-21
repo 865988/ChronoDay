@@ -214,6 +214,9 @@ fun WeatherScreen(
                             Icon(Icons.Rounded.History, contentDescription = "天气时光机")
                         }
                     }
+                    IconButton(onClick = onOpenCityManagement) {
+                        Icon(Icons.Rounded.LocationCity, contentDescription = "城市管理")
+                    }
                     IconButton(
                         onClick = {
                             locationPermissionLauncher.launch(
@@ -225,9 +228,6 @@ fun WeatherScreen(
                         }
                     ) {
                         Icon(Icons.Rounded.MyLocation, contentDescription = "定位当前城市")
-                    }
-                    IconButton(onClick = onOpenCityManagement) {
-                        Icon(Icons.Rounded.LocationCity, contentDescription = "城市管理")
                     }
                     IconButton(onClick = onOpenSettings) {
                         Icon(Icons.Rounded.Settings, contentDescription = "设置")
