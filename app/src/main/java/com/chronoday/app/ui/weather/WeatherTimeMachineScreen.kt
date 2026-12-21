@@ -114,11 +114,25 @@ fun WeatherTimeMachineScreen(
     val chipListState = rememberLazyListState()
     val scope = rememberCoroutineScope()
 
-    // 页面滑动或点选胶囊切换时，实时同步顶部胶囊位置，并在停稳后拉取对应日期历史数据
+    // 顶部日期胶囊随 targetPage 自动居中滚入视野（与主页城市切换胶囊完全一致）
+    val targetChipIndex = summaryPagerState.targetPage.coerceIn(0, past10Days.lastIndex)
+    LaunchedEffect(targetChipIndex, past10Days.size) {
+        if (targetChipIndex in past10Days.indices) {
+            val layoutInfo = chipListState.layoutInfo
+            val viewportWidth = layoutInfo.viewportEndOffset - layoutInfo.viewportStartOffset
+            val visibleItem = layoutInfo.visibleItemsInfo.firstOrNull { it.index == targetChipIndex }
+            val itemWidth = visibleItem?.size ?: 160
+            val centerOffset = -((viewportWidth - itemWidth) / 2).coerceAtLeast(0)
+            chipListState.animateScrollToItem(
+                index = targetChipIndex,
+                scrollOffset = centerOffset
+            )
+        }
+    }
+
+    // 页面切换时拉取对应日期历史数据
     LaunchedEffect(summaryPagerState.currentPage) {
-        val page = summaryPagerState.currentPage
-        chipListState.animateScrollToItem(page)
-        val pageDate = past10Days.getOrNull(page) ?: return@LaunchedEffect
+        val pageDate = past10Days.getOrNull(summaryPagerState.currentPage) ?: return@LaunchedEffect
         if (pageDate != state.selectedHistoryDate) {
             viewModel.selectHistoryDate(pageDate)
         }
@@ -172,24 +186,43 @@ fun WeatherTimeMachineScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            // 过去 10 天日期选择条（与下方顶部摘要卡片 HorizontalPager 单一数据源同步）
+            // 过去 10 天日期选择条（实时跟随 Pager 滑动偏移渐亮/渐暗，并自动居中滚动）
+            val exactPage = summaryPagerState.currentPage + summaryPagerState.currentPageOffsetFraction
+            val selectedContainer = MaterialTheme.colorScheme.secondaryContainer
+            val selectedContent = MaterialTheme.colorScheme.onSecondaryContainer
+            val unselectedContent = MaterialTheme.colorScheme.onSurfaceVariant
+            val unselectedBorder = MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)
+
             LazyRow(
                 state = chipListState,
-                contentPadding = PaddingValues(horizontal = 16.dp),
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                items(past10Days.size) { index ->
+                items(past10Days.size, key = { past10Days[it].toEpochDay() }) { index ->
                     val date = past10Days[index]
                     val label = when (index) {
                         0 -> "昨天 ${date.format(dateFormatter)}"
                         1 -> "前天 ${date.format(dateFormatter)}"
                         else -> date.format(dateFormatter)
                     }
+                    val fraction = (1f - abs(exactPage - index)).coerceIn(0f, 1f)
+                    val containerColor = androidx.compose.ui.graphics.lerp(Color.Transparent, selectedContainer, fraction)
+                    val contentColor = androidx.compose.ui.graphics.lerp(unselectedContent, selectedContent, fraction)
+                    val borderColor = androidx.compose.ui.graphics.lerp(unselectedBorder, Color.Transparent, fraction)
+
                     FilterChip(
-                        selected = index == summaryPagerState.currentPage,
+                        selected = fraction >= 0.5f,
                         onClick = {
                             scope.launch { summaryPagerState.animateScrollToPage(index) }
                         },
+                        colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(
+                            containerColor = containerColor,
+                            selectedContainerColor = containerColor,
+                            labelColor = contentColor,
+                            selectedLabelColor = contentColor
+                        ),
+                        border = BorderStroke(1.dp, borderColor),
                         label = { Text(label) }
                     )
                 }
