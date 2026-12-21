@@ -1,11 +1,16 @@
 package com.chronoday.app.ui.calendar
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -24,12 +29,15 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.EventAvailable
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -54,6 +62,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -64,6 +73,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.chronoday.app.domain.model.Anniversary
 import com.chronoday.app.domain.model.CalendarDayInfo
 import com.chronoday.app.domain.model.HolidayBadge
+import com.chronoday.app.ui.components.CleanMoonPhaseIcon
+import com.chronoday.app.ui.components.computeDailyMoonPhaseFraction
+import com.chronoday.app.ui.components.resolveChineseMoonPhaseName
 import com.chronoday.app.ui.theme.HolidayRestColor
 import com.chronoday.app.ui.theme.HolidayWorkColor
 import com.chronoday.app.ui.theme.WeekendTextColor
@@ -165,39 +177,82 @@ fun CalendarScreen(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // 0. 下一个法定节假日倒计时条（点击展开全年假期与调休速览）
+            // 0. 下一个法定节假日倒计时条（柔和浅主题渐变 + 图标 + 全年假期胶囊）
             state.nextHoliday?.let { next ->
                 item {
+                    val primaryTint = MaterialTheme.colorScheme.primary
                     Card(
                         onClick = { showHolidayOverview = true },
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(18.dp),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
+                        border = BorderStroke(1.dp, primaryTint.copy(alpha = 0.22f))
                     ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                                .background(
+                                    Brush.horizontalGradient(
+                                        listOf(
+                                            primaryTint.copy(alpha = 0.10f),
+                                            primaryTint.copy(alpha = 0.03f),
+                                            Color.Transparent
+                                        )
+                                    )
+                                )
+                                .padding(horizontal = 14.dp, vertical = 11.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = if (next.isOngoing) {
-                                    "正在享受 ${next.span.name}假期（共 ${next.span.restDays} 天）"
-                                } else {
-                                    "距 ${next.span.name}假期还有 ${next.daysUntil} 天 · 连休 ${next.span.restDays} 天"
-                                },
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Text(
-                                text = "${headerYear}全年假期 >",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary
-                            )
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Surface(
+                                    color = primaryTint.copy(alpha = 0.14f),
+                                    shape = CircleShape,
+                                    modifier = Modifier.size(30.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.EventAvailable,
+                                            contentDescription = null,
+                                            tint = primaryTint,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                                Column {
+                                    Text(
+                                        text = if (next.isOngoing) {
+                                            "${next.span.name}假期进行中"
+                                        } else {
+                                            "距 ${next.span.name}假期还有 ${next.daysUntil} 天"
+                                        },
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = "共连休 ${next.span.restDays} 天",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            Surface(
+                                color = primaryTint.copy(alpha = 0.12f),
+                                shape = RoundedCornerShape(50)
+                            ) {
+                                Text(
+                                    text = "${headerYear}全年假期",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = primaryTint,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -209,10 +264,10 @@ fun CalendarScreen(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(24.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
                 ) {
                     Column(modifier = Modifier.padding(14.dp)) {
-                        // 年月导航头
+                        // 大气年月导航头（大号月份 + 年份下拉胶囊）
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -227,13 +282,35 @@ fun CalendarScreen(
                             ) {
                                 Icon(Icons.Rounded.ChevronLeft, contentDescription = "上个月")
                             }
-                            TextButton(onClick = { showJumpDialog = true }) {
-                                Text(
-                                    text = "$headerYear 年 $headerMonth 月",
-                                    style = MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
+                            Surface(
+                                onClick = { showJumpDialog = true },
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                                shape = RoundedCornerShape(50)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = "${headerMonth}月",
+                                        style = MaterialTheme.typography.titleLarge,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = "${headerYear}年",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Rounded.KeyboardArrowDown,
+                                        contentDescription = "选择年月",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
                             }
                             IconButton(
                                 onClick = {
@@ -246,19 +323,30 @@ fun CalendarScreen(
                             }
                         }
 
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(8.dp))
 
-                        // 星期表头（周一开始）
+                        // 柔和圆角浅底条包裹星期表头（周一开始）
                         val weekHeaders = listOf("一", "二", "三", "四", "五", "六", "日")
-                        Row(modifier = Modifier.fillMaxWidth()) {
-                            weekHeaders.forEachIndexed { idx, label ->
-                                Text(
-                                    text = label,
-                                    modifier = Modifier.weight(1f),
-                                    textAlign = TextAlign.Center,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = if (idx >= 5) WeekendTextColor else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 6.dp)
+                            ) {
+                                weekHeaders.forEachIndexed { idx, label ->
+                                    Text(
+                                        text = label,
+                                        modifier = Modifier.weight(1f),
+                                        textAlign = TextAlign.Center,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (idx >= 5) WeekendTextColor else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
                         }
 
@@ -370,11 +458,16 @@ private fun CalendarDayCell(
     anniversaryDotColor: Color?,
     onClick: () -> Unit
 ) {
-    val bgColor = when {
+    val targetBg = when {
         isSelected -> MaterialTheme.colorScheme.primary
-        info.isToday -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
+        info.isToday -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
         else -> Color.Transparent
     }
+    val bgColor by animateColorAsState(
+        targetValue = targetBg,
+        animationSpec = tween(durationMillis = 160),
+        label = "calendarDayBg"
+    )
     val dayTextColor = when {
         isSelected -> MaterialTheme.colorScheme.onPrimary
         info.isToday -> MaterialTheme.colorScheme.primary
@@ -390,12 +483,12 @@ private fun CalendarDayCell(
     Box(
         modifier = modifier
             .aspectRatio(0.86f)
-            .alpha(if (info.isCurrentMonth) 1f else 0.36f)
-            .clip(RoundedCornerShape(12.dp))
+            .alpha(if (info.isCurrentMonth) 1f else 0.34f)
+            .clip(RoundedCornerShape(13.dp))
             .background(bgColor)
             .then(
                 if (info.isToday && !isSelected) {
-                    Modifier.border(1.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(12.dp))
+                    Modifier.border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.85f), RoundedCornerShape(13.dp))
                 } else {
                     Modifier
                 }
@@ -403,17 +496,28 @@ private fun CalendarDayCell(
             .clickable(onClick = onClick)
             .padding(2.dp)
     ) {
+        // 精致迷你圆角「休 / 班」角标
         if (info.holidayBadge != HolidayBadge.NONE) {
             val isRest = info.holidayBadge == HolidayBadge.REST
-            Text(
-                text = if (isRest) "休" else "班",
-                fontSize = 9.sp,
-                fontWeight = FontWeight.Bold,
-                color = if (isSelected) Color.White else if (isRest) HolidayRestColor else HolidayWorkColor,
+            val badgeAccent = if (isRest) HolidayRestColor else HolidayWorkColor
+            Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(end = 3.dp, top = 1.dp)
-            )
+                    .padding(end = 2.dp, top = 2.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(
+                        if (isSelected) Color.White.copy(alpha = 0.24f) else badgeAccent.copy(alpha = 0.14f)
+                    )
+                    .padding(horizontal = 3.dp, vertical = 0.5.dp)
+            ) {
+                Text(
+                    text = if (isRest) "休" else "班",
+                    fontSize = 8.sp,
+                    lineHeight = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (isSelected) Color.White else badgeAccent
+                )
+            }
         }
 
         Column(
@@ -440,7 +544,7 @@ private fun CalendarDayCell(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(bottom = 3.dp)
-                    .size(5.dp)
+                    .size(4.5.dp)
                     .clip(CircleShape)
                     .background(if (isSelected) Color.White else (anniversaryDotColor ?: MaterialTheme.colorScheme.primary))
             )
@@ -448,6 +552,7 @@ private fun CalendarDayCell(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SelectedDateDetailCard(
     info: CalendarDayInfo,
@@ -462,186 +567,268 @@ private fun SelectedDateDetailCard(
         info.date.get(java.time.temporal.WeekFields.ISO.weekOfWeekBasedYear())
     }
     val constellation = remember(info.date) { chineseConstellation(info.date.monthValue, info.date.dayOfMonth) }
+    val dayMoonPhase = remember(info.date) { computeDailyMoonPhaseFraction(info.date) }
+    val dayMoonName = remember(dayMoonPhase) { resolveChineseMoonPhaseName(dayMoonPhase) }
+    val primaryColor = MaterialTheme.colorScheme.primary
 
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            // 柔和莫兰迪渐变日期头
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(
-                        androidx.compose.ui.graphics.Brush.linearGradient(
-                            listOf(
-                                MaterialTheme.colorScheme.primary,
-                                MaterialTheme.colorScheme.secondary
-                            )
-                        )
-                    )
-                    .padding(horizontal = 18.dp, vertical = 14.dp)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // 现代撕页日历头部：左侧大号日号块 + 右侧公农历/周数/星座/月相
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                // 左侧大号日历数字块
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = Color.Transparent,
+                    border = BorderStroke(1.dp, primaryColor.copy(alpha = 0.22f))
                 ) {
-                    Column {
-                        Text(
-                            text = "${info.date.year}年${info.date.monthValue}月${info.date.dayOfMonth}日 ${info.weekDayText}",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = "${info.lunarYearText} · 农历 ${info.lunarMonthDayText}",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = Color.White.copy(alpha = 0.9f)
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = "第 ${weekOfYear} 周 · $constellation",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color.White.copy(alpha = 0.82f)
-                        )
-                    }
-
-                    val relativeText = when {
-                        daysFromToday == 0L -> "今天"
-                        daysFromToday > 0L -> "${daysFromToday}天后"
-                        else -> "${abs(daysFromToday)}天前"
-                    }
-                    Surface(
-                        color = Color.White.copy(alpha = 0.22f),
-                        shape = RoundedCornerShape(10.dp)
+                    Column(
+                        modifier = Modifier
+                            .width(64.dp)
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(
+                                        primaryColor.copy(alpha = 0.16f),
+                                        primaryColor.copy(alpha = 0.06f)
+                                    )
+                                )
+                            )
+                            .padding(vertical = 10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
-                            text = relativeText,
-                            style = MaterialTheme.typography.labelMedium,
+                            text = "${info.date.dayOfMonth}",
+                            fontSize = 26.sp,
+                            lineHeight = 28.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = primaryColor
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = info.weekDayText,
+                            style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold,
-                            color = Color.White,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            color = primaryColor.copy(alpha = 0.85f)
                         )
                     }
                 }
-            }
 
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                // 节日 / 节气 / 调休标签行
-                val badges = buildList {
-                    info.holidayName?.let { name ->
-                        val tag = if (info.holidayBadge == HolidayBadge.REST) "$name · 休" else "$name · 调休上班"
-                        add(tag)
+                // 中间公农历 + 干支 + 周数/星座/月相
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "农历 ${info.lunarMonthDayText}",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        val relativeText = when {
+                            daysFromToday == 0L -> "今天"
+                            daysFromToday > 0L -> "${daysFromToday}天后"
+                            else -> "${abs(daysFromToday)}天前"
+                        }
+                        Surface(
+                            color = primaryColor.copy(alpha = 0.12f),
+                            shape = RoundedCornerShape(50)
+                        ) {
+                            Text(
+                                text = relativeText,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = primaryColor,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                            )
+                        }
                     }
-                    info.solarTerm?.let { add("节气：$it") }
-                    info.festivals.forEach { if (it != info.holidayName) add(it) }
-                }
-                if (badges.isNotEmpty()) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        badges.take(3).forEach { tag ->
-                            Surface(
-                                color = MaterialTheme.colorScheme.secondaryContainer,
-                                shape = RoundedCornerShape(8.dp)
+
+                    Text(
+                        text = "${info.date.year}年${info.date.monthValue}月 · ${info.lunarYearText}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "第${weekOfYear}周 · $constellation",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Surface(
+                            color = Color(0xFF6366F1).copy(alpha = 0.11f),
+                            shape = RoundedCornerShape(50)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
+                                CleanMoonPhaseIcon(
+                                    phaseFraction = dayMoonPhase,
+                                    litColor = Color(0xFF6366F1),
+                                    newMoonDiscColor = Color(0xFF6366F1).copy(alpha = 0.28f),
+                                    modifier = Modifier.size(12.dp)
+                                )
                                 Text(
-                                    text = tag,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    text = dayMoonName,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color(0xFF6366F1),
+                                    fontWeight = FontWeight.Medium
                                 )
                             }
                         }
                     }
                 }
+            }
 
-                // 当天纪念日列表（点击直接跳转编辑/查看）
-                if (anniversaries.isNotEmpty()) {
-                    Spacer(Modifier.height(2.dp))
-                    Text("当日纪念日", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    anniversaries.forEach { anniv ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant)
-                                .clickable { onOpenAnniversary(anniv) }
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically
+            // 节日 / 节气 / 调休标签行
+            val badges = buildList {
+                info.holidayName?.let { name ->
+                    val tag = if (info.holidayBadge == HolidayBadge.REST) "$name · 休" else "$name · 调休上班"
+                    add(tag)
+                }
+                info.solarTerm?.let { add("节气 · $it") }
+                info.festivals.forEach { if (it != info.holidayName) add(it) }
+            }
+            if (badges.isNotEmpty()) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    badges.take(4).forEach { tag ->
+                        Surface(
+                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f),
+                            shape = RoundedCornerShape(8.dp)
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(10.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(anniv.colorHex))
-                            )
-                            Spacer(Modifier.width(10.dp))
                             Text(
-                                text = anniv.title,
-                                style = MaterialTheme.typography.bodyLarge,
-                                modifier = Modifier.weight(1f)
+                                text = tag,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
                             )
+                        }
+                    }
+                }
+            }
+
+            // 当天纪念日列表（左侧圆角彩色竖条指示器）
+            if (anniversaries.isNotEmpty()) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+                Text(
+                    text = "当日纪念日",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                anniversaries.forEach { anniv ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+                            .clickable { onOpenAnniversary(anniv) }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(4.dp)
+                                .height(22.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(Color(anniv.colorHex))
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            text = anniv.title,
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            text = anniv.mode.label,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+            }
+
+            // 当天单次记事提醒列表（左侧圆角彩色竖条指示器）
+            if (notes.isNotEmpty()) {
+                if (anniversaries.isEmpty()) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+                }
+                Text(
+                    text = "当日记事提醒",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                notes.forEach { note ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+                            .clickable { onOpenNote(note) }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(4.dp)
+                                .height(22.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(Color(note.colorHex))
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            text = note.title.ifBlank { note.category },
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.weight(1f)
+                        )
+                        val timeStr = note.reminderTimes.firstOrNull()?.formatted().orEmpty()
+                        if (timeStr.isNotBlank()) {
                             Text(
-                                text = anniv.mode.label,
+                                text = timeStr,
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.primary
                             )
                         }
                     }
                 }
+            }
 
-                // 当天单次记事提醒列表（点击直接跳转编辑）
-                if (notes.isNotEmpty()) {
-                    Spacer(Modifier.height(2.dp))
-                    Text("当日记事提醒", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    notes.forEach { note ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant)
-                                .clickable { onOpenNote(note) }
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(10.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(note.colorHex))
-                            )
-                            Spacer(Modifier.width(10.dp))
-                            Text(
-                                text = note.title.ifBlank { note.category },
-                                style = MaterialTheme.typography.bodyLarge,
-                                modifier = Modifier.weight(1f)
-                            )
-                            val timeStr = note.reminderTimes.firstOrNull()?.formatted().orEmpty()
-                            if (timeStr.isNotBlank()) {
-                                Text(
-                                    text = timeStr,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                            }
-                        }
-                    }
-                }
-
-                FilledTonalButton(
-                    onClick = onAddAnniversary,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("为这一天添加纪念日")
-                }
+            FilledTonalButton(
+                onClick = onAddAnniversary,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("为这一天添加纪念日")
             }
         }
     }
