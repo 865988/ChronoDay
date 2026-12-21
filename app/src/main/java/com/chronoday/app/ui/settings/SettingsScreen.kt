@@ -789,14 +789,10 @@ fun SettingsScreen(
     )
     }
 
-    // 发现新版本弹窗（支持 App 内带进度条直下并自动调起安装器，失败可一键回退浏览器）
+    // 发现新版本弹窗（调用系统浏览器下载安装包）
     state.availableUpdate?.let { release ->
         UpdateAvailableDialog(
             release = release,
-            isDownloading = state.isDownloadingUpdate,
-            downloadProgress = state.downloadProgress,
-            downloadProgressText = state.downloadProgressText,
-            downloadError = state.downloadError,
             onDownloadProxy = {
                 runCatching {
                     val targetUrl = release.bestDownloadUrl(preferProxy = true)
@@ -815,13 +811,6 @@ fun SettingsScreen(
                 }
                 viewModel.dismissUpdateDialog()
             },
-            onOpenBrowserFallback = {
-                runCatching {
-                    val targetUrl = release.bestDownloadUrl(preferProxy = false)
-                    if (targetUrl.isNotBlank()) context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)))
-                }
-                viewModel.dismissUpdateDialog()
-            },
             onDismiss = viewModel::dismissUpdateDialog
         )
     }
@@ -830,13 +819,8 @@ fun SettingsScreen(
 @Composable
 private fun UpdateAvailableDialog(
     release: AppReleaseInfo,
-    isDownloading: Boolean,
-    downloadProgress: Float,
-    downloadProgressText: String,
-    downloadError: String?,
     onDownloadProxy: () -> Unit,
     onDownloadDirect: () -> Unit,
-    onOpenBrowserFallback: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val sizeText = if (release.apkSizeBytes > 0L) {
@@ -846,7 +830,7 @@ private fun UpdateAvailableDialog(
     }
 
     AlertDialog(
-        onDismissRequest = { if (!isDownloading) onDismiss() },
+        onDismissRequest = onDismiss,
         title = { Text("发现新版本 ${release.title}") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -857,51 +841,27 @@ private fun UpdateAvailableDialog(
                         color = MaterialTheme.colorScheme.primary
                     )
                 }
-                if (isDownloading) {
-                    androidx.compose.material3.LinearProgressIndicator(
-                        progress = { downloadProgress.coerceIn(0f, 1f) },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Text(
-                        text = downloadProgressText.ifBlank { "正在下载安装包..." },
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                } else {
-                    if (!downloadError.isNullOrBlank()) {
-                        Text(
-                            text = downloadError,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.error
-                        )
-                        TextButton(onClick = onOpenBrowserFallback) {
-                            Text("改用外部浏览器下载")
-                        }
-                    }
-                    Text(
-                        text = release.releaseNotes,
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                }
+                Text(
+                    text = release.releaseNotes,
+                    style = MaterialTheme.typography.bodyMedium
+                )
             }
         },
         confirmButton = {
-            if (!isDownloading) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (!release.proxyDownloadUrl.isNullOrBlank()) {
-                        OutlinedButton(onClick = onDownloadProxy) {
-                            Text("加速下载")
-                        }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (!release.proxyDownloadUrl.isNullOrBlank()) {
+                    OutlinedButton(onClick = onDownloadProxy) {
+                        Text("加速下载")
                     }
-                    Button(onClick = onDownloadDirect) {
-                        Text("GitHub 直连")
-                    }
+                }
+                Button(onClick = onDownloadDirect) {
+                    Text("GitHub 直连")
                 }
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text(if (isDownloading) "取消下载" else "稍后")
+                Text("稍后")
             }
         }
     )

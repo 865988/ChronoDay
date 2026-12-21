@@ -3,7 +3,4 @@
     <cache-path
         name="shared_posters"
         path="shares/" />
-    <cache-path
-        name="apk_updates"
-        path="updates/" />
 </paths>
