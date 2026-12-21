@@ -103,39 +103,24 @@ fun WeatherTimeMachineScreen(
     val past10Days = remember(today) { (1L..10L).map { today.minusDays(it) } }
     val dateFormatter = remember { DateTimeFormatter.ofPattern("MM/dd") }
 
-    val selectedDate = if (state.selectedHistoryDate in past10Days) {
-        state.selectedHistoryDate
-    } else {
-        past10Days.first()
-    }
-    val initialPage = remember(selectedDate, past10Days) {
-        past10Days.indexOf(selectedDate).coerceAtLeast(0)
-    }
     val summaryPagerState = rememberPagerState(
-        initialPage = initialPage,
+        initialPage = 0,
         pageCount = { past10Days.size }
     )
     val chipListState = rememberLazyListState()
     val scope = rememberCoroutineScope()
 
-    // 顶部胶囊点选或 ViewModel 日期变更 → 平滑滚到对应摘要卡片页
-    LaunchedEffect(selectedDate) {
-        val targetIdx = past10Days.indexOf(selectedDate)
-        if (targetIdx >= 0 && summaryPagerState.currentPage != targetIdx) {
-            summaryPagerState.animateScrollToPage(targetIdx)
-        }
-    }
-
-    // 用户左右滑动顶部摘要卡片稳定后 → 同步选中日期与顶部胶囊滚动位置
-    LaunchedEffect(summaryPagerState.settledPage) {
-        val pageDate = past10Days.getOrNull(summaryPagerState.settledPage) ?: return@LaunchedEffect
-        if (pageDate != selectedDate) {
+    // 页面滑动或点选胶囊切换时，实时同步顶部胶囊位置，并在停稳后拉取对应日期历史数据
+    LaunchedEffect(summaryPagerState.currentPage) {
+        val page = summaryPagerState.currentPage
+        chipListState.animateScrollToItem(page)
+        val pageDate = past10Days.getOrNull(page) ?: return@LaunchedEffect
+        if (pageDate != state.selectedHistoryDate) {
             viewModel.selectHistoryDate(pageDate)
         }
-        chipListState.animateScrollToItem(summaryPagerState.settledPage)
     }
 
-    val activeDate = past10Days.getOrNull(summaryPagerState.currentPage) ?: selectedDate
+    val activeDate = past10Days.getOrNull(summaryPagerState.currentPage) ?: past10Days.first()
     val isCurrentLoading = activeDate in state.loadingHistoryDates
     val activeData = state.historicalByDate[activeDate]
     val activeError = state.historyErrorsByDate[activeDate]
@@ -184,7 +169,7 @@ fun WeatherTimeMachineScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            // 过去 10 天日期选择条（与下方顶部摘要卡片 HorizontalPager 双向丝滑联动）
+            // 过去 10 天日期选择条（与下方顶部摘要卡片 HorizontalPager 单一数据源同步）
             LazyRow(
                 state = chipListState,
                 contentPadding = PaddingValues(horizontal = 16.dp),
@@ -200,7 +185,6 @@ fun WeatherTimeMachineScreen(
                     FilterChip(
                         selected = index == summaryPagerState.currentPage,
                         onClick = {
-                            viewModel.selectHistoryDate(date)
                             scope.launch { summaryPagerState.animateScrollToPage(index) }
                         },
                         label = { Text(label) }
@@ -228,7 +212,7 @@ fun WeatherTimeMachineScreen(
 
             Spacer(Modifier.height(6.dp))
 
-            // 稳定 LazyColumn：仅顶部摘要卡片使用 HorizontalPager 真跟手左右滑动，绝不整屏闪烁
+            // 稳定 LazyColumn：顶部摘要卡片使用全宽 HorizontalPager（内边距放在每页内部，严格与下方卡片左右对齐且无残边）
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -236,13 +220,11 @@ fun WeatherTimeMachineScreen(
                 contentPadding = PaddingValues(vertical = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                // 1. 顶部摘要卡片 HorizontalPager（真跟手左右滑动，与下方横滑曲线互不干扰）
+                // 1. 顶部摘要卡片 HorizontalPager（与下方横滑曲线互不干扰）
                 item(key = "summary_pager") {
                     HorizontalPager(
                         state = summaryPagerState,
                         beyondViewportPageCount = 1,
-                        contentPadding = PaddingValues(horizontal = 16.dp),
-                        pageSpacing = 12.dp,
                         modifier = Modifier.fillMaxWidth()
                     ) { page ->
                         val pageDate = past10Days[page]
@@ -250,73 +232,79 @@ fun WeatherTimeMachineScreen(
                         val pageError = state.historyErrorsByDate[pageDate]
                         val pageLoading = pageDate in state.loadingHistoryDates
 
-                        when {
-                            pageData != null -> {
-                                HistoricalSummaryCard(
-                                    date = pageDate,
-                                    data = pageData,
-                                    todayAvgTempC = todayAvgTempC,
-                                    unit = unit
-                                )
-                            }
-                            pageError != null -> {
-                                Card(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .heightIn(min = 188.dp),
-                                    shape = RoundedCornerShape(20.dp),
-                                    colors = CardDefaults.cardColors(
-                                        containerColor = MaterialTheme.colorScheme.errorContainer
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp)
+                        ) {
+                            when {
+                                pageData != null -> {
+                                    HistoricalSummaryCard(
+                                        date = pageDate,
+                                        data = pageData,
+                                        todayAvgTempC = todayAvgTempC,
+                                        unit = unit
                                     )
-                                ) {
-                                    Column(modifier = Modifier.padding(16.dp)) {
-                                        Text(
-                                            text = pageError,
-                                            color = MaterialTheme.colorScheme.onErrorContainer
-                                        )
-                                        Spacer(Modifier.height(8.dp))
-                                        TextButton(onClick = { viewModel.selectHistoryDate(pageDate) }) {
-                                            Text("重试")
-                                        }
-                                    }
                                 }
-                            }
-                            else -> {
-                                if (!pageLoading) {
-                                    LaunchedEffect(pageDate) { viewModel.selectHistoryDate(pageDate) }
-                                }
-                                Card(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .heightIn(min = 188.dp),
-                                    shape = RoundedCornerShape(20.dp),
-                                    colors = CardDefaults.cardColors(
-                                        containerColor = MaterialTheme.colorScheme.surface
-                                    ),
-                                    border = BorderStroke(
-                                        1.dp,
-                                        MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
-                                    )
-                                ) {
-                                    Box(
+                                pageError != null -> {
+                                    Card(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .heightIn(min = 188.dp),
-                                        contentAlignment = Alignment.Center
+                                        shape = RoundedCornerShape(20.dp),
+                                        colors = CardDefaults.cardColors(
+                                            containerColor = MaterialTheme.colorScheme.errorContainer
+                                        )
                                     ) {
-                                        Column(
-                                            horizontalAlignment = Alignment.CenterHorizontally,
-                                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                                        ) {
-                                            CircularProgressIndicator(
-                                                modifier = Modifier.size(24.dp),
-                                                strokeWidth = 2.4.dp
-                                            )
+                                        Column(modifier = Modifier.padding(16.dp)) {
                                             Text(
-                                                text = "正在加载 ${pageDate.format(dateFormatter)} 历史气象...",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                text = pageError,
+                                                color = MaterialTheme.colorScheme.onErrorContainer
                                             )
+                                            Spacer(Modifier.height(8.dp))
+                                            TextButton(onClick = { viewModel.selectHistoryDate(pageDate) }) {
+                                                Text("重试")
+                                            }
+                                        }
+                                    }
+                                }
+                                else -> {
+                                    if (!pageLoading) {
+                                        LaunchedEffect(pageDate) { viewModel.selectHistoryDate(pageDate) }
+                                    }
+                                    Card(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 188.dp),
+                                        shape = RoundedCornerShape(20.dp),
+                                        colors = CardDefaults.cardColors(
+                                            containerColor = MaterialTheme.colorScheme.surface
+                                        ),
+                                        border = BorderStroke(
+                                            1.dp,
+                                            MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
+                                        )
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .heightIn(min = 188.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Column(
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                                            ) {
+                                                CircularProgressIndicator(
+                                                    modifier = Modifier.size(24.dp),
+                                                    strokeWidth = 2.4.dp
+                                                )
+                                                Text(
+                                                    text = "正在加载 ${pageDate.format(dateFormatter)} 历史气象...",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
                                         }
                                     }
                                 }
