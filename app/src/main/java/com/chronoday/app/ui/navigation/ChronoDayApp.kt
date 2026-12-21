@@ -137,6 +137,10 @@ fun ChronoDayApp(
     val alarmViewModel: AlarmViewModel = viewModel(factory = AlarmViewModel.factory(container))
     val settingsViewModel: SettingsViewModel = viewModel(factory = SettingsViewModel.factory(container))
 
+    LaunchedEffect(Unit) {
+        com.chronoday.app.ui.weather.prewarmAstronomyData(container.lunarCalendarEngine)
+    }
+
     LaunchedEffect(initialTabRoute, initialTabToken) {
         if (!initialTabRoute.isNullOrBlank() && MainTab.entries.any { it.route == initialTabRoute }) {
             navController.navigate(initialTabRoute) {

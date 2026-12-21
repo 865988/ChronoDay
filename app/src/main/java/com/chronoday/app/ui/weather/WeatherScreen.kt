@@ -616,6 +616,7 @@ fun WeatherScreen(
                                 item {
                                     AstronomyCard(
                                         astronomy = astro,
+                                        refreshKey = weather.updatedAtEpochMs,
                                         onClick = onOpenAstronomyDetail
                                     )
                                 }
@@ -803,6 +804,7 @@ private fun WeatherHeroCard(
                     condition = weather.current.condition,
                     isDay = weather.current.isDay,
                     animate = animationEnabled,
+                    moonPhaseKey = weather.updatedAtEpochMs,
                     modifier = Modifier
                         .padding(top = 2.dp)
                         .size(84.dp)
@@ -1721,6 +1723,7 @@ private fun AirQualityDetailCard(air: AirQuality) {
 @Composable
 private fun AstronomyCard(
     astronomy: AstronomyInfo,
+    refreshKey: Long = 0L,
     onClick: () -> Unit
 ) {
     val sunState = computeSunOrbitState(astronomy.sunrise, astronomy.sunset)
@@ -1739,7 +1742,10 @@ private fun AstronomyCard(
         label = "sunHaloPulse"
     )
     val horizonColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
-    val dailyMoonPhase = remember { computeDailyMoonPhaseFraction() }
+    val currentDate = LocalDate.now()
+    val dailyMoonPhase = remember(refreshKey, currentDate) {
+        computeDailyMoonPhaseFraction(currentDate)
+    }
 
     Card(
         onClick = onClick,

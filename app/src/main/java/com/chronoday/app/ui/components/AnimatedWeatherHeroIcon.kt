@@ -36,6 +36,7 @@ fun AnimatedWeatherHeroIcon(
     condition: WeatherCondition,
     isDay: Boolean,
     animate: Boolean = true,
+    moonPhaseKey: Any = 0L,
     modifier: Modifier = Modifier
 ) {
     var timeSeconds by remember { mutableFloatStateOf(0f) }
@@ -52,7 +53,10 @@ fun AnimatedWeatherHeroIcon(
         }
     }
 
-    val moonPhaseFraction = remember { computeDailyMoonPhaseFraction() }
+    val currentDate = java.time.LocalDate.now()
+    val moonPhaseFraction = remember(moonPhaseKey, currentDate) {
+        computeDailyMoonPhaseFraction(currentDate)
+    }
 
     Canvas(modifier = modifier) {
         val t = if (animate) timeSeconds else 0f

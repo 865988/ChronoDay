@@ -89,6 +89,7 @@ import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
 @Immutable
 private data class MoonCalendarCell(
@@ -101,6 +102,67 @@ private data class MoonCalendarCell(
     val phaseFraction: Float
 )
 
+@Immutable
+private data class SelectedDayLunarMeta(
+    val weekDayText: String,
+    val lunarMonthDayText: String,
+    val ganZhiDetail: String,
+    val solarTerm: String?,
+    val festivals: List<String>,
+    val nextSolarTerm: Triple<String, LocalDate, Long>?
+)
+
+private object AstronomyCalendarCache {
+    val monthRowsCache = ConcurrentHashMap<Pair<YearMonth, LocalDate>, List<List<MoonCalendarCell>>>()
+    val dayMetaCache = ConcurrentHashMap<Pair<LocalDate, LocalDate>, SelectedDayLunarMeta>()
+
+    fun getOrComputeDayMeta(
+        lunarEngine: LunarCalendarEngine,
+        date: LocalDate,
+        today: LocalDate
+    ): SelectedDayLunarMeta {
+        val key = date to today
+        return dayMetaCache.getOrPut(key) {
+            val info = lunarEngine.getDayInfo(date, isCurrentMonth = true, today = today)
+            val lunar = Solar.fromYmd(date.year, date.monthValue, date.dayOfMonth).lunar
+            SelectedDayLunarMeta(
+                weekDayText = info.weekDayText,
+                lunarMonthDayText = info.lunarMonthDayText,
+                ganZhiDetail = "${lunar.yearInGanZhi}年(${lunar.yearShengXiao}) · ${lunar.monthInGanZhi}月 · ${lunar.dayInGanZhi}日",
+                solarTerm = info.solarTerm,
+                festivals = info.festivals,
+                nextSolarTerm = findNextSolarTermFast(date)
+            )
+        }
+    }
+
+    fun getOrComputeMonthRows(
+        ym: YearMonth,
+        today: LocalDate
+    ): List<List<MoonCalendarCell>> {
+        val key = ym to today
+        return monthRowsCache.getOrPut(key) {
+            buildLightweightMoonMonthRows(ym, today)
+        }
+    }
+}
+
+/**
+ * 在后台线程预热 cn.6tail:lunar 静态表、当日农历元数据与当月月相网格，
+ * 确保点击「日月之行」时零主线程阻塞、首帧即刻丝滑展开。
+ */
+internal suspend fun prewarmAstronomyData(
+    lunarEngine: LunarCalendarEngine,
+    today: LocalDate = LocalDate.now()
+) {
+    withContext(Dispatchers.Default) {
+        runCatching {
+            AstronomyCalendarCache.getOrComputeDayMeta(lunarEngine, today, today)
+            AstronomyCalendarCache.getOrComputeMonthRows(YearMonth.from(today), today)
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun AstronomyDetailScreen(
@@ -111,10 +173,11 @@ fun AstronomyDetailScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val astronomy = state.weather?.astronomy
     val cityName = state.weather?.cityName.orEmpty()
+    val refreshKey = state.weather?.updatedAtEpochMs ?: 0L
 
-    val today = remember { LocalDate.now() }
-    var selectedDate by remember { mutableStateOf(today) }
-    var displayedMonth by remember { mutableStateOf(YearMonth.from(today)) }
+    val today = remember(refreshKey, LocalDate.now()) { LocalDate.now() }
+    var selectedDate by remember(today) { mutableStateOf(today) }
+    var displayedMonth by remember(today) { mutableStateOf(YearMonth.from(today)) }
 
     val selectedPhaseFraction = remember(selectedDate) {
         computeDailyMoonPhaseFraction(selectedDate)
@@ -139,32 +202,36 @@ fun AstronomyDetailScreen(
         computeNextTargetMoonPhase(selectedDate, targetPhase = 0.0)
     }
 
-    val selectedDayInfo = remember(selectedDate, today) {
-        lunarEngine.getDayInfo(selectedDate, isCurrentMonth = true, today = today)
-    }
-    val ganZhiDetail = remember(selectedDate) {
-        val lunar = Solar.fromYmd(selectedDate.year, selectedDate.monthValue, selectedDate.dayOfMonth).lunar
-        "${lunar.yearInGanZhi}年(${lunar.yearShengXiao}) · ${lunar.monthInGanZhi}月 · ${lunar.dayInGanZhi}日"
-    }
-    // O(1) 直接从 cn.6tail:lunar 读取当前/下一个节气，避免逐日循环阻塞主线程
-    val nextSolarTerm = remember(selectedDate) {
-        findNextSolarTermFast(selectedDate)
+    // 优先命中内存预热缓存；未命中时在后台线程计算，永不阻塞首帧转场
+    val cachedDayMeta = AstronomyCalendarCache.dayMetaCache[selectedDate to today]
+    val dayMeta by produceState<SelectedDayLunarMeta?>(
+        initialValue = cachedDayMeta,
+        key1 = selectedDate,
+        key2 = today
+    ) {
+        if (value == null || cachedDayMeta == null) {
+            value = withContext(Dispatchers.Default) {
+                AstronomyCalendarCache.getOrComputeDayMeta(lunarEngine, selectedDate, today)
+            }
+        } else {
+            value = cachedDayMeta
+        }
     }
 
-    // 首次进入先让 200ms 导航转场丝滑跑完，再在后台线程算出整月月相网格并淡入
-    var hasLoadedOnce by remember { mutableStateOf(false) }
+    val cachedMonthRows = AstronomyCalendarCache.monthRowsCache[displayedMonth to today]
     val monthRows by produceState<List<List<MoonCalendarCell>>>(
-        initialValue = emptyList(),
+        initialValue = cachedMonthRows.orEmpty(),
         key1 = displayedMonth,
         key2 = today
     ) {
+        if (cachedMonthRows != null) {
+            value = cachedMonthRows
+            return@produceState
+        }
         val computed = withContext(Dispatchers.Default) {
-            buildLightweightMoonMonthRows(displayedMonth, today)
+            AstronomyCalendarCache.getOrComputeMonthRows(displayedMonth, today)
         }
-        if (!hasLoadedOnce) {
-            delay(180L)
-            hasLoadedOnce = true
-        }
+        delay(240L)
         value = computed
     }
 
@@ -236,12 +303,12 @@ fun AstronomyDetailScreen(
                 CalendarLunarDetailCard(
                     selectedDate = selectedDate,
                     isToday = selectedDate == today,
-                    weekDayText = selectedDayInfo.weekDayText,
-                    lunarMonthDayText = selectedDayInfo.lunarMonthDayText,
-                    ganZhiDetail = ganZhiDetail,
-                    solarTerm = selectedDayInfo.solarTerm,
-                    festivals = selectedDayInfo.festivals,
-                    nextSolarTerm = nextSolarTerm
+                    weekDayText = dayMeta?.weekDayText.orEmpty(),
+                    lunarMonthDayText = dayMeta?.lunarMonthDayText ?: "...",
+                    ganZhiDetail = dayMeta?.ganZhiDetail.orEmpty(),
+                    solarTerm = dayMeta?.solarTerm,
+                    festivals = dayMeta?.festivals.orEmpty(),
+                    nextSolarTerm = dayMeta?.nextSolarTerm
                 )
             }
 
@@ -834,7 +901,10 @@ private fun MoonPhaseCalendarCard(
                 }
             }
 
-            val rowCount = rows.size.coerceAtLeast(5)
+            val rowCount = remember(displayedMonth) {
+                val leading = displayedMonth.atDay(1).dayOfWeek.value - 1
+                ((leading + displayedMonth.lengthOfMonth() + 6) / 7).coerceIn(5, 6)
+            }
             val rowHeightDp = 56.dp
             val totalHeightDp = rowHeightDp * rowCount
 
