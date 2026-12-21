@@ -4,8 +4,13 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import android.graphics.Paint
 import android.graphics.Typeface
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.horizontalScroll
@@ -43,6 +48,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -57,9 +63,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -73,6 +81,7 @@ import com.chronoday.app.ui.components.formatTemperature
 import com.chronoday.app.ui.components.isHourlySlotDaytime
 import com.chronoday.app.ui.components.toIcon
 import com.chronoday.app.ui.components.toIconTint
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import kotlin.math.roundToInt
@@ -88,14 +97,62 @@ fun HourlyForecastDetailScreen(
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
-    DisposableEffect(Unit) {
-        val activity = context.findActivity()
-        val originalOrientation = activity?.requestedOrientation ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+    val activity = remember(context) { context.findActivity() }
+    val originalOrientation = remember(activity) {
+        activity?.requestedOrientation ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+    }
+    val configuration = LocalConfiguration.current
+    val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+
+    var contentVisible by remember { mutableStateOf(isLandscape) }
+    var isExiting by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    DisposableEffect(activity) {
         activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         onDispose {
             activity?.requestedOrientation = originalOrientation
         }
     }
+
+    // 进入时等横屏方向就绪后再柔和淡入，避免竖屏布局在旋转中途生硬变形
+    LaunchedEffect(isLandscape) {
+        if (isLandscape && !isExiting) {
+            contentVisible = true
+        }
+    }
+    LaunchedEffect(Unit) {
+        delay(240L)
+        if (!isExiting) {
+            contentVisible = true
+        }
+    }
+
+    // 退出时先柔和淡出并提前恢复竖屏，再弹出路由，避免主页在横屏下闪现被压扁
+    val handleSmoothExit: () -> Unit = {
+        if (!isExiting) {
+            isExiting = true
+            contentVisible = false
+            scope.launch {
+                activity?.requestedOrientation = originalOrientation
+                delay(140L)
+                onBack()
+            }
+        }
+    }
+
+    BackHandler(enabled = !isExiting) {
+        handleSmoothExit()
+    }
+
+    val contentAlpha by animateFloatAsState(
+        targetValue = if (contentVisible && !isExiting) 1f else 0f,
+        animationSpec = tween(
+            durationMillis = if (isExiting) 120 else 200,
+            easing = FastOutSlowInEasing
+        ),
+        label = "hourlyContentAlpha"
+    )
 
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val weather = state.weather
@@ -132,7 +189,6 @@ fun HourlyForecastDetailScreen(
     val itemStepPx = remember(density) { with(density) { (itemWidth + itemSpacing).toPx() } }
 
     val horizontalScrollState = rememberScrollState()
-    val scope = rememberCoroutineScope()
 
     // 随横向滚动自动高亮当前所在的日期锚点
     val activeAnchorIndex by remember(anchors, itemStepPx) {
@@ -164,6 +220,7 @@ fun HourlyForecastDetailScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                .graphicsLayer { alpha = contentAlpha }
                 .verticalScroll(rememberScrollState())
         ) {
             // 顶部紧凑横屏导航栏 + 今天/明天/后天 联动定位锚点
@@ -178,7 +235,7 @@ fun HourlyForecastDetailScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = handleSmoothExit) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                             contentDescription = "返回"

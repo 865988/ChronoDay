@@ -198,6 +198,9 @@ fun ChronoDayApp(
                     val fromIdx = tabIndexOf(initialState.destination.route)
                     val toIdx = tabIndexOf(targetState.destination.route)
                     when {
+                        targetState.destination.route == ROUTE_HOURLY_FORECAST -> {
+                            fadeIn(tween(180, easing = FastOutSlowInEasing))
+                        }
                         isSecondaryRoute(targetState.destination.route) -> {
                             slideInHorizontally(tween(240, easing = FastOutSlowInEasing)) { (it * 0.14f).toInt() } +
                                 fadeIn(tween(220, easing = FastOutSlowInEasing))
@@ -214,6 +217,9 @@ fun ChronoDayApp(
                     val fromIdx = tabIndexOf(initialState.destination.route)
                     val toIdx = tabIndexOf(targetState.destination.route)
                     when {
+                        targetState.destination.route == ROUTE_HOURLY_FORECAST -> {
+                            fadeOut(tween(140, easing = FastOutSlowInEasing))
+                        }
                         isSecondaryRoute(targetState.destination.route) -> {
                             slideOutHorizontally(tween(220, easing = FastOutSlowInEasing)) { -(it * 0.08f).toInt() } +
                                 fadeOut(tween(180, easing = FastOutSlowInEasing))
@@ -227,19 +233,27 @@ fun ChronoDayApp(
                     }
                 },
                 popEnterTransition = {
-                    if (isSecondaryRoute(initialState.destination.route)) {
-                        slideInHorizontally(tween(220, easing = FastOutSlowInEasing)) { -(it * 0.08f).toInt() } +
+                    when {
+                        initialState.destination.route == ROUTE_HOURLY_FORECAST -> {
                             fadeIn(tween(200, easing = FastOutSlowInEasing))
-                    } else {
-                        fadeIn(tween(200, easing = FastOutSlowInEasing))
+                        }
+                        isSecondaryRoute(initialState.destination.route) -> {
+                            slideInHorizontally(tween(220, easing = FastOutSlowInEasing)) { -(it * 0.08f).toInt() } +
+                                fadeIn(tween(200, easing = FastOutSlowInEasing))
+                        }
+                        else -> fadeIn(tween(200, easing = FastOutSlowInEasing))
                     }
                 },
                 popExitTransition = {
-                    if (isSecondaryRoute(initialState.destination.route)) {
-                        slideOutHorizontally(tween(220, easing = FastOutSlowInEasing)) { (it * 0.14f).toInt() } +
-                            fadeOut(tween(180, easing = FastOutSlowInEasing))
-                    } else {
-                        fadeOut(tween(160, easing = FastOutSlowInEasing))
+                    when {
+                        initialState.destination.route == ROUTE_HOURLY_FORECAST -> {
+                            fadeOut(tween(140, easing = FastOutSlowInEasing))
+                        }
+                        isSecondaryRoute(initialState.destination.route) -> {
+                            slideOutHorizontally(tween(220, easing = FastOutSlowInEasing)) { (it * 0.14f).toInt() } +
+                                fadeOut(tween(180, easing = FastOutSlowInEasing))
+                        }
+                        else -> fadeOut(tween(160, easing = FastOutSlowInEasing))
                     }
                 }
             ) {

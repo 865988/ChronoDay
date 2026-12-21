@@ -1,8 +1,13 @@
 package com.chronoday.app.ui.weather
 
+import android.graphics.Paint
+import android.graphics.Typeface
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -50,21 +55,24 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.chronoday.app.domain.calendar.LunarCalendarEngine
 import com.chronoday.app.domain.model.AstronomyInfo
-import com.chronoday.app.ui.components.CleanMoonPhaseIcon
 import com.chronoday.app.ui.components.buildCleanMoonLitPath
 import com.chronoday.app.ui.components.computeDailyMoonPhaseFraction
 import com.chronoday.app.ui.components.computeMoonAgeDays
@@ -73,6 +81,7 @@ import com.chronoday.app.ui.components.computeNextTargetMoonPhase
 import com.chronoday.app.ui.components.resolveChineseMoonPhaseName
 import com.nlf.calendar.Solar
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.LocalTime
@@ -142,15 +151,21 @@ fun AstronomyDetailScreen(
         findNextSolarTermFast(selectedDate)
     }
 
-    // 异步在后台线程预计算整月轻量月相网格，彻底消除进入页面与滚动时的掉帧
+    // 首次进入先让 200ms 导航转场丝滑跑完，再在后台线程算出整月月相网格并淡入
+    var hasLoadedOnce by remember { mutableStateOf(false) }
     val monthRows by produceState<List<List<MoonCalendarCell>>>(
         initialValue = emptyList(),
         key1 = displayedMonth,
         key2 = today
     ) {
-        value = withContext(Dispatchers.Default) {
+        val computed = withContext(Dispatchers.Default) {
             buildLightweightMoonMonthRows(displayedMonth, today)
         }
+        if (!hasLoadedOnce) {
+            delay(180L)
+            hasLoadedOnce = true
+        }
+        value = computed
     }
 
     Scaffold(
@@ -712,6 +727,20 @@ private fun PhotographySlotTile(
     }
 }
 
+private data class CachedMoonCalendarDrawCell(
+    val cell: MoonCalendarCell,
+    val left: Float,
+    val top: Float,
+    val width: Float,
+    val height: Float,
+    val centerX: Float,
+    val dayY: Float,
+    val moonCenter: Offset,
+    val moonRadius: Float,
+    val moonPath: Path?,
+    val labelY: Float
+)
+
 @Composable
 private fun MoonPhaseCalendarCard(
     displayedMonth: YearMonth,
@@ -722,6 +751,40 @@ private fun MoonPhaseCalendarCard(
     onSelectDate: (LocalDate) -> Unit
 ) {
     val weekHeaders = remember { listOf("一", "二", "三", "四", "五", "六", "日") }
+    val gridAlpha by animateFloatAsState(
+        targetValue = if (rows.isEmpty()) 0f else 1f,
+        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+        label = "moonCalendarAlpha"
+    )
+
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val onPrimaryColor = MaterialTheme.colorScheme.onPrimary
+    val primaryContainerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+    val onSurfaceColor = MaterialTheme.colorScheme.onSurface
+    val onSurfaceVariantColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val density = LocalDensity.current
+
+    val dayPaintNormal = remember(density) {
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textAlign = Paint.Align.CENTER
+            textSize = with(density) { 12.dp.toPx() }
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
+        }
+    }
+    val dayPaintBold = remember(density) {
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textAlign = Paint.Align.CENTER
+            textSize = with(density) { 12.dp.toPx() }
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
+    }
+    val subPaint = remember(density) {
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textAlign = Paint.Align.CENTER
+            textSize = with(density) { 9.5.dp.toPx() }
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
+        }
+    }
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -771,79 +834,134 @@ private fun MoonPhaseCalendarCard(
                 }
             }
 
-            if (rows.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(260.dp)
-                )
-            } else {
-                rows.forEach { week ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        week.forEach { cell ->
-                            val isSelected = cell.date == selectedDate
-                            val cellBg = when {
-                                isSelected -> MaterialTheme.colorScheme.primary
-                                cell.isToday -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-                                else -> Color.Transparent
-                            }
-                            val dayNumColor = when {
-                                isSelected -> MaterialTheme.colorScheme.onPrimary
-                                cell.isToday -> MaterialTheme.colorScheme.primary
-                                else -> MaterialTheme.colorScheme.onSurface
-                            }
-                            val subTextColor = when {
-                                isSelected -> MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f)
-                                cell.isHighlightLabel -> MaterialTheme.colorScheme.primary
-                                else -> MaterialTheme.colorScheme.onSurfaceVariant
-                            }
-                            val moonColor = if (isSelected) Color(0xFFFDE68A) else Color(0xFF6366F1)
-                            val newMoonColor = if (isSelected) {
-                                Color.White.copy(alpha = 0.28f)
-                            } else {
-                                Color(0xFF6366F1).copy(alpha = 0.22f)
-                            }
+            val rowCount = rows.size.coerceAtLeast(5)
+            val rowHeightDp = 56.dp
+            val totalHeightDp = rowHeightDp * rowCount
 
-                            Column(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(cellBg)
-                                    .clickable { onSelectDate(cell.date) }
-                                    .alpha(if (cell.isCurrentMonth) 1f else 0.35f)
-                                    .padding(vertical = 6.dp, horizontal = 2.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                Text(
-                                    text = cell.dayOfMonthText,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = dayNumColor,
-                                    fontWeight = if (isSelected || cell.isToday) FontWeight.Bold else FontWeight.Medium
+            // 单 Canvas 统一绘制整月 35~42 格月相网格，drawWithCache 缓存所有月相 Path，彻底消除卡顿
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(totalHeightDp)
+                    .graphicsLayer { alpha = gridAlpha }
+                    .pointerInput(rows) {
+                        if (rows.isEmpty()) return@pointerInput
+                        detectTapGestures { offset ->
+                            val cellW = size.width / 7f
+                            val cellH = size.height / rows.size.toFloat()
+                            if (cellW <= 0f || cellH <= 0f) return@detectTapGestures
+                            val col = (offset.x / cellW).toInt().coerceIn(0, 6)
+                            val row = (offset.y / cellH).toInt().coerceIn(0, rows.lastIndex)
+                            rows.getOrNull(row)?.getOrNull(col)?.let { tapped ->
+                                onSelectDate(tapped.date)
+                            }
+                        }
+                    }
+                    .drawWithCache {
+                        val cellW = size.width / 7f
+                        val cellH = if (rows.isEmpty()) size.height / 5f else size.height / rows.size.toFloat()
+                        val padX = 2.dp.toPx()
+                        val padY = 2.dp.toPx()
+                        val moonRadius = 7.2.dp.toPx()
+                        val cornerR = CornerRadius(12.dp.toPx(), 12.dp.toPx())
+
+                        val cachedCells = rows.flatMapIndexed { r, week ->
+                            week.mapIndexed { c, cell ->
+                                val left = c * cellW + padX
+                                val top = r * cellH + padY
+                                val w = (cellW - padX * 2f).coerceAtLeast(1f)
+                                val h = (cellH - padY * 2f).coerceAtLeast(1f)
+                                val cx = left + w * 0.5f
+                                val dayY = top + h * 0.30f
+                                val moonCenter = Offset(cx, top + h * 0.58f)
+                                val labelY = top + h * 0.89f
+                                CachedMoonCalendarDrawCell(
+                                    cell = cell,
+                                    left = left,
+                                    top = top,
+                                    width = w,
+                                    height = h,
+                                    centerX = cx,
+                                    dayY = dayY,
+                                    moonCenter = moonCenter,
+                                    moonRadius = moonRadius,
+                                    moonPath = buildCleanMoonLitPath(moonCenter, moonRadius, cell.phaseFraction),
+                                    labelY = labelY
                                 )
-                                Spacer(Modifier.height(3.dp))
-                                CleanMoonPhaseIcon(
-                                    phaseFraction = cell.phaseFraction,
-                                    litColor = moonColor,
-                                    newMoonDiscColor = newMoonColor,
-                                    modifier = Modifier.size(16.dp)
+                            }
+                        }
+
+                        onDrawBehind {
+                            cachedCells.forEach { item ->
+                                val cell = item.cell
+                                val isSelected = cell.date == selectedDate
+                                val alphaFactor = if (cell.isCurrentMonth) 1f else 0.35f
+
+                                // 背景圆角高亮
+                                val bgColor = when {
+                                    isSelected -> primaryColor.copy(alpha = alphaFactor)
+                                    cell.isToday -> primaryContainerColor.copy(alpha = primaryContainerColor.alpha * alphaFactor)
+                                    else -> null
+                                }
+                                if (bgColor != null) {
+                                    drawRoundRect(
+                                        color = bgColor,
+                                        topLeft = Offset(item.left, item.top),
+                                        size = Size(item.width, item.height),
+                                        cornerRadius = cornerR
+                                    )
+                                }
+
+                                // 公历日期数字
+                                val dayColor = when {
+                                    isSelected -> onPrimaryColor
+                                    cell.isToday -> primaryColor
+                                    else -> onSurfaceColor
+                                }.copy(alpha = alphaFactor)
+                                val dayPaint = if (isSelected || cell.isToday) dayPaintBold else dayPaintNormal
+                                dayPaint.color = dayColor.toArgb()
+                                drawContext.canvas.nativeCanvas.drawText(
+                                    cell.dayOfMonthText,
+                                    item.centerX,
+                                    item.dayY,
+                                    dayPaint
                                 )
-                                Spacer(Modifier.height(2.dp))
-                                Text(
-                                    text = cell.shortLabel,
-                                    fontSize = 9.sp,
-                                    lineHeight = 11.sp,
-                                    color = subTextColor,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+
+                                // 缓存的迷你逐日连续月相图形
+                                val moonColor = (if (isSelected) Color(0xFFFDE68A) else Color(0xFF6366F1))
+                                    .copy(alpha = alphaFactor)
+                                val newMoonColor = if (isSelected) {
+                                    Color.White.copy(alpha = 0.28f * alphaFactor)
+                                } else {
+                                    Color(0xFF6366F1).copy(alpha = 0.22f * alphaFactor)
+                                }
+                                if (item.moonPath == null) {
+                                    drawCircle(
+                                        color = newMoonColor,
+                                        radius = item.moonRadius,
+                                        center = item.moonCenter
+                                    )
+                                } else {
+                                    drawPath(path = item.moonPath, color = moonColor)
+                                }
+
+                                // 农历 / 节气短标签
+                                val labelColor = when {
+                                    isSelected -> onPrimaryColor.copy(alpha = 0.85f * alphaFactor)
+                                    cell.isHighlightLabel -> primaryColor.copy(alpha = alphaFactor)
+                                    else -> onSurfaceVariantColor.copy(alpha = alphaFactor)
+                                }
+                                subPaint.color = labelColor.toArgb()
+                                drawContext.canvas.nativeCanvas.drawText(
+                                    cell.shortLabel,
+                                    item.centerX,
+                                    item.labelY,
+                                    subPaint
                                 )
                             }
                         }
                     }
-                }
-            }
+            )
         }
     }
 }
