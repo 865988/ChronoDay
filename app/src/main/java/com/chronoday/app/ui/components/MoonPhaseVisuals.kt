@@ -40,6 +40,80 @@ fun computeMoonPhaseFractionAt(instant: Instant): Float {
     return frac.toFloat().coerceIn(0f, 0.9999f)
 }
 
+/** 当前月龄（天），范围 [0.0, 29.53) */
+fun computeMoonAgeDays(phaseFraction: Float): Double {
+    val p = ((phaseFraction % 1f) + 1f) % 1f
+    return p * SYNODIC_MONTH_DAYS
+}
+
+/** 月面被太阳照亮的比例（0..100%） */
+fun computeMoonIlluminationPercent(phaseFraction: Float): Int {
+    val p = ((phaseFraction % 1f) + 1f) % 1f
+    val illum = (1.0 - cos(2.0 * PI * p)) * 0.5 * 100.0
+    return kotlin.math.round(illum).toInt().coerceIn(0, 100)
+}
+
+/** 根据连续月相比例返回标准中文月相名称 */
+fun resolveChineseMoonPhaseName(phaseFraction: Float): String {
+    val p = ((phaseFraction % 1f) + 1f) % 1f
+    return when {
+        p < 0.03f || p > 0.97f -> "新月"
+        p < 0.22f -> "蛾眉月"
+        p < 0.28f -> "上弦月"
+        p < 0.47f -> "盈凸月"
+        p < 0.53f -> "满月"
+        p < 0.72f -> "亏凸月"
+        p < 0.78f -> "下弦月"
+        else -> "残月"
+    }
+}
+
+/** 计算从 fromDate 起下一次满月（或新月）的日期及剩余天数 */
+fun computeNextTargetMoonPhase(
+    fromDate: LocalDate = LocalDate.now(),
+    targetPhase: Double // 0.5 = 满月, 0.0 = 新月
+): Pair<LocalDate, Long> {
+    val baseInstant = fromDate.atTime(LocalTime.NOON).atZone(ZoneId.systemDefault()).toInstant()
+    val daysSinceRef = (baseInstant.epochSecond - REF_NEW_MOON_EPOCH_SECONDS) / 86400.0
+    val currentFrac = (daysSinceRef / SYNODIC_MONTH_DAYS) - kotlin.math.floor(daysSinceRef / SYNODIC_MONTH_DAYS)
+    var deltaFrac = targetPhase - currentFrac
+    if (deltaFrac < -0.015) {
+        deltaFrac += 1.0
+    } else if (deltaFrac < 0.0) {
+        deltaFrac = 0.0
+    }
+    val deltaDays = kotlin.math.round(deltaFrac * SYNODIC_MONTH_DAYS).toLong().coerceAtLeast(0L)
+    return fromDate.plusDays(deltaDays) to deltaDays
+}
+
+/**
+ * 判断逐小时预报中的小时（如 "21:00"）属于白天还是夜间。
+ * 若有当日日出/日落时间则按真实日出日落区间判断，否则默认 06:00~18:00 为白天。
+ */
+fun isHourlySlotDaytime(
+    displayHour: String,
+    sunrise: String? = null,
+    sunset: String? = null
+): Boolean {
+    val hourMin = parseHourMinutes(displayHour) ?: return true
+    val riseMin = sunrise?.let { parseHourMinutes(it) } ?: (6 * 60)
+    val setMin = sunset?.let { parseHourMinutes(it) } ?: (18 * 60)
+    return if (riseMin < setMin) {
+        hourMin in riseMin until setMin
+    } else {
+        true
+    }
+}
+
+private fun parseHourMinutes(hhmm: String): Int? {
+    val parts = hhmm.trim().split(":")
+    if (parts.size < 2) return null
+    val h = parts[0].toIntOrNull() ?: return null
+    val m = parts[1].take(2).toIntOrNull() ?: return null
+    if (h !in 0..23 || m !in 0..59) return null
+    return h * 60 + m
+}
+
 /**
  * 构建北半球真实球面投影的亮面月相路径（无暗面、无外框）。
  * 返回 null 表示新月（无亮面）。

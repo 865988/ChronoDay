@@ -33,4 +33,24 @@ class MoonPhaseVisualsTest {
         // 1 / 29.53058867 ~= 0.03386
         assertTrue("Expected ~0.0339 daily advance, got $delta", delta in 0.033f..0.035f)
     }
+
+    @Test
+    fun `illumination and phase names match expected values`() {
+        org.junit.Assert.assertEquals(0, computeMoonIlluminationPercent(0.0f))
+        org.junit.Assert.assertEquals(50, computeMoonIlluminationPercent(0.25f))
+        org.junit.Assert.assertEquals(100, computeMoonIlluminationPercent(0.5f))
+        org.junit.Assert.assertEquals("新月", resolveChineseMoonPhaseName(0.01f))
+        org.junit.Assert.assertEquals("上弦月", resolveChineseMoonPhaseName(0.25f))
+        org.junit.Assert.assertEquals("满月", resolveChineseMoonPhaseName(0.50f))
+        org.junit.Assert.assertEquals("下弦月", resolveChineseMoonPhaseName(0.75f))
+    }
+
+    @Test
+    fun `hourly daytime check distinguishes day and night using sunrise and sunset`() {
+        assertTrue(isHourlySlotDaytime("08:00", sunrise = "07:15", sunset = "17:20"))
+        org.junit.Assert.assertFalse(isHourlySlotDaytime("05:00", sunrise = "07:15", sunset = "17:20"))
+        org.junit.Assert.assertFalse(isHourlySlotDaytime("21:00", sunrise = "07:15", sunset = "17:20"))
+        assertTrue(isHourlySlotDaytime("12:00", sunrise = null, sunset = null))
+        org.junit.Assert.assertFalse(isHourlySlotDaytime("23:00", sunrise = null, sunset = null))
+    }
 }

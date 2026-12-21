@@ -78,7 +78,9 @@ import com.chronoday.app.ui.notes.NotesScreen
 import com.chronoday.app.ui.notes.NotesViewModel
 import com.chronoday.app.ui.settings.SettingsScreen
 import com.chronoday.app.ui.settings.SettingsViewModel
+import com.chronoday.app.ui.weather.AstronomyDetailScreen
 import com.chronoday.app.ui.weather.CityManagementScreen
+import com.chronoday.app.ui.weather.HourlyForecastDetailScreen
 import com.chronoday.app.ui.weather.WeatherScreen
 import com.chronoday.app.ui.weather.WeatherViewModel
 
@@ -96,9 +98,14 @@ enum class MainTab(
 
 private const val ROUTE_SETTINGS = "settings"
 private const val ROUTE_CITY_MANAGEMENT = "city_management"
+private const val ROUTE_HOURLY_FORECAST = "hourly_forecast"
+private const val ROUTE_ASTRONOMY_DETAIL = "astronomy_detail"
 
 private fun isSecondaryRoute(route: String?): Boolean =
-    route == ROUTE_SETTINGS || route == ROUTE_CITY_MANAGEMENT
+    route == ROUTE_SETTINGS ||
+        route == ROUTE_CITY_MANAGEMENT ||
+        route == ROUTE_HOURLY_FORECAST ||
+        route == ROUTE_ASTRONOMY_DETAIL
 
 @Composable
 fun ChronoDayApp(
@@ -240,7 +247,9 @@ fun ChronoDayApp(
                     WeatherScreen(
                         viewModel = weatherViewModel,
                         onOpenSettings = { navController.navigate(ROUTE_SETTINGS) },
-                        onOpenCityManagement = { navController.navigate(ROUTE_CITY_MANAGEMENT) }
+                        onOpenCityManagement = { navController.navigate(ROUTE_CITY_MANAGEMENT) },
+                        onOpenHourlyForecast = { navController.navigate(ROUTE_HOURLY_FORECAST) },
+                        onOpenAstronomyDetail = { navController.navigate(ROUTE_ASTRONOMY_DETAIL) }
                     )
                 }
 
@@ -297,6 +306,21 @@ fun ChronoDayApp(
                 composable(ROUTE_CITY_MANAGEMENT) {
                     CityManagementScreen(
                         viewModel = weatherViewModel,
+                        onBack = { navController.popBackStack() }
+                    )
+                }
+
+                composable(ROUTE_HOURLY_FORECAST) {
+                    HourlyForecastDetailScreen(
+                        viewModel = weatherViewModel,
+                        onBack = { navController.popBackStack() }
+                    )
+                }
+
+                composable(ROUTE_ASTRONOMY_DETAIL) {
+                    AstronomyDetailScreen(
+                        viewModel = weatherViewModel,
+                        lunarEngine = container.lunarCalendarEngine,
                         onBack = { navController.popBackStack() }
                     )
                 }
