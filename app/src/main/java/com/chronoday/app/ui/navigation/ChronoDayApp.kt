@@ -174,7 +174,7 @@ fun ChronoDayApp(
                         fadeIn(tween(200, easing = EmphasizedDecelerate))
                     }
                     isSecondaryRoute(targetState.destination.route) -> {
-                        slideInHorizontally(tween(300, easing = EmphasizedDecelerate)) { it }
+                        slideInHorizontally(tween(280, easing = EmphasizedDecelerate)) { it }
                     }
                     else -> fadeIn(tween(200, easing = FastOutSlowInEasing))
                 }
@@ -185,7 +185,8 @@ fun ChronoDayApp(
                         fadeOut(tween(150, easing = EmphasizedAccelerate))
                     }
                     isSecondaryRoute(targetState.destination.route) -> {
-                        slideOutHorizontally(tween(300, easing = EmphasizedDecelerate)) { -(it * 0.25f).toInt() }
+                        // 主页原地保持不动（0% 位移），仅微微压暗以凸显层级，避免地名等左侧内容被挤到边缘
+                        fadeOut(tween(280, easing = EmphasizedDecelerate), targetAlpha = 0.88f)
                     }
                     else -> fadeOut(tween(160, easing = FastOutSlowInEasing))
                 }
@@ -196,7 +197,7 @@ fun ChronoDayApp(
                         fadeIn(tween(220, easing = EmphasizedDecelerate))
                     }
                     isSecondaryRoute(initialState.destination.route) -> {
-                        slideInHorizontally(tween(280, easing = EmphasizedDecelerate)) { -(it * 0.25f).toInt() }
+                        fadeIn(tween(260, easing = EmphasizedDecelerate), initialAlpha = 0.88f)
                     }
                     else -> fadeIn(tween(200, easing = FastOutSlowInEasing))
                 }
@@ -207,7 +208,7 @@ fun ChronoDayApp(
                         fadeOut(tween(150, easing = EmphasizedAccelerate))
                     }
                     isSecondaryRoute(initialState.destination.route) -> {
-                        slideOutHorizontally(tween(280, easing = EmphasizedDecelerate)) { it }
+                        slideOutHorizontally(tween(260, easing = EmphasizedDecelerate)) { it }
                     }
                     else -> fadeOut(tween(160, easing = FastOutSlowInEasing))
                 }

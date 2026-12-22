@@ -95,7 +95,13 @@ fun WeatherTimeMachineScreen(
     viewModel: WeatherViewModel,
     onBack: () -> Unit
 ) {
+    var transitionSettled by remember { mutableStateOf(false) }
+
     LaunchedEffect(Unit) {
+        // 等 280ms 滑入转场稳定后再触发共享 ViewModel 状态更新与相邻页预渲染，
+        // 避免转场中途拖着退场的主页一起重组掉帧
+        kotlinx.coroutines.delay(290L)
+        transitionSettled = true
         viewModel.openTimeMachine()
     }
 
@@ -114,9 +120,15 @@ fun WeatherTimeMachineScreen(
     val chipListState = rememberLazyListState()
     val scope = rememberCoroutineScope()
 
-    // 顶部日期胶囊随 targetPage 自动居中滚入视野（与主页城市切换胶囊完全一致）
+    // 顶部日期胶囊随 targetPage 自动居中滚入视野（首帧已在第 0 项时跳过多余动画）
     val targetChipIndex = summaryPagerState.targetPage.coerceIn(0, past10Days.lastIndex)
     LaunchedEffect(targetChipIndex, past10Days.size) {
+        if (targetChipIndex == 0 &&
+            chipListState.firstVisibleItemIndex == 0 &&
+            chipListState.firstVisibleItemScrollOffset == 0
+        ) {
+            return@LaunchedEffect
+        }
         if (targetChipIndex in past10Days.indices) {
             val layoutInfo = chipListState.layoutInfo
             val viewportWidth = layoutInfo.viewportEndOffset - layoutInfo.viewportStartOffset
@@ -130,8 +142,9 @@ fun WeatherTimeMachineScreen(
         }
     }
 
-    // 页面切换时拉取对应日期历史数据
-    LaunchedEffect(summaryPagerState.currentPage) {
+    // 页面切换时拉取对应日期历史数据（转场完成后生效）
+    LaunchedEffect(summaryPagerState.currentPage, transitionSettled) {
+        if (!transitionSettled) return@LaunchedEffect
         val pageDate = past10Days.getOrNull(summaryPagerState.currentPage) ?: return@LaunchedEffect
         if (pageDate != state.selectedHistoryDate) {
             viewModel.selectHistoryDate(pageDate)
@@ -248,10 +261,10 @@ fun WeatherTimeMachineScreen(
 
             Spacer(Modifier.height(6.dp))
 
-            // 整页 HorizontalPager（与主页切换城市一致的手感：整天所有模块一起丝滑跟手滑动）
+            // 整页 HorizontalPager（进场转场期间先只渲染当前页，转场结束后再预加载相邻页，避免首帧卡顿）
             HorizontalPager(
                 state = summaryPagerState,
-                beyondViewportPageCount = 1,
+                beyondViewportPageCount = if (transitionSettled) 1 else 0,
                 key = { past10Days[it].toEpochDay() },
                 modifier = Modifier
                     .fillMaxWidth()
@@ -330,7 +343,7 @@ fun WeatherTimeMachineScreen(
                         }
                     }
                     else -> {
-                        if (!pageLoading) {
+                        if (transitionSettled && !pageLoading) {
                             LaunchedEffect(pageDate) { viewModel.selectHistoryDate(pageDate) }
                         }
                         Box(
