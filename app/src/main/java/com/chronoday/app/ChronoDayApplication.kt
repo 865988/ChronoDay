@@ -50,6 +50,11 @@ class ChronoDayApplication : Application(), Configuration.Provider {
             )
             WorkScheduler.schedulePeriodicWidgetRefresh(this@ChronoDayApplication)
             WorkScheduler.schedulePeriodicNoteReminders(this@ChronoDayApplication)
+            val webDavCfg = com.chronoday.app.data.sync.WebDavConfigStore.get(this@ChronoDayApplication)
+            WorkScheduler.schedulePeriodicWebDavSync(
+                this@ChronoDayApplication,
+                enabled = webDavCfg.autoSyncEnabled && webDavCfg.isConfigured
+            )
             com.chronoday.app.worker.ReminderAlarmScheduler.catchUpTodayAnniversaryIfMissed(this@ChronoDayApplication)
             com.chronoday.app.worker.ReminderAlarmReceiver.resetDailyChecklistsIfNeeded(this@ChronoDayApplication, container)
             com.chronoday.app.alarm.AlarmScheduler.rescheduleAllEnabled(this@ChronoDayApplication)

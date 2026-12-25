@@ -710,6 +710,23 @@ fun SettingsScreen(
                 }
             }
 
+            // 4.5 WebDAV 云同步（支持坚果云免费版 / 自家 NAS）
+            item {
+                val webDavConfig by com.chronoday.app.data.sync.WebDavConfigStore
+                    .observe(context)
+                    .collectAsStateWithLifecycle(initialValue = com.chronoday.app.data.sync.WebDavConfigStore.get(context))
+                SettingsSectionCard(title = "WebDAV 云同步（支持坚果云）") {
+                    WebDavSyncContent(
+                        savedConfig = webDavConfig,
+                        isBusy = state.isWebDavBusy,
+                        onSaveConfig = viewModel::saveWebDavConfig,
+                        onTestConnection = viewModel::testWebDavConnection,
+                        onUploadNow = viewModel::uploadBackupToWebDav,
+                        onFetchBackups = viewModel::fetchWebDavBackups
+                    )
+                }
+            }
+
             // 5. 关于与检查更新
             item {
                 SettingsSectionCard(title = "关于与检查更新") {
@@ -764,6 +781,15 @@ fun SettingsScreen(
         },
         modifier = Modifier.align(Alignment.TopCenter)
     )
+    }
+
+    if (state.showWebDavRestoreDialog) {
+        WebDavRestoreDialog(
+            backups = state.webDavBackups,
+            isBusy = state.isWebDavBusy,
+            onRestore = viewModel::restoreFromWebDav,
+            onDismiss = viewModel::dismissWebDavRestoreDialog
+        )
     }
 
     // 发现新版本弹窗（调用系统浏览器下载安装包）

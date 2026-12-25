@@ -26,6 +26,9 @@ data class SettingsUiState(
     val qweatherError: String? = null,
     val isCheckingUpdate: Boolean = false,
     val availableUpdate: AppReleaseInfo? = null,
+    val isWebDavBusy: Boolean = false,
+    val webDavBackups: List<com.chronoday.app.data.sync.WebDavBackupFile> = emptyList(),
+    val showWebDavRestoreDialog: Boolean = false,
     val statusMessage: String? = null
 )
 
@@ -347,6 +350,7 @@ class SettingsViewModel(
                             minute = restoredPrefs.morningWeatherMinute
                         )
                     }
+                    WorkScheduler.schedulePeriodicNoteReminders(container.appContext)
                     WorkScheduler.triggerImmediateWidgetRefresh(container.appContext, forceRefresh = true)
                     val modeLabel = if (mode == RestoreMode.OVERWRITE) "覆盖还原" else "合并导入"
                     _uiState.update {
@@ -362,6 +366,111 @@ class SettingsViewModel(
                 }
             )
         }
+    }
+
+    fun saveWebDavConfig(config: com.chronoday.app.data.sync.WebDavConfig) {
+        com.chronoday.app.data.sync.WebDavConfigStore.save(container.appContext, config)
+        WorkScheduler.schedulePeriodicWebDavSync(
+            context = container.appContext,
+            enabled = config.autoSyncEnabled && config.isConfigured
+        )
+    }
+
+    fun testWebDavConnection(config: com.chronoday.app.data.sync.WebDavConfig) {
+        saveWebDavConfig(config)
+        viewModelScope.launch {
+            _uiState.update { it.copy(isWebDavBusy = true, statusMessage = null) }
+            val result = container.webDavSyncClient.testConnection(config)
+            result.fold(
+                onSuccess = { msg ->
+                    _uiState.update { it.copy(isWebDavBusy = false, statusMessage = msg) }
+                },
+                onFailure = { err ->
+                    _uiState.update {
+                        it.copy(isWebDavBusy = false, statusMessage = err.message ?: "WebDAV 连接失败")
+                    }
+                }
+            )
+        }
+    }
+
+    fun uploadBackupToWebDav(config: com.chronoday.app.data.sync.WebDavConfig) {
+        saveWebDavConfig(config)
+        viewModelScope.launch {
+            _uiState.update { it.copy(isWebDavBusy = true, statusMessage = null) }
+            val json = runCatching { buildBackupJson(includeApiKey = config.includeApiKey) }.getOrNull()
+            if (json == null) {
+                _uiState.update { it.copy(isWebDavBusy = false, statusMessage = "生成本地备份失败") }
+                return@launch
+            }
+            val result = container.webDavSyncClient.uploadBackup(config, json)
+            result.fold(
+                onSuccess = { fileName ->
+                    val msg = "云端备份成功（$fileName）"
+                    com.chronoday.app.data.sync.WebDavConfigStore.recordSyncResult(container.appContext, msg)
+                    _uiState.update { it.copy(isWebDavBusy = false, statusMessage = msg) }
+                },
+                onFailure = { err ->
+                    val msg = err.message ?: "上传备份失败"
+                    com.chronoday.app.data.sync.WebDavConfigStore.recordSyncResult(container.appContext, "备份失败：$msg")
+                    _uiState.update { it.copy(isWebDavBusy = false, statusMessage = msg) }
+                }
+            )
+        }
+    }
+
+    fun fetchWebDavBackups(config: com.chronoday.app.data.sync.WebDavConfig) {
+        saveWebDavConfig(config)
+        viewModelScope.launch {
+            _uiState.update { it.copy(isWebDavBusy = true, statusMessage = null) }
+            val result = container.webDavSyncClient.listBackups(config)
+            result.fold(
+                onSuccess = { files ->
+                    _uiState.update {
+                        it.copy(
+                            isWebDavBusy = false,
+                            webDavBackups = files,
+                            showWebDavRestoreDialog = true
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    _uiState.update {
+                        it.copy(isWebDavBusy = false, statusMessage = err.message ?: "读取云端备份列表失败")
+                    }
+                }
+            )
+        }
+    }
+
+    fun restoreFromWebDav(fileName: String, mode: RestoreMode) {
+        val config = com.chronoday.app.data.sync.WebDavConfigStore.get(container.appContext)
+        viewModelScope.launch {
+            _uiState.update { it.copy(isWebDavBusy = true) }
+            val download = container.webDavSyncClient.downloadBackup(config, fileName)
+            download.fold(
+                onSuccess = { rawJson ->
+                    _uiState.update { it.copy(isWebDavBusy = false, showWebDavRestoreDialog = false) }
+                    com.chronoday.app.data.sync.WebDavConfigStore.recordSyncResult(
+                        container.appContext,
+                        "已从云端恢复（$fileName）"
+                    )
+                    importBackupJson(rawJson, mode)
+                },
+                onFailure = { err ->
+                    _uiState.update {
+                        it.copy(
+                            isWebDavBusy = false,
+                            statusMessage = err.message ?: "下载云端备份失败"
+                        )
+                    }
+                }
+            )
+        }
+    }
+
+    fun dismissWebDavRestoreDialog() {
+        _uiState.update { it.copy(showWebDavRestoreDialog = false) }
     }
 
     fun clearStatusMessage() {

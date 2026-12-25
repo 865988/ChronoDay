@@ -97,6 +97,56 @@ object NotificationHelper {
         body = body
     )
 
+    fun sendTodoNotification(
+        context: Context,
+        notificationId: Int,
+        noteId: Long,
+        itemId: String,
+        title: String,
+        body: String
+    ): Boolean {
+        if (!hasNotificationPermission(context)) return false
+        ensureChannels(context)
+
+        val openIntent = MainActivity.createOpenTabIntent(context, "notes")
+        val openPending = PendingIntent.getActivity(
+            context,
+            notificationId,
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val completeIntent = android.content.Intent(context, ReminderAlarmReceiver::class.java).apply {
+            action = ReminderAlarmReceiver.ACTION_COMPLETE_NOTE_TODO
+            putExtra(ReminderAlarmReceiver.EXTRA_NOTE_ID, noteId)
+            putExtra(ReminderAlarmReceiver.EXTRA_TODO_ITEM_ID, itemId)
+            putExtra(ReminderAlarmReceiver.EXTRA_NOTIFICATION_ID, notificationId)
+        }
+        val completePending = PendingIntent.getBroadcast(
+            context,
+            notificationId + 50000,
+            completeIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val notification = NotificationCompat.Builder(context, CHANNEL_NOTE)
+            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setContentIntent(openPending)
+            .addAction(0, "标记已完成", completePending)
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .build()
+
+        runCatching {
+            NotificationManagerCompat.from(context).notify(notificationId, notification)
+        }
+        return true
+    }
+
     fun sendWeatherNotification(
         context: Context,
         notificationId: Int,

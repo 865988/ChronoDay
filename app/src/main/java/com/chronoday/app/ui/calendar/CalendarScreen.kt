@@ -576,7 +576,10 @@ private fun SelectedDateDetailCard(
     val primaryColor = MaterialTheme.colorScheme.primary
 
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(24.dp))
+            .clickable { showFullAlmanac = true },
         shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
@@ -737,12 +740,6 @@ private fun SelectedDateDetailCard(
                     }
                 }
             }
-
-            // 精简现代黄历（干支/宜忌/冲煞财喜方位，点击展开完整黄历与十二时辰吉凶）
-            CompactAlmanacSection(
-                almanac = almanac,
-                onOpenFull = { showFullAlmanac = true }
-            )
 
             // 当天纪念日列表（左侧圆角彩色竖条指示器）
             if (anniversaries.isNotEmpty()) {

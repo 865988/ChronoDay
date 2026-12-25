@@ -60,6 +60,19 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
                             )
                         }
                     }
+                    ACTION_COMPLETE_NOTE_TODO -> {
+                        val noteId = intent.getLongExtra(EXTRA_NOTE_ID, -1L)
+                        val itemId = intent.getStringExtra(EXTRA_TODO_ITEM_ID).orEmpty()
+                        val notifId = intent.getIntExtra(EXTRA_NOTIFICATION_ID, -1)
+                        if (noteId > 0L && itemId.isNotBlank()) {
+                            completeNoteTodoItem(context, noteId, itemId)
+                        }
+                        if (notifId > 0) {
+                            runCatching {
+                                androidx.core.app.NotificationManagerCompat.from(context).cancel(notifId)
+                            }
+                        }
+                    }
                 }
             } finally {
                 pendingResult.finish()
@@ -71,6 +84,10 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
         const val ACTION_ANNIVERSARY_REMINDER = "com.chronoday.app.ACTION_ANNIVERSARY_REMINDER"
         const val ACTION_NOTE_REMINDER = "com.chronoday.app.ACTION_NOTE_REMINDER"
         const val ACTION_MORNING_WEATHER = "com.chronoday.app.ACTION_MORNING_WEATHER"
+        const val ACTION_COMPLETE_NOTE_TODO = "com.chronoday.app.ACTION_COMPLETE_NOTE_TODO"
+        const val EXTRA_NOTE_ID = "extra_note_id"
+        const val EXTRA_TODO_ITEM_ID = "extra_todo_item_id"
+        const val EXTRA_NOTIFICATION_ID = "extra_notification_id"
         private const val NOTE_FIRED_PREFS = "chronoday_note_reminder_fired"
 
         suspend fun runAnniversaryCheck(context: Context) {
@@ -180,7 +197,7 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
                     }
                 }
 
-                // 2. 每条待办事项的独立提醒时间（已勾选完成的自动跳过不打扰）
+                // 2. 每条待办事项的独立提醒时间（已勾选完成的自动跳过不打扰；标题突出当前待办，正文附带备注说明）
                 note.checklist.forEachIndexed { itemIdx, item ->
                     if (item.isChecked) return@forEachIndexed
                     val h = item.reminderHour ?: return@forEachIndexed
@@ -193,16 +210,36 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
                     if (sp.getBoolean(fireKey, false)) return@forEachIndexed
 
                     val formattedTime = item.formattedReminderTime().orEmpty()
-                    val sent = NotificationHelper.sendNoteNotification(
+                    val noteTitle = note.title.ifBlank { "记事" }
+                    val remarks = note.content.trim()
+                    val notifTitle = "$formattedTime · ${item.text}"
+                    val notifBody = if (remarks.isNotBlank()) {
+                        "$noteTitle · $remarks"
+                    } else {
+                        "来自记事「$noteTitle」"
+                    }
+                    val sent = NotificationHelper.sendTodoNotification(
                         context = context,
                         notificationId = 40000 + ((note.id * 31 + itemIdx) % 9000).toInt(),
-                        title = note.title.ifBlank { "待办提醒" },
-                        body = "$formattedTime · ${item.text}"
+                        noteId = note.id,
+                        itemId = item.id,
+                        title = notifTitle,
+                        body = notifBody
                     )
                     if (sent) {
                         sp.edit().putBoolean(fireKey, true).apply()
                     }
                 }
+            }
+        }
+
+        private suspend fun completeNoteTodoItem(context: Context, noteId: Long, itemId: String) {
+            val app = context.applicationContext as? ChronoDayApplication ?: return
+            val notes = runCatching { app.container.noteRepository.getAllNotesOnce() }.getOrDefault(emptyList())
+            val target = notes.firstOrNull { it.id == noteId } ?: return
+            val alreadyChecked = target.checklist.firstOrNull { it.id == itemId }?.isChecked == true
+            if (!alreadyChecked) {
+                runCatching { app.container.noteRepository.toggleChecklistItem(target, itemId) }
             }
         }
 

@@ -131,4 +131,8 @@ class AppContainer(context: Context) {
     val backupManager: BackupManager by lazy(LazyThreadSafetyMode.PUBLICATION) {
         BackupManager()
     }
+
+    val webDavSyncClient: com.chronoday.app.data.sync.WebDavSyncClient by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        com.chronoday.app.data.sync.WebDavSyncClient(okHttpClient)
+    }
 }

@@ -12,6 +12,7 @@ object WorkScheduler {
     private const val WORK_MORNING_WEATHER = "chronoday_morning_weather_briefing"
     private const val WORK_WIDGET_REFRESH = "chronoday_widget_periodic_refresh"
     private const val WORK_NOTE_PERIODIC = "chronoday_note_periodic_reminders"
+    private const val WORK_WEBDAV_SYNC = "chronoday_webdav_daily_sync"
 
     /**
      * 纪念日每日提醒已升级为 AlarmManager 精准定时（同时清理旧版 WorkManager 任务避免重复）。
@@ -63,5 +64,27 @@ object WorkScheduler {
     fun schedulePeriodicNoteReminders(context: Context) {
         WorkManager.getInstance(context).cancelUniqueWork(WORK_NOTE_PERIODIC)
         ReminderAlarmScheduler.scheduleNextNoteReminder(context)
+    }
+
+    /**
+     * WebDAV 每日静默自动备份（仅在有网络时运行）
+     */
+    fun schedulePeriodicWebDavSync(context: Context, enabled: Boolean) {
+        val wm = WorkManager.getInstance(context)
+        if (!enabled) {
+            wm.cancelUniqueWork(WORK_WEBDAV_SYNC)
+            return
+        }
+        val constraints = androidx.work.Constraints.Builder()
+            .setRequiredNetworkType(androidx.work.NetworkType.CONNECTED)
+            .build()
+        val request = PeriodicWorkRequestBuilder<WebDavSyncWorker>(24, TimeUnit.HOURS)
+            .setConstraints(constraints)
+            .build()
+        wm.enqueueUniquePeriodicWork(
+            WORK_WEBDAV_SYNC,
+            ExistingPeriodicWorkPolicy.KEEP,
+            request
+        )
     }
 }

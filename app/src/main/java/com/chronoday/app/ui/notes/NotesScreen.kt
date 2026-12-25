@@ -553,8 +553,13 @@ private fun NoteEditorSheet(
         } else {
             checklist.toList()
         }
-        val cleanedOverall = if (reminderType == NoteReminderType.NONE) emptyList() else listOfNotNull(overallTime)
-        val hasAnyTime = cleanedOverall.isNotEmpty() || cleanedChecklist.any { it.hasReminderTime }
+        val hasTimedTodos = cleanedChecklist.any { it.hasReminderTime }
+        val cleanedOverall = if (reminderType == NoteReminderType.NONE || hasTimedTodos) {
+            emptyList()
+        } else {
+            listOfNotNull(overallTime)
+        }
+        val hasAnyTime = cleanedOverall.isNotEmpty() || hasTimedTodos
         val finalType = if (hasAnyTime) reminderType else NoteReminderType.NONE
         return initial.copy(
             title = title.trim().ifBlank { "未命名记事" },
@@ -873,66 +878,75 @@ private fun NoteEditorSheet(
                 else -> Unit
             }
 
-            // 整体提醒时间（可选，默认不设置；与待办独立时间互不冲突）
+            // 整体提醒时间（与待办独立提醒时间互斥：只要有待办设了时间，就隐藏整体时间设置）
             if (reminderType != NoteReminderType.NONE) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "整体提醒时间（可选）",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = "可只设待办时间、只设整体时间，或两者同时设置",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    val overall = overallTime
-                    if (overall != null) {
-                        Surface(
-                            onClick = { timePickTarget = TimePickTarget.Overall },
-                            shape = RoundedCornerShape(14.dp),
-                            color = Color(colorHex).copy(alpha = 0.16f),
-                            border = BorderStroke(1.dp, Color(colorHex).copy(alpha = 0.45f))
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Icon(
-                                    Icons.Rounded.AccessTime,
-                                    contentDescription = null,
-                                    tint = Color(colorHex),
-                                    modifier = Modifier.size(15.dp)
-                                )
-                                Text(
-                                    text = overall.formatted(),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Icon(
-                                    Icons.Rounded.Close,
-                                    contentDescription = "清除整体提醒时间",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier
-                                        .size(15.dp)
-                                        .clip(CircleShape)
-                                        .clickable { overallTime = null }
-                                )
-                            }
+                val timedTodoCount = checklist.count { it.hasReminderTime }
+                if (timedTodoCount > 0) {
+                    Text(
+                        text = "已按 $timedTodoCount 条待办独立定时提醒（清除待办时间后可改设整体时间）",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color(colorHex)
+                    )
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "整体提醒时间（可选）",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "未给单条待办设时间时，可设一个整条记事的提醒时间",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
-                    } else {
-                        TextButton(onClick = { timePickTarget = TimePickTarget.Overall }) {
-                            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(2.dp))
-                            Text("设置时间")
+                        val overall = overallTime
+                        if (overall != null) {
+                            Surface(
+                                onClick = { timePickTarget = TimePickTarget.Overall },
+                                shape = RoundedCornerShape(14.dp),
+                                color = Color(colorHex).copy(alpha = 0.16f),
+                                border = BorderStroke(1.dp, Color(colorHex).copy(alpha = 0.45f))
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.AccessTime,
+                                        contentDescription = null,
+                                        tint = Color(colorHex),
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Text(
+                                        text = overall.formatted(),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Icon(
+                                        Icons.Rounded.Close,
+                                        contentDescription = "清除整体提醒时间",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier
+                                            .size(15.dp)
+                                            .clip(CircleShape)
+                                            .clickable { overallTime = null }
+                                    )
+                                }
+                            }
+                        } else {
+                            TextButton(onClick = { timePickTarget = TimePickTarget.Overall }) {
+                                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(2.dp))
+                                Text("设置时间")
+                            }
                         }
                     }
                 }
@@ -1030,6 +1044,7 @@ private fun NoteEditorSheet(
                     TimePickTarget.Overall -> overallTime = NoteReminderTime(h, m)
                     is TimePickTarget.ChecklistItem -> {
                         if (target.index in checklist.indices) {
+                            overallTime = null
                             checklist[target.index] = checklist[target.index].copy(
                                 reminderHour = h,
                                 reminderMinute = m
