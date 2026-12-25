@@ -253,6 +253,7 @@ class QWeatherDataSource(
                     windScaleNight = item.nighttime?.wind?.scale?.toString(),
                     humidityPercent = toPercent(item.daytime?.humidity ?: item.nighttime?.humidity),
                     precipMm = precipTotal,
+                    cloudPercent = toPercent(item.daytime?.cloudCover ?: item.nighttime?.cloudCover),
                     pressureHpa = null,
                     visibilityKm = null
                 )
@@ -296,7 +297,9 @@ class QWeatherDataSource(
                     title = resolvedTitle,
                     severity = item.severity,
                     typeName = resolvedType,
-                    text = resolvedText
+                    text = resolvedText,
+                    issuedTime = formatShortMonthDayTime(item.issuedTime),
+                    expireTime = formatShortMonthDayTime(item.expireTime)
                 )
             }
         }
@@ -695,6 +698,14 @@ class QWeatherDataSource(
             } else {
                 iso
             }
+        }
+
+        private fun formatShortMonthDayTime(iso: String?): String? {
+            val normalized = normalizeLocalIso(iso) ?: return null
+            if (normalized.length >= 16 && normalized[10] == 'T') {
+                return "${normalized.substring(5, 10)} ${normalized.substring(11, 16)}"
+            }
+            return normalized.takeIf { it.isNotBlank() }
         }
 
         private fun extractLocalDate(iso: String): String {

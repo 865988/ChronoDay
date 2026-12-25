@@ -515,19 +515,21 @@ internal fun HourlyWeatherDetailDialog(
         ) {
             Surface(
                 modifier = Modifier
-                    .fillMaxWidth(0.76f)
-                    .widthIn(max = 540.dp)
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                    .widthIn(max = 360.dp)
+                    .fillMaxWidth(0.56f)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
                 shape = RoundedCornerShape(24.dp),
                 color = MaterialTheme.colorScheme.surface,
-                tonalElevation = 6.dp,
-                shadowElevation = 8.dp
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
+                tonalElevation = 0.dp,
+                shadowElevation = 10.dp
             ) {
                 Column(
                     modifier = Modifier
                         .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 20.dp, vertical = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -547,127 +549,117 @@ internal fun HourlyWeatherDetailDialog(
                             IconButton(
                                 onClick = { if (index > 0) index-- },
                                 enabled = index > 0,
-                                modifier = Modifier.size(32.dp)
+                                modifier = Modifier.size(30.dp)
                             ) {
                                 Icon(Icons.Rounded.ChevronLeft, contentDescription = "上一小时")
                             }
                             IconButton(
                                 onClick = { if (index < hourly.lastIndex) index++ },
                                 enabled = index < hourly.lastIndex,
-                                modifier = Modifier.size(32.dp)
+                                modifier = Modifier.size(30.dp)
                             ) {
                                 Icon(Icons.Rounded.ChevronRight, contentDescription = "下一小时")
                             }
                             IconButton(
                                 onClick = onDismiss,
-                                modifier = Modifier.size(32.dp)
+                                modifier = Modifier.size(30.dp)
                             ) {
                                 Icon(Icons.Rounded.Close, contentDescription = "关闭")
                             }
                         }
                     }
 
+                    // 紧凑单行：图标 + 温度 + 体感胶囊 + 天气
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        // 左栏：图标 + 温度 + 体感胶囊 + 天气
-                        Row(
-                            modifier = Modifier.weight(0.95f),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            shape = RoundedCornerShape(14.dp)
                         ) {
-                            Surface(
-                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
-                                shape = RoundedCornerShape(16.dp)
+                            Box(
+                                modifier = Modifier.padding(9.dp),
+                                contentAlignment = Alignment.Center
                             ) {
-                                Box(
-                                    modifier = Modifier.padding(12.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = item.condition.toIcon(isDay),
-                                        contentDescription = item.conditionText,
-                                        tint = item.condition.toIconTint(isDay),
-                                        modifier = Modifier.size(34.dp)
-                                    )
-                                }
+                                Icon(
+                                    imageVector = item.condition.toIcon(isDay),
+                                    contentDescription = item.conditionText,
+                                    tint = item.condition.toIconTint(isDay),
+                                    modifier = Modifier.size(26.dp)
+                                )
                             }
-                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        }
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = formatTemperature(item.tempC, unit),
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            item.feelsLikeC?.let { feels ->
+                                Surface(
+                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                    shape = RoundedCornerShape(50)
                                 ) {
                                     Text(
-                                        text = formatTemperature(item.tempC, unit),
-                                        style = MaterialTheme.typography.headlineMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurface
+                                        text = "体感 ${formatTemperature(feels, unit)}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                                     )
-                                    item.feelsLikeC?.let { feels ->
-                                        Surface(
-                                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
-                                            shape = RoundedCornerShape(50)
-                                        ) {
-                                            Text(
-                                                text = "体感 ${formatTemperature(feels, unit)}",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.primary,
-                                                fontWeight = FontWeight.SemiBold,
-                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                                            )
-                                        }
-                                    }
                                 }
-                                Text(
-                                    text = condText,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
                             }
+                            Text(
+                                text = condText,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
+                    }
 
-                        // 右栏：2×2 核心指标格
-                        Column(
-                            modifier = Modifier.weight(1.25f),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                HourlyMetricBox(
-                                    icon = Icons.Rounded.Umbrella,
-                                    label = "降水概率",
-                                    value = "${item.precipProbability ?: 0}%",
-                                    modifier = Modifier.weight(1f)
-                                )
-                                HourlyMetricBox(
-                                    icon = Icons.Rounded.Grain,
-                                    label = "降水量",
-                                    value = precipDisplay,
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                HourlyMetricBox(
-                                    icon = Icons.Rounded.WaterDrop,
-                                    label = "相对湿度",
-                                    value = item.humidityPercent?.let { "$it%" } ?: "--",
-                                    modifier = Modifier.weight(1f)
-                                )
-                                HourlyMetricBox(
-                                    icon = Icons.Rounded.Air,
-                                    label = "风向风力",
-                                    value = windDisplay,
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                        }
+                    // 下方 2×2 纯实底核心指标格
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        HourlyMetricBox(
+                            icon = Icons.Rounded.Umbrella,
+                            label = "降水概率",
+                            value = "${item.precipProbability ?: 0}%",
+                            modifier = Modifier.weight(1f)
+                        )
+                        HourlyMetricBox(
+                            icon = Icons.Rounded.Grain,
+                            label = "降水量",
+                            value = precipDisplay,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        HourlyMetricBox(
+                            icon = Icons.Rounded.WaterDrop,
+                            label = "相对湿度",
+                            value = item.humidityPercent?.let { "$it%" } ?: "--",
+                            modifier = Modifier.weight(1f)
+                        )
+                        HourlyMetricBox(
+                            icon = Icons.Rounded.Air,
+                            label = "风向风力",
+                            value = windDisplay,
+                            modifier = Modifier.weight(1f)
+                        )
                     }
                 }
             }

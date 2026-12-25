@@ -110,6 +110,7 @@ data class DailyWeather(
     val windScaleNight: String? = null,
     val humidityPercent: Int? = null,
     val precipMm: Double? = null,
+    val cloudPercent: Int? = null,
     val pressureHpa: Double? = null,
     val visibilityKm: Double? = null
 )
@@ -216,7 +217,9 @@ data class WeatherAlert(
     val title: String,
     val severity: String,
     val typeName: String,
-    val text: String
+    val text: String,
+    val issuedTime: String? = null,
+    val expireTime: String? = null
 )
 
 @Serializable

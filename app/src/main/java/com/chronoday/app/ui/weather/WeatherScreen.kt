@@ -1117,6 +1117,24 @@ private fun WeatherAlertCard(alert: WeatherAlert) {
                             }
                         }
                     }
+                    val timeParts = listOfNotNull(
+                        alert.issuedTime?.takeIf { it.isNotBlank() }?.let { "发布 $it" },
+                        alert.expireTime?.takeIf { it.isNotBlank() }?.let { "有效至 $it" }
+                    )
+                    if (timeParts.isNotEmpty()) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = timeParts.joinToString(" · "),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                            )
+                        }
+                    }
                     Text(
                         text = alert.text.ifBlank { "暂无详细预警说明" },
                         style = MaterialTheme.typography.bodyMedium,
@@ -1508,6 +1526,7 @@ private fun DailyForecastCard(
             }
             day.humidityPercent?.let { add("相对湿度" to "$it%") }
             day.precipMm?.let { add("降水量" to "${String.format(java.util.Locale.US, "%.1f", it)} mm") }
+            day.cloudPercent?.let { add("云量" to "$it%") }
             day.uvIndexMax?.let { add("紫外线" to "${it.toInt()} 级") }
             day.pressureHpa?.let { add("气压" to "${it.toInt()} hPa") }
             day.visibilityKm?.let { add("能见度" to "${it.toInt()} km") }
@@ -2156,7 +2175,7 @@ private fun WeatherMetricsGrid(
         }
         add(MetricTileSpec(Icons.Rounded.Thermostat, Color(0xFFEA580C), "体感温度", formatTemperature(c.feelsLikeC, unit, withUnit = true)))
 
-        // 第 2 行：风向风力（副行带阵风）、紫外线、能见度
+        // 第 2 行：风向风力（副行带阵风）、紫外线（主值带强度、副行带今日最高）、能见度
         val windVal = if (c.windScale.isNotBlank()) "${c.windScale}级" else "${c.windSpeedKmh.toInt()}km/h"
         val gustSub = c.windGustKmh?.takeIf { it > 0.0 }?.let { "阵风 ${kotlin.math.round(it).toInt()} km/h" }
         add(
@@ -2168,7 +2187,30 @@ private fun WeatherMetricsGrid(
                 subtitle = gustSub
             )
         )
-        add(MetricTileSpec(Icons.Rounded.WbSunny, Color(0xFFF59E0B), "紫外线", c.uvIndex?.let { "${it.toInt()} 级" } ?: "--"))
+        val uvInt = c.uvIndex?.toInt()
+        val uvValueText = if (uvInt != null) {
+            val uvLevel = when {
+                uvInt <= 1 -> "极弱"
+                uvInt == 2 -> "弱"
+                uvInt <= 5 -> "中等"
+                uvInt <= 7 -> "强"
+                uvInt <= 10 -> "很强"
+                else -> "极强"
+            }
+            "${uvInt}级 · $uvLevel"
+        } else {
+            "--"
+        }
+        val uvMaxSub = weather.daily.firstOrNull()?.uvIndexMax?.let { "今日最高 ${it.toInt()}级" }
+        add(
+            MetricTileSpec(
+                icon = Icons.Rounded.WbSunny,
+                iconTint = Color(0xFFF59E0B),
+                label = "紫外线",
+                value = uvValueText,
+                subtitle = uvMaxSub
+            )
+        )
         c.visibilityKm?.let {
             add(MetricTileSpec(Icons.Rounded.Visibility, Color(0xFF2563EB), "能见度", "${it.toInt()} km"))
         }
@@ -2198,12 +2240,17 @@ private fun WeatherMetricsGrid(
             Text("气象详情", style = MaterialTheme.typography.titleMedium)
             tiles.chunked(3).forEach { rowItems ->
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(androidx.compose.foundation.layout.IntrinsicSize.Max),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     rowItems.forEach { spec ->
                         MetricTile(
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .heightIn(min = 84.dp),
                             icon = spec.icon,
                             iconTint = spec.iconTint,
                             label = spec.label,

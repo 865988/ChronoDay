@@ -323,7 +323,9 @@ data class QWeatherAlertV1Item(
     val severity: String = "",
     val description: String = "",
     val title: String = "",
-    val text: String = ""
+    val text: String = "",
+    val issuedTime: String? = null,
+    val expireTime: String? = null
 )
 
 @Serializable
