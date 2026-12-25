@@ -826,7 +826,8 @@ private fun WeatherHeroCard(
                     }
                 }
                 val aqi = weather.airQuality
-                val aqiText = if (aqi != null) "${aqi.category} ${aqi.aqi}" else "--"
+                val aqiLabel = if (aqi != null) "空气 ${aqi.aqi}" else "空气"
+                val aqiText = aqi?.category?.takeIf { it.isNotBlank() } ?: "--"
                 val aqiTint = if (aqi != null) aqiColor(aqi.aqi) else Color.White.copy(alpha = 0.85f)
 
                 HeroGlassPill(
@@ -834,28 +835,28 @@ private fun WeatherHeroCard(
                     iconTint = Color(0xFFFBBF24),
                     label = "体感",
                     value = formatTemperature(weather.current.feelsLikeC, unit),
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(0.85f)
                 )
                 HeroGlassPill(
                     icon = Icons.Rounded.WaterDrop,
                     iconTint = Color(0xFF38BDF8),
                     label = "湿度",
                     value = "${weather.current.humidityPercent}%",
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(0.85f)
                 )
                 HeroGlassPill(
                     icon = Icons.Rounded.Air,
                     iconTint = Color(0xFF5EEAD4),
                     label = "风力",
                     value = windText.ifBlank { "微风" },
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1.15f)
                 )
                 HeroGlassPill(
                     icon = Icons.Rounded.Eco,
                     iconTint = aqiTint,
-                    label = "空气",
+                    label = aqiLabel,
                     value = aqiText,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1.15f)
                 )
             }
 
@@ -1579,7 +1580,7 @@ private fun DailyForecastCard(
                                             text = v,
                                             style = MaterialTheme.typography.bodyMedium,
                                             fontWeight = FontWeight.SemiBold,
-                                            maxLines = 1,
+                                            maxLines = 2,
                                             overflow = TextOverflow.Ellipsis
                                         )
                                     }
