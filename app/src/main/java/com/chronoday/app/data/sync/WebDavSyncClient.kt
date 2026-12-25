@@ -8,8 +8,6 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.net.URLDecoder
-import java.time.LocalDateTime
-import java.time.format.DateTimeFormatter
 
 data class WebDavBackupFile(
     val fileName: String,
@@ -20,21 +18,24 @@ data class WebDavBackupFile(
 /**
  * 纯 OkHttp 实现的轻量 WebDAV 客户端（兼容坚果云、群晖/威联通/飞牛 NAS、AList、Nextcloud、Koofr 等）。
  * - 零第三方云盘 SDK 依赖；
- * - 自动创建目标目录，按时间戳保存快照并自动保留最近 5 份历史备份。
+ * - 自动创建目标目录，固定覆盖保存最新配置备份（chronoday_backup_latest.json），并自动清理旧时间戳文件。
  */
 class WebDavSyncClient(
     private val okHttpClient: OkHttpClient
 ) {
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
     private val xmlMediaType = "application/xml; charset=utf-8".toMediaType()
-    private val fileTimeFormatter = DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss")
 
     suspend fun testConnection(config: WebDavConfig): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
             validateConfig(config)
             ensureRemoteDir(config)
             val files = listBackupsInternal(config)
-            "连接成功，云端目录已有 ${files.size} 份备份"
+            if (files.isNotEmpty()) {
+                "连接成功，已检测到云端最新备份"
+            } else {
+                "连接成功，云端暂无备份"
+            }
         }
     }
 
@@ -43,7 +44,7 @@ class WebDavSyncClient(
             validateConfig(config)
             ensureRemoteDir(config)
 
-            val fileName = "$BACKUP_PREFIX${LocalDateTime.now().format(fileTimeFormatter)}.json"
+            val fileName = LATEST_BACKUP_FILE
             val fileUrl = buildDirUrl(config) + fileName
             val request = Request.Builder()
                 .url(fileUrl)
@@ -57,14 +58,11 @@ class WebDavSyncClient(
                 }
             }
 
-            // 仅保留最新 5 份历史快照，自动清理更早的旧备份
+            // 清理此前留下的带时间戳旧备份，确保云端目录仅保留最新 1 份
             runCatching {
-                val all = listBackupsInternal(config)
-                if (all.size > MAX_CLOUD_SNAPSHOTS) {
-                    all.drop(MAX_CLOUD_SNAPSHOTS).forEach { old ->
-                        deleteFileInternal(config, old.fileName)
-                    }
-                }
+                listBackupsInternal(config)
+                    .filter { it.fileName != LATEST_BACKUP_FILE }
+                    .forEach { old -> deleteFileInternal(config, old.fileName) }
             }
             fileName
         }
@@ -159,7 +157,10 @@ class WebDavSyncClient(
                 sizeBytes = size,
                 lastModified = mod
             )
-        }.sortedByDescending { it.fileName }.toList()
+        }.sortedWith(
+            compareByDescending<WebDavBackupFile> { it.fileName == LATEST_BACKUP_FILE }
+                .thenByDescending { it.fileName }
+        ).toList()
     }
 
     private fun deleteFileInternal(config: WebDavConfig, fileName: String) {
@@ -196,6 +197,6 @@ class WebDavSyncClient(
 
     companion object {
         private const val BACKUP_PREFIX = "chronoday_backup_"
-        private const val MAX_CLOUD_SNAPSHOTS = 5
+        const val LATEST_BACKUP_FILE = "chronoday_backup_latest.json"
     }
 }

@@ -1,7 +1,6 @@
 package com.chronoday.app.ui.settings
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -37,7 +36,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -378,66 +376,57 @@ fun WebDavRestoreDialog(
     onRestore: (fileName: String, mode: RestoreMode) -> Unit,
     onDismiss: () -> Unit
 ) {
-    var selectedFile by remember(backups) { mutableStateOf(backups.firstOrNull()?.fileName) }
+    val latest = backups.firstOrNull()
 
     AlertDialog(
         onDismissRequest = { if (!isBusy) onDismiss() },
         title = { Text("从云端恢复备份") },
         text = {
-            if (backups.isEmpty()) {
+            if (latest == null) {
                 Text(
                     text = "云端目录暂无备份文件，请先在旧设备点击「立即备份」。",
                     style = MaterialTheme.typography.bodyMedium
                 )
             } else {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val sizeText = if (latest.sizeBytes > 0L) {
+                    String.format(Locale.US, "%.1f KB", latest.sizeBytes / 1024.0)
+                } else {
+                    ""
+                }
+                val timeLabel = formatBackupTime(latest)
+                val meta = listOf(latest.fileName, sizeText).filter { it.isNotBlank() }.joinToString(" · ")
+
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        text = "选择要恢复的云端快照（按时间倒序）：",
+                        text = "已读取到云端最新配置备份：",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    backups.forEach { file ->
-                        val selected = file.fileName == selectedFile
-                        val sizeText = if (file.sizeBytes > 0L) {
-                            String.format(Locale.US, "%.1f KB", file.sizeBytes / 1024.0)
-                        } else {
-                            ""
-                        }
-                        Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable { selectedFile = file.fileName },
-                            shape = RoundedCornerShape(12.dp),
-                            color = if (selected) {
-                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
-                            } else {
-                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
-                            },
-                            border = BorderStroke(
-                                width = if (selected) 1.4.dp else 0.8.dp,
-                                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
-                            )
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                        border = BorderStroke(
+                            width = 1.dp,
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
+                        )
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
-                            Column(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-                                verticalArrangement = Arrangement.spacedBy(2.dp)
-                            ) {
-                                Text(
-                                    text = formatSnapshotLabel(file.fileName),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                                )
-                                val meta = listOf(file.fileName, sizeText).filter { it.isNotBlank() }.joinToString(" · ")
-                                Text(
-                                    text = meta,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
+                            Text(
+                                text = timeLabel,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = meta,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
-                    Spacer(Modifier.height(2.dp))
                     Text(
                         text = "「覆盖恢复」会替换当前全部数据；「合并恢复」仅追加缺失条目。",
                         style = MaterialTheme.typography.labelSmall,
@@ -447,17 +436,16 @@ fun WebDavRestoreDialog(
             }
         },
         confirmButton = {
-            val target = selectedFile
-            if (target != null) {
+            if (latest != null) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(
-                        onClick = { onRestore(target, RestoreMode.MERGE) },
+                        onClick = { onRestore(latest.fileName, RestoreMode.MERGE) },
                         enabled = !isBusy
                     ) {
                         Text("合并恢复")
                     }
                     Button(
-                        onClick = { onRestore(target, RestoreMode.OVERWRITE) },
+                        onClick = { onRestore(latest.fileName, RestoreMode.OVERWRITE) },
                         enabled = !isBusy
                     ) {
                         Text("覆盖恢复")
@@ -473,12 +461,22 @@ fun WebDavRestoreDialog(
     )
 }
 
-private fun formatSnapshotLabel(fileName: String): String {
-    // chronoday_backup_20261224_180530.json -> 2026-12-24 18:05:30
-    val raw = fileName.removePrefix("chronoday_backup_").removeSuffix(".json")
+private fun formatBackupTime(file: WebDavBackupFile): String {
+    if (file.lastModified.isNotBlank()) {
+        val parsed = runCatching {
+            java.time.ZonedDateTime.parse(
+                file.lastModified,
+                java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME
+            ).withZoneSameInstant(java.time.ZoneId.systemDefault())
+                .format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"))
+        }.getOrNull()
+        if (!parsed.isNullOrBlank()) return "更新时间：$parsed"
+    }
+    // 兼容旧版按时间戳命名的备份文件
+    val raw = file.fileName.removePrefix("chronoday_backup_").removeSuffix(".json")
     return if (raw.length == 15 && raw[8] == '_') {
-        "${raw.substring(0, 4)}-${raw.substring(4, 6)}-${raw.substring(6, 8)} ${raw.substring(9, 11)}:${raw.substring(11, 13)}:${raw.substring(13, 15)}"
+        "备份时间：${raw.substring(0, 4)}-${raw.substring(4, 6)}-${raw.substring(6, 8)} ${raw.substring(9, 11)}:${raw.substring(11, 13)}:${raw.substring(13, 15)}"
     } else {
-        fileName
+        "云端最新配置"
     }
 }

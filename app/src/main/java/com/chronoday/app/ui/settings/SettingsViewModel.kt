@@ -459,8 +459,8 @@ class SettingsViewModel(
             }
             val result = container.webDavSyncClient.uploadBackup(config, json)
             result.fold(
-                onSuccess = { fileName ->
-                    val msg = "云端备份成功（$fileName）"
+                onSuccess = {
+                    val msg = "云端备份成功（已更新最新配置）"
                     com.chronoday.app.data.sync.WebDavConfigStore.recordSyncResult(container.appContext, msg)
                     _uiState.update { it.copy(isWebDavUploading = false, statusMessage = msg) }
                 },
