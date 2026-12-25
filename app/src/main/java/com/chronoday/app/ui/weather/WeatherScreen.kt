@@ -1230,7 +1230,13 @@ private fun HourlyForecastCard(
                 consumed: Offset,
                 available: Offset,
                 source: NestedScrollSource
-            ): Offset = Offset(x = available.x, y = 0f)
+            ): Offset = if (source == NestedScrollSource.UserInput) {
+                Offset(x = available.x, y = 0f)
+            } else {
+                // Fling（SideEffect）撞到边界时返回 Zero，让 DefaultFlingBehavior 立即终止惯性动画，
+                // 避免 scrollState.isScrollInProgress 残留导致第一下竖向上滑被横向抢占
+                Offset.Zero
+            }
 
             override suspend fun onPostFling(
                 consumed: Velocity,
