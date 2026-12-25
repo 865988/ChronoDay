@@ -13,9 +13,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -490,6 +493,7 @@ private fun NoteEditorSheet(
     var title by remember(initial) { mutableStateOf(initial.title) }
     var content by remember(initial) { mutableStateOf(initial.content) }
     var colorHex by remember(initial) { mutableStateOf(initial.colorHex) }
+    var isPinned by remember(initial) { mutableStateOf(initial.isPinned) }
     val checklist = remember(initial) { mutableStateListOf<NoteChecklistItem>().apply { addAll(initial.checklist) } }
     var newChecklistInput by remember { mutableStateOf("") }
 
@@ -566,6 +570,7 @@ private fun NoteEditorSheet(
             content = content.trim(),
             checklist = cleanedChecklist,
             colorHex = colorHex,
+            isPinned = isPinned,
             reminderType = finalType,
             reminderTimes = cleanedOverall,
             reminderDateEpochDay = if (finalType == NoteReminderType.ONCE) reminderDate.toEpochDay() else null,
@@ -584,7 +589,7 @@ private fun NoteEditorSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         dragHandle = null,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 1f),
         contentColor = MaterialTheme.colorScheme.onSurface,
         modifier = Modifier
             .statusBarsPadding()
@@ -593,10 +598,12 @@ private fun NoteEditorSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .fillMaxHeight()
+                .navigationBarsPadding()
+                .imePadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 18.dp)
-                .padding(top = 18.dp, bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(horizontal = 18.dp, vertical = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -606,7 +613,8 @@ private fun NoteEditorSheet(
                 Text(
                     text = if (initial.id == 0L) "新建记事" else "编辑记事",
                     style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
                 )
                 IconButton(onClick = onDismiss) {
                     Icon(Icons.Rounded.Close, contentDescription = "关闭")
@@ -970,13 +978,21 @@ private fun NoteEditorSheet(
                 }
             }
 
-            Spacer(Modifier.height(4.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("置顶展示", style = MaterialTheme.typography.bodyMedium)
+                Switch(checked = isPinned, onCheckedChange = { isPinned = it })
+            }
 
             Button(
                 onClick = { onSave(buildCurrentNote(), autoResetPeriodic) },
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp)
             ) {
-                Text("保存记事")
+                Text("保存记事", modifier = Modifier.padding(vertical = 4.dp))
             }
         }
     }

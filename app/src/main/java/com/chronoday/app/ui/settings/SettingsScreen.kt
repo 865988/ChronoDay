@@ -718,8 +718,16 @@ fun SettingsScreen(
                 SettingsSectionCard(title = "WebDAV 云同步（支持坚果云）") {
                     WebDavSyncContent(
                         savedConfig = webDavConfig,
-                        isBusy = state.isWebDavBusy,
-                        onSaveConfig = viewModel::saveWebDavConfig,
+                        isLocked = state.isWebDavLocked,
+                        isTesting = state.isWebDavTesting,
+                        isSaving = state.isWebDavSaving,
+                        isSyncBusy = state.isWebDavBusy,
+                        errorMessage = state.webDavError,
+                        onClearError = viewModel::clearWebDavError,
+                        onUnlockEdit = viewModel::unlockWebDavEdit,
+                        onCancelEdit = viewModel::cancelWebDavEdit,
+                        onSaveAndVerify = viewModel::saveAndVerifyWebDavConfig,
+                        onSaveToggles = viewModel::saveWebDavConfig,
                         onTestConnection = viewModel::testWebDavConnection,
                         onUploadNow = viewModel::uploadBackupToWebDav,
                         onFetchBackups = viewModel::fetchWebDavBackups

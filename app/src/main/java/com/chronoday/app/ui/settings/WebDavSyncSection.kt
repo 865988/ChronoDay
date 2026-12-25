@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.Visibility
@@ -54,8 +53,16 @@ import java.util.Locale
 @Composable
 fun WebDavSyncContent(
     savedConfig: WebDavConfig,
-    isBusy: Boolean,
-    onSaveConfig: (WebDavConfig) -> Unit,
+    isLocked: Boolean,
+    isTesting: Boolean,
+    isSaving: Boolean,
+    isSyncBusy: Boolean,
+    errorMessage: String?,
+    onClearError: () -> Unit,
+    onUnlockEdit: () -> Unit,
+    onCancelEdit: () -> Unit,
+    onSaveAndVerify: (WebDavConfig) -> Unit,
+    onSaveToggles: (WebDavConfig) -> Unit,
     onTestConnection: (WebDavConfig) -> Unit,
     onUploadNow: (WebDavConfig) -> Unit,
     onFetchBackups: (WebDavConfig) -> Unit
@@ -67,6 +74,8 @@ fun WebDavSyncContent(
     var autoSync by remember(savedConfig.autoSyncEnabled) { mutableStateOf(savedConfig.autoSyncEnabled) }
     var includeApiKey by remember(savedConfig.includeApiKey) { mutableStateOf(savedConfig.includeApiKey) }
     var showPassword by remember { mutableStateOf(false) }
+
+    val anyBusy = isTesting || isSaving || isSyncBusy
 
     fun currentDraft(): WebDavConfig = savedConfig.copy(
         serverUrl = serverUrl.trim(),
@@ -91,9 +100,11 @@ fun WebDavSyncContent(
         ) {
             FilterChip(
                 selected = serverUrl.trim().equals(WebDavConfig.JIANGUOYUN_URL, ignoreCase = true),
+                enabled = !isLocked && !anyBusy,
                 onClick = {
                     serverUrl = WebDavConfig.JIANGUOYUN_URL
                     if (remoteDir.isBlank()) remoteDir = WebDavConfig.DEFAULT_REMOTE_DIR
+                    onClearError()
                 },
                 label = { Text("坚果云预设") }
             )
@@ -106,26 +117,44 @@ fun WebDavSyncContent(
 
         OutlinedTextField(
             value = serverUrl,
-            onValueChange = { serverUrl = it },
-            label = { Text("WebDAV 服务器地址 (https://...)") },
+            onValueChange = {
+                serverUrl = it
+                onClearError()
+            },
+            enabled = !isLocked && !anyBusy,
+            readOnly = isLocked,
+            isError = !isLocked && errorMessage != null,
+            label = { Text(if (isLocked) "WebDAV 服务器地址（已锁定）" else "WebDAV 服务器地址 (https://...)") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp)
+            shape = RoundedCornerShape(12.dp)
         )
 
         OutlinedTextField(
             value = username,
-            onValueChange = { username = it },
-            label = { Text("账号 / 邮箱") },
+            onValueChange = {
+                username = it
+                onClearError()
+            },
+            enabled = !isLocked && !anyBusy,
+            readOnly = isLocked,
+            isError = !isLocked && errorMessage != null,
+            label = { Text(if (isLocked) "账号 / 邮箱（已锁定）" else "账号 / 邮箱") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp)
+            shape = RoundedCornerShape(12.dp)
         )
 
         OutlinedTextField(
             value = password,
-            onValueChange = { password = it },
-            label = { Text("应用专用密码") },
+            onValueChange = {
+                password = it
+                onClearError()
+            },
+            enabled = !isLocked && !anyBusy,
+            readOnly = isLocked,
+            isError = !isLocked && errorMessage != null,
+            label = { Text(if (isLocked) "应用专用密码（已锁定）" else "应用专用密码") },
             singleLine = true,
             visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
             trailingIcon = {
@@ -137,17 +166,105 @@ fun WebDavSyncContent(
                 }
             },
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp)
+            shape = RoundedCornerShape(12.dp)
         )
 
         OutlinedTextField(
             value = remoteDir,
-            onValueChange = { remoteDir = it },
-            label = { Text("云端目录名") },
+            onValueChange = {
+                remoteDir = it
+                onClearError()
+            },
+            enabled = !isLocked && !anyBusy,
+            readOnly = isLocked,
+            isError = !isLocked && errorMessage != null,
+            label = { Text(if (isLocked) "云端目录名（已锁定）" else "云端目录名") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp)
+            shape = RoundedCornerShape(12.dp)
         )
+
+        errorMessage?.let { errMsg ->
+            Surface(
+                color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.75f),
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = errMsg,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                )
+            }
+        }
+
+        // 第一行按钮（与天气数据源完全一致）：左侧测试连接/重新测试，右侧保存并验证/修改配置
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            OutlinedButton(
+                onClick = { onTestConnection(currentDraft()) },
+                enabled = !anyBusy,
+                modifier = Modifier.weight(1f)
+            ) {
+                if (isTesting) {
+                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                    Spacer(Modifier.width(6.dp))
+                }
+                Text(if (isLocked) "重新测试" else "测试连接")
+            }
+
+            if (isLocked) {
+                Button(
+                    onClick = onUnlockEdit,
+                    enabled = !anyBusy,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("修改配置")
+                }
+            } else {
+                Button(
+                    onClick = { onSaveAndVerify(currentDraft()) },
+                    enabled = !anyBusy,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    if (isSaving) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            strokeWidth = 2.dp
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text("验证中...")
+                    } else {
+                        Text("保存并验证")
+                    }
+                }
+            }
+        }
+
+        if (savedConfig.isConfigured && !isLocked) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(
+                    enabled = !anyBusy,
+                    onClick = {
+                        serverUrl = savedConfig.serverUrl
+                        username = savedConfig.username
+                        password = savedConfig.password
+                        remoteDir = savedConfig.remoteDir
+                        onCancelEdit()
+                    }
+                ) {
+                    Text("取消修改")
+                }
+            }
+        }
 
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -166,7 +283,7 @@ fun WebDavSyncContent(
                 checked = autoSync,
                 onCheckedChange = {
                     autoSync = it
-                    onSaveConfig(currentDraft().copy(autoSyncEnabled = it))
+                    onSaveToggles(savedConfig.copy(autoSyncEnabled = it, includeApiKey = includeApiKey))
                 }
             )
         }
@@ -188,30 +305,22 @@ fun WebDavSyncContent(
                 checked = includeApiKey,
                 onCheckedChange = {
                     includeApiKey = it
-                    onSaveConfig(currentDraft().copy(includeApiKey = it))
+                    onSaveToggles(savedConfig.copy(autoSyncEnabled = autoSync, includeApiKey = it))
                 }
             )
         }
 
+        // 第二行按钮：左边立即备份，右边云端恢复
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            OutlinedButton(
-                onClick = { onTestConnection(currentDraft()) },
-                enabled = !isBusy,
-                modifier = Modifier.weight(1f)
-            ) {
-                Icon(Icons.Rounded.CloudDone, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(4.dp))
-                Text("测试连接")
-            }
             Button(
                 onClick = { onUploadNow(currentDraft()) },
-                enabled = !isBusy,
+                enabled = !anyBusy,
                 modifier = Modifier.weight(1f)
             ) {
-                if (isBusy) {
+                if (isSyncBusy) {
                     CircularProgressIndicator(
                         modifier = Modifier.size(15.dp),
                         color = MaterialTheme.colorScheme.onPrimary,
@@ -223,16 +332,15 @@ fun WebDavSyncContent(
                 Spacer(Modifier.width(4.dp))
                 Text("立即备份")
             }
-        }
-
-        OutlinedButton(
-            onClick = { onFetchBackups(currentDraft()) },
-            enabled = !isBusy,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Icon(Icons.Rounded.CloudDownload, contentDescription = null, modifier = Modifier.size(17.dp))
-            Spacer(Modifier.width(6.dp))
-            Text("从云端恢复（查看历史快照）")
+            OutlinedButton(
+                onClick = { onFetchBackups(currentDraft()) },
+                enabled = !anyBusy,
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(Icons.Rounded.CloudDownload, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("云端恢复")
+            }
         }
 
         if (savedConfig.lastSyncEpochMs > 0L || savedConfig.lastSyncMessage.isNotBlank()) {

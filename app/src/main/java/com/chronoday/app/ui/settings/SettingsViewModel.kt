@@ -27,6 +27,10 @@ data class SettingsUiState(
     val isCheckingUpdate: Boolean = false,
     val availableUpdate: AppReleaseInfo? = null,
     val isWebDavBusy: Boolean = false,
+    val isWebDavTesting: Boolean = false,
+    val isWebDavSaving: Boolean = false,
+    val isWebDavLocked: Boolean = false,
+    val webDavError: String? = null,
     val webDavBackups: List<com.chronoday.app.data.sync.WebDavBackupFile> = emptyList(),
     val showWebDavRestoreDialog: Boolean = false,
     val statusMessage: String? = null
@@ -36,7 +40,11 @@ class SettingsViewModel(
     private val container: AppContainer
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(SettingsUiState())
+    private val _uiState = MutableStateFlow(
+        SettingsUiState(
+            isWebDavLocked = com.chronoday.app.data.sync.WebDavConfigStore.get(container.appContext).isConfigured
+        )
+    )
     val uiState: StateFlow<SettingsUiState> = _uiState.asStateFlow()
     private var lockInitialized = false
 
@@ -368,6 +376,19 @@ class SettingsViewModel(
         }
     }
 
+    fun clearWebDavError() {
+        _uiState.update { it.copy(webDavError = null) }
+    }
+
+    fun unlockWebDavEdit() {
+        _uiState.update { it.copy(isWebDavLocked = false, webDavError = null) }
+    }
+
+    fun cancelWebDavEdit() {
+        val isConfigured = com.chronoday.app.data.sync.WebDavConfigStore.get(container.appContext).isConfigured
+        _uiState.update { it.copy(isWebDavLocked = isConfigured, webDavError = null) }
+    }
+
     fun saveWebDavConfig(config: com.chronoday.app.data.sync.WebDavConfig) {
         com.chronoday.app.data.sync.WebDavConfigStore.save(container.appContext, config)
         WorkScheduler.schedulePeriodicWebDavSync(
@@ -376,18 +397,50 @@ class SettingsViewModel(
         )
     }
 
-    fun testWebDavConnection(config: com.chronoday.app.data.sync.WebDavConfig) {
-        saveWebDavConfig(config)
+    fun saveAndVerifyWebDavConfig(config: com.chronoday.app.data.sync.WebDavConfig) {
         viewModelScope.launch {
-            _uiState.update { it.copy(isWebDavBusy = true, statusMessage = null) }
+            _uiState.update { it.copy(isWebDavSaving = true, webDavError = null, statusMessage = null) }
             val result = container.webDavSyncClient.testConnection(config)
             result.fold(
                 onSuccess = { msg ->
-                    _uiState.update { it.copy(isWebDavBusy = false, statusMessage = msg) }
+                    saveWebDavConfig(config)
+                    _uiState.update {
+                        it.copy(
+                            isWebDavSaving = false,
+                            isWebDavLocked = true,
+                            webDavError = null,
+                            statusMessage = "已保存 WebDAV 配置：$msg"
+                        )
+                    }
                 },
                 onFailure = { err ->
+                    val errMsg = err.message ?: "WebDAV 验证失败"
                     _uiState.update {
-                        it.copy(isWebDavBusy = false, statusMessage = err.message ?: "WebDAV 连接失败")
+                        it.copy(
+                            isWebDavSaving = false,
+                            isWebDavLocked = false,
+                            webDavError = errMsg
+                        )
+                    }
+                }
+            )
+        }
+    }
+
+    fun testWebDavConnection(config: com.chronoday.app.data.sync.WebDavConfig) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isWebDavTesting = true, webDavError = null, statusMessage = null) }
+            val result = container.webDavSyncClient.testConnection(config)
+            result.fold(
+                onSuccess = { msg ->
+                    _uiState.update {
+                        it.copy(isWebDavTesting = false, webDavError = null, statusMessage = msg)
+                    }
+                },
+                onFailure = { err ->
+                    val errMsg = err.message ?: "WebDAV 连接失败"
+                    _uiState.update {
+                        it.copy(isWebDavTesting = false, webDavError = errMsg)
                     }
                 }
             )
