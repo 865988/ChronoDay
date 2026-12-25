@@ -22,7 +22,7 @@ interface QWeatherApi {
     suspend fun getWeatherHourlyV1(
         @Url url: String,
         @Header("X-QW-Api-Key") apiKey: String,
-        @Query("hours") hours: Int = 72,
+        @Query("hours") hours: Int = 24,
         @Query("localTime") localTime: Boolean = true,
         @Query("lang") lang: String = "zh"
     ): QWeatherHourlyV1Response

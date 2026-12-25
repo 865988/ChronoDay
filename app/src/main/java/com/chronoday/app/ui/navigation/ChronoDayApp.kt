@@ -79,7 +79,6 @@ import com.chronoday.app.ui.notes.NotesViewModel
 import com.chronoday.app.ui.settings.SettingsScreen
 import com.chronoday.app.ui.settings.SettingsViewModel
 import com.chronoday.app.ui.weather.AstronomyDetailScreen
-import com.chronoday.app.ui.weather.HourlyForecastDetailScreen
 import com.chronoday.app.ui.weather.WeatherScreen
 import com.chronoday.app.ui.weather.WeatherTimeMachineScreen
 import com.chronoday.app.ui.weather.WeatherViewModel
@@ -98,16 +97,13 @@ enum class MainTab(
 
 private const val ROUTE_MAIN_SHELL = "main_shell"
 private const val ROUTE_SETTINGS = "settings"
-private const val ROUTE_HOURLY_FORECAST = "hourly_forecast"
 private const val ROUTE_ASTRONOMY_DETAIL = "astronomy_detail"
 private const val ROUTE_TIME_MACHINE = "time_machine"
 
 private val EmphasizedDecelerate = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1.0f)
-private val EmphasizedAccelerate = CubicBezierEasing(0.3f, 0.0f, 0.8f, 0.15f)
 
 private fun isSecondaryRoute(route: String?): Boolean =
     route == ROUTE_SETTINGS ||
-        route == ROUTE_HOURLY_FORECAST ||
         route == ROUTE_ASTRONOMY_DETAIL ||
         route == ROUTE_TIME_MACHINE
 
@@ -171,9 +167,6 @@ fun ChronoDayApp(
             modifier = Modifier.fillMaxSize(),
             enterTransition = {
                 when {
-                    targetState.destination.route == ROUTE_HOURLY_FORECAST -> {
-                        fadeIn(tween(200, easing = EmphasizedDecelerate))
-                    }
                     isSecondaryRoute(targetState.destination.route) -> {
                         slideInHorizontally(tween(280, easing = EmphasizedDecelerate)) { it }
                     }
@@ -182,9 +175,6 @@ fun ChronoDayApp(
             },
             exitTransition = {
                 when {
-                    targetState.destination.route == ROUTE_HOURLY_FORECAST -> {
-                        fadeOut(tween(150, easing = EmphasizedAccelerate))
-                    }
                     isSecondaryRoute(targetState.destination.route) -> {
                         // 主页原地保持不动（0% 位移），仅微微压暗以凸显层级，避免地名等左侧内容被挤到边缘
                         fadeOut(tween(280, easing = EmphasizedDecelerate), targetAlpha = 0.88f)
@@ -194,9 +184,6 @@ fun ChronoDayApp(
             },
             popEnterTransition = {
                 when {
-                    initialState.destination.route == ROUTE_HOURLY_FORECAST -> {
-                        fadeIn(tween(220, easing = EmphasizedDecelerate))
-                    }
                     isSecondaryRoute(initialState.destination.route) -> {
                         fadeIn(tween(260, easing = EmphasizedDecelerate), initialAlpha = 0.88f)
                     }
@@ -205,9 +192,6 @@ fun ChronoDayApp(
             },
             popExitTransition = {
                 when {
-                    initialState.destination.route == ROUTE_HOURLY_FORECAST -> {
-                        fadeOut(tween(150, easing = EmphasizedAccelerate))
-                    }
                     isSecondaryRoute(initialState.destination.route) -> {
                         slideOutHorizontally(tween(260, easing = EmphasizedDecelerate)) { it }
                     }
@@ -247,7 +231,6 @@ fun ChronoDayApp(
                                 MainTab.WEATHER.route -> WeatherScreen(
                                     viewModel = weatherViewModel,
                                     onOpenSettings = { navController.navigate(ROUTE_SETTINGS) },
-                                    onOpenHourlyForecast = { navController.navigate(ROUTE_HOURLY_FORECAST) },
                                     onOpenAstronomyDetail = { navController.navigate(ROUTE_ASTRONOMY_DETAIL) },
                                     onOpenTimeMachine = { navController.navigate(ROUTE_TIME_MACHINE) }
                                 )
@@ -321,7 +304,6 @@ fun ChronoDayApp(
                                 else -> WeatherScreen(
                                     viewModel = weatherViewModel,
                                     onOpenSettings = { navController.navigate(ROUTE_SETTINGS) },
-                                    onOpenHourlyForecast = { navController.navigate(ROUTE_HOURLY_FORECAST) },
                                     onOpenAstronomyDetail = { navController.navigate(ROUTE_ASTRONOMY_DETAIL) },
                                     onOpenTimeMachine = { navController.navigate(ROUTE_TIME_MACHINE) }
                                 )
@@ -348,13 +330,6 @@ fun ChronoDayApp(
                 )
                 SettingsScreen(
                     viewModel = settingsViewModel,
-                    onBack = { navController.popBackStack() }
-                )
-            }
-
-            composable(ROUTE_HOURLY_FORECAST) {
-                HourlyForecastDetailScreen(
-                    viewModel = weatherViewModel,
                     onBack = { navController.popBackStack() }
                 )
             }

@@ -111,7 +111,7 @@ class QWeatherDataSource(
         val hourlyDeferred = async {
             if (!needHourly) null
             else runCatching {
-                api.getWeatherHourlyV1("$baseUrl/weather/v1/hourly/$latStr/$lonStr", apiKey, hours = 72)
+                api.getWeatherHourlyV1("$baseUrl/weather/v1/hourly/$latStr/$lonStr", apiKey, hours = 24)
             }.getOrNull()
         }
         val dailyDeferred = async {
@@ -179,7 +179,7 @@ class QWeatherDataSource(
         val alertV1 = alertV1Deferred.await()
 
         val resolvedHourly = if (needHourly && fetchedHourlyList.isNotEmpty()) {
-            fetchedHourlyList.take(72).map { item ->
+            fetchedHourlyList.take(24).map { item ->
                 val localIso = normalizeLocalIso(item.forecastTime) ?: item.forecastTime
                 val cond = mapQWeatherIcon(item.condition?.code.orEmpty())
                 HourlyWeather(
