@@ -88,6 +88,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -106,9 +107,13 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -253,21 +258,31 @@ fun WeatherScreen(
         )
         var lastCitiesSize by remember { mutableStateOf(state.cities.size) }
 
-        // ViewModel 选中城市变化 -> 同步到 Pager（仅当目标城市已存在于列表中时同步，避免新城市尚未入列时被误判为 0 回跳首页）
+        // ViewModel 选中城市变化 -> 同步到 Pager（仅当非手动滑动中且目标不同步时执行，避免与手势互相抢占）
         LaunchedEffect(rawSelectedIndex, state.cities.size) {
             val sizeChanged = lastCitiesSize != state.cities.size
             lastCitiesSize = state.cities.size
             if (state.cities.isNotEmpty() && rawSelectedIndex in state.cities.indices) {
                 val target = rawSelectedIndex
-                val needsSync = pagerState.currentPage != target || pagerState.currentPageOffsetFraction != 0f
-                if (needsSync) {
+                if (pagerState.currentPage != target || kotlin.math.abs(pagerState.currentPageOffsetFraction) > 0.001f) {
                     if (sizeChanged || kotlin.math.abs(pagerState.currentPage - target) > 1) {
                         pagerState.scrollToPage(target)
-                    } else {
+                    } else if (!pagerState.isScrollInProgress) {
                         pagerState.animateScrollToPage(target)
                     }
                 }
             }
+        }
+
+        // 兜底防卡半页：手势/滚动结束后若因嵌套滚动或重绘残留非零偏移，自动吸附回当前页
+        LaunchedEffect(pagerState) {
+            androidx.compose.runtime.snapshotFlow { pagerState.isScrollInProgress }
+                .distinctUntilChanged()
+                .collect { scrolling ->
+                    if (!scrolling && kotlin.math.abs(pagerState.currentPageOffsetFraction) > 0.001f) {
+                        pagerState.animateScrollToPage(pagerState.currentPage)
+                    }
+                }
         }
 
         val latestCities by androidx.compose.runtime.rememberUpdatedState(state.cities)
@@ -288,70 +303,13 @@ fun WeatherScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            // 顶部城市切换 Chips（实时跟随 Pager 滑动偏移渐亮/渐暗，并随 targetPage 同步居中滚动）
+            // 顶部城市切换 Chips 独立作用域：仅 Chips 跟随滑动偏移渐变，避免整页 HorizontalPager 逐帧重组
             if (state.cities.size > 1) {
-                val chipRowState = androidx.compose.foundation.lazy.rememberLazyListState()
-                val targetChipIndex = pagerState.targetPage.coerceIn(0, state.cities.lastIndex)
-                LaunchedEffect(targetChipIndex, state.cities.size) {
-                    if (targetChipIndex in state.cities.indices) {
-                        val layoutInfo = chipRowState.layoutInfo
-                        val viewportWidth = layoutInfo.viewportEndOffset - layoutInfo.viewportStartOffset
-                        val visibleItem = layoutInfo.visibleItemsInfo.firstOrNull { it.index == targetChipIndex }
-                        val itemWidth = visibleItem?.size ?: 160
-                        // 尽量将目标城市居中滚入视野，避免被屏幕左右边缘遮挡
-                        val centerOffset = -((viewportWidth - itemWidth) / 2).coerceAtLeast(0)
-                        chipRowState.animateScrollToItem(
-                            index = targetChipIndex,
-                            scrollOffset = centerOffset
-                        )
-                    }
-                }
-                val exactPage = pagerState.currentPage + pagerState.currentPageOffsetFraction
-                val selectedContainer = MaterialTheme.colorScheme.secondaryContainer
-                val selectedContent = MaterialTheme.colorScheme.onSecondaryContainer
-                val unselectedContent = MaterialTheme.colorScheme.onSurfaceVariant
-                val unselectedBorder = MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)
-
-                LazyRow(
-                    state = chipRowState,
-                    modifier = Modifier.fillMaxWidth(),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    items(state.cities.size, key = { state.cities[it].id }) { index ->
-                        val city = state.cities[index]
-                        val fraction = (1f - kotlin.math.abs(exactPage - index)).coerceIn(0f, 1f)
-                        val containerColor = androidx.compose.ui.graphics.lerp(Color.Transparent, selectedContainer, fraction)
-                        val contentColor = androidx.compose.ui.graphics.lerp(unselectedContent, selectedContent, fraction)
-                        val borderColor = androidx.compose.ui.graphics.lerp(unselectedBorder, Color.Transparent, fraction)
-
-                        FilterChip(
-                            selected = fraction >= 0.5f,
-                            onClick = { viewModel.selectCity(city) },
-                            colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(
-                                containerColor = containerColor,
-                                selectedContainerColor = containerColor,
-                                labelColor = contentColor,
-                                selectedLabelColor = contentColor,
-                                iconColor = contentColor,
-                                selectedLeadingIconColor = contentColor
-                            ),
-                            border = BorderStroke(1.dp, borderColor),
-                            leadingIcon = if (city.isCurrentLocation) {
-                                {
-                                    Icon(
-                                        imageVector = Icons.Rounded.LocationOn,
-                                        contentDescription = "当前定位",
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                            } else null,
-                            label = {
-                                Text(city.name)
-                            }
-                        )
-                    }
-                }
+                CitySwitcherBar(
+                    cities = state.cities,
+                    pagerState = pagerState,
+                    onSelectCity = { city -> viewModel.selectCity(city) }
+                )
             }
 
             PullToRefreshBox(
@@ -362,11 +320,15 @@ fun WeatherScreen(
                 androidx.compose.foundation.pager.HorizontalPager(
                     state = pagerState,
                     key = { page -> state.cities.getOrNull(page)?.id ?: page },
+                    beyondViewportPageCount = 1,
                     modifier = Modifier.fillMaxSize()
                 ) { page ->
                     val pageCity = state.cities.getOrNull(page)
                     val weather = pageCity?.let { state.weatherByCityId[it.id] }
                         ?: if (pageCity?.id == state.selectedCity?.id) state.weather else null
+                    val isPageSettledActive by remember(pagerState, page) {
+                        derivedStateOf { pagerState.settledPage == page && !pagerState.isScrollInProgress }
+                    }
 
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
@@ -537,7 +499,7 @@ fun WeatherScreen(
                                 WeatherHeroCard(
                                     weather = weather,
                                     unit = state.temperatureUnit,
-                                    animationEnabled = state.weatherAnimationEnabled && isTabActive,
+                                    animationEnabled = state.weatherAnimationEnabled && isTabActive && isPageSettledActive,
                                     locationDetail = pageCity?.locationDetail.orEmpty()
                                 )
                             }
@@ -687,6 +649,79 @@ fun WeatherScreen(
             viewModel = viewModel,
             onDismiss = { showCitySheet = false }
         )
+    }
+}
+
+@Composable
+private fun CitySwitcherBar(
+    cities: List<City>,
+    pagerState: androidx.compose.foundation.pager.PagerState,
+    onSelectCity: (City) -> Unit
+) {
+    val chipRowState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val targetChipIndex by remember(pagerState, cities.size) {
+        derivedStateOf { pagerState.targetPage.coerceIn(0, (cities.size - 1).coerceAtLeast(0)) }
+    }
+    LaunchedEffect(targetChipIndex, cities.size) {
+        if (targetChipIndex in cities.indices) {
+            val layoutInfo = chipRowState.layoutInfo
+            val viewportWidth = layoutInfo.viewportEndOffset - layoutInfo.viewportStartOffset
+            val visibleItem = layoutInfo.visibleItemsInfo.firstOrNull { it.index == targetChipIndex }
+            val itemWidth = visibleItem?.size ?: 160
+            // 尽量将目标城市居中滚入视野，避免被屏幕左右边缘遮挡
+            val centerOffset = -((viewportWidth - itemWidth) / 2).coerceAtLeast(0)
+            chipRowState.animateScrollToItem(
+                index = targetChipIndex,
+                scrollOffset = centerOffset
+            )
+        }
+    }
+
+    val exactPage = pagerState.currentPage + pagerState.currentPageOffsetFraction
+    val selectedContainer = MaterialTheme.colorScheme.secondaryContainer
+    val selectedContent = MaterialTheme.colorScheme.onSecondaryContainer
+    val unselectedContent = MaterialTheme.colorScheme.onSurfaceVariant
+    val unselectedBorder = MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)
+
+    LazyRow(
+        state = chipRowState,
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        items(cities.size, key = { cities[it].id }) { index ->
+            val city = cities[index]
+            val fraction = (1f - kotlin.math.abs(exactPage - index)).coerceIn(0f, 1f)
+            val containerColor = androidx.compose.ui.graphics.lerp(Color.Transparent, selectedContainer, fraction)
+            val contentColor = androidx.compose.ui.graphics.lerp(unselectedContent, selectedContent, fraction)
+            val borderColor = androidx.compose.ui.graphics.lerp(unselectedBorder, Color.Transparent, fraction)
+
+            FilterChip(
+                selected = fraction >= 0.5f,
+                onClick = { onSelectCity(city) },
+                colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(
+                    containerColor = containerColor,
+                    selectedContainerColor = containerColor,
+                    labelColor = contentColor,
+                    selectedLabelColor = contentColor,
+                    iconColor = contentColor,
+                    selectedLeadingIconColor = contentColor
+                ),
+                border = BorderStroke(1.dp, borderColor),
+                leadingIcon = if (city.isCurrentLocation) {
+                    {
+                        Icon(
+                            imageVector = Icons.Rounded.LocationOn,
+                            contentDescription = "当前定位",
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                } else null,
+                label = {
+                    Text(city.name)
+                }
+            )
+        }
     }
 }
 
@@ -1188,6 +1223,20 @@ private fun HourlyForecastCard(
     val displayTemps = displayHourly.map { it.tempC }
     var selectedHourIndex by remember { mutableStateOf<Int?>(null) }
     val scrollState = rememberScrollState()
+    val consumeHorizontalNestedScroll = remember {
+        object : NestedScrollConnection {
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource
+            ): Offset = Offset(x = available.x, y = 0f)
+
+            override suspend fun onPostFling(
+                consumed: Velocity,
+                available: Velocity
+            ): Velocity = Velocity(x = available.x, y = 0f)
+        }
+    }
     val itemWidth = 62.dp
     val itemSpacing = 8.dp
     val totalContentWidth = itemWidth * displayHourly.size + itemSpacing * (displayHourly.size - 1).coerceAtLeast(0)
@@ -1206,10 +1255,11 @@ private fun HourlyForecastCard(
 
             Spacer(Modifier.height(10.dp))
 
-            // 24 小时温度趋势折线图与下方时间格同步横向拖动
+            // 24 小时温度趋势折线图与下方时间格同步横向拖动（滑到两端不再向外透传触发切换城市）
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .nestedScroll(consumeHorizontalNestedScroll)
                     .horizontalScroll(scrollState)
             ) {
                 Column(modifier = Modifier.width(totalContentWidth)) {
