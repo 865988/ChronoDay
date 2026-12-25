@@ -96,8 +96,18 @@ data class QWeatherDailyV1Item(
 data class QWeatherAstroV1(
     val sunrise: String? = null,
     val sunset: String? = null,
+    val astronomicalDawn: String? = null,
+    val nauticalDawn: String? = null,
+    val civilDawn: String? = null,
+    val astronomicalDusk: String? = null,
+    val nauticalDusk: String? = null,
+    val civilDusk: String? = null,
+    val solarNoon: String? = null,
+    val solarMidnight: String? = null,
     val moonrise: String? = null,
     val moonset: String? = null,
+    val moonTransit: String? = null,
+    val moonUnderfoot: String? = null,
     val moonPhase: String? = null
 )
 

@@ -586,12 +586,17 @@ private fun LightAndGoldenHourCard(
             if (diff > 0) diff else null
         } else null
     }
-    val solarNoon = remember(riseTime, setTime) {
-        if (riseTime != null && setTime != null) {
+    val solarNoon = remember(astronomy.solarNoon, riseTime, setTime) {
+        parseLocalTimeSafe(astronomy.solarNoon) ?: if (riseTime != null && setTime != null) {
             val midSec = (riseTime.toSecondOfDay() + setTime.toSecondOfDay()) / 2
             LocalTime.ofSecondOfDay(midSec.toLong().coerceIn(0L, 86399L))
         } else null
     }
+    val solarMidnightText = astronomy.solarMidnight?.takeIf { it.isNotBlank() }
+    val hasOfficialTwilight = !astronomy.civilDawn.isNullOrBlank() ||
+        !astronomy.nauticalDawn.isNullOrBlank() ||
+        !astronomy.astronomicalDawn.isNullOrBlank()
+    val hasMoonTransit = !astronomy.moonTransit.isNullOrBlank() || !astronomy.moonUnderfoot.isNullOrBlank()
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -609,7 +614,7 @@ private fun LightAndGoldenHourCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "光照与黄金时刻",
+                    text = "光照与晨昏时刻",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -676,12 +681,68 @@ private fun LightAndGoldenHourCard(
                 }
             }
 
+            // 官方太阳正午/子夜 & 月上中天/下中天双格（仅 v1 接口返回时展示）
+            if (solarMidnightText != null || hasMoonTransit) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (solarNoon != null && solarMidnightText != null) {
+                        PhotographySlotTile(
+                            title = "太阳正午 / 子夜",
+                            timeRange = "${solarNoon.format(fmt)} · $solarMidnightText",
+                            accent = Color(0xFFD97706),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    if (hasMoonTransit) {
+                        PhotographySlotTile(
+                            title = "月上 / 下中天",
+                            timeRange = "${astronomy.moonTransit ?: "--:--"} · ${astronomy.moonUnderfoot ?: "--:--"}",
+                            accent = Color(0xFF6366F1),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+
+            // 官方民用 / 航海 / 天文晨昏时刻
+            if (hasOfficialTwilight) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (!astronomy.civilDawn.isNullOrBlank() || !astronomy.civilDusk.isNullOrBlank()) {
+                        TwilightRow(
+                            label = "民用晨昏（天亮 / 天黑）",
+                            timeRange = "${astronomy.civilDawn ?: "--:--"} · ${astronomy.civilDusk ?: "--:--"}"
+                        )
+                    }
+                    if (!astronomy.nauticalDawn.isNullOrBlank() || !astronomy.nauticalDusk.isNullOrBlank()) {
+                        TwilightRow(
+                            label = "航海晨昏（地平线可见）",
+                            timeRange = "${astronomy.nauticalDawn ?: "--:--"} · ${astronomy.nauticalDusk ?: "--:--"}"
+                        )
+                    }
+                    if (!astronomy.astronomicalDawn.isNullOrBlank() || !astronomy.astronomicalDusk.isNullOrBlank()) {
+                        TwilightRow(
+                            label = "天文晨昏（观星全暗）",
+                            timeRange = "${astronomy.astronomicalDawn ?: "--:--"} · ${astronomy.astronomicalDusk ?: "--:--"}"
+                        )
+                    }
+                }
+            }
+
             if (riseTime != null && setTime != null) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
-                val morningBlue = remember(riseTime) { "${riseTime.minusMinutes(30).format(fmt)} - ${riseTime.format(fmt)}" }
+                val civilDawnTime = remember(astronomy.civilDawn, riseTime) {
+                    parseLocalTimeSafe(astronomy.civilDawn) ?: riseTime.minusMinutes(30)
+                }
+                val civilDuskTime = remember(astronomy.civilDusk, setTime) {
+                    parseLocalTimeSafe(astronomy.civilDusk) ?: setTime.plusMinutes(30)
+                }
+                val morningBlue = remember(civilDawnTime, riseTime) { "${civilDawnTime.format(fmt)} - ${riseTime.format(fmt)}" }
                 val morningGold = remember(riseTime) { "${riseTime.format(fmt)} - ${riseTime.plusMinutes(40).format(fmt)}" }
                 val eveningGold = remember(setTime) { "${setTime.minusMinutes(40).format(fmt)} - ${setTime.format(fmt)}" }
-                val eveningBlue = remember(setTime) { "${setTime.format(fmt)} - ${setTime.plusMinutes(30).format(fmt)}" }
+                val eveningBlue = remember(setTime, civilDuskTime) { "${setTime.format(fmt)} - ${civilDuskTime.format(fmt)}" }
 
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(
@@ -720,6 +781,38 @@ private fun LightAndGoldenHourCard(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun TwilightRow(
+    label: String,
+    timeRange: String
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(10.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 7.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                text = timeRange,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
         }
     }
 }

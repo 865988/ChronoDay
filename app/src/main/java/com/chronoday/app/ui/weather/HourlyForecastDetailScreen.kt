@@ -555,15 +555,40 @@ internal fun HourlyWeatherDetailDialog(
                             )
                         }
                     }
-                    Column {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = formatTemperature(item.tempC, unit),
+                                style = MaterialTheme.typography.headlineMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            item.feelsLikeC?.let { feels ->
+                                Surface(
+                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                                    shape = RoundedCornerShape(50)
+                                ) {
+                                    Text(
+                                        text = "体感 ${formatTemperature(feels, unit)}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                        }
+                        val condBase = item.conditionText.ifBlank { if (isDay) "晴朗" else "晴夜" }
+                        val condLine = if (!item.precipType.isNullOrBlank() && !condBase.contains(item.precipType)) {
+                            "$condBase · ${item.precipType}"
+                        } else {
+                            condBase
+                        }
                         Text(
-                            text = formatTemperature(item.tempC, unit),
-                            style = MaterialTheme.typography.headlineMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = item.conditionText.ifBlank { if (isDay) "晴朗" else "晴夜" },
+                            text = condLine,
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

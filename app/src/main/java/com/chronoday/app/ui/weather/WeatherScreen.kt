@@ -1496,8 +1496,17 @@ private fun DailyForecastCard(
             day.textNight?.takeIf { it.isNotBlank() }?.let { add("夜间天气" to it) }
             if (dayWind.isNotBlank()) add("白天风力" to dayWind)
             if (nightWind.isNotBlank()) add("夜间风力" to nightWind)
+            val probText = when {
+                day.precipProbDay != null && day.precipProbNight != null -> "白天 ${day.precipProbDay}% · 夜间 ${day.precipProbNight}%"
+                day.precipProbability != null -> "${day.precipProbability}%"
+                else -> null
+            }
+            probText?.let { add("降水概率" to it) }
+            day.windGustMaxKmh?.takeIf { it > 0.0 }?.let {
+                add("最大阵风" to "${kotlin.math.round(it).toInt()} km/h")
+            }
             day.humidityPercent?.let { add("相对湿度" to "$it%") }
-            day.precipMm?.let { add("降水量" to "${it} mm") }
+            day.precipMm?.let { add("降水量" to "${String.format(java.util.Locale.US, "%.1f", it)} mm") }
             day.uvIndexMax?.let { add("紫外线" to "${it.toInt()} 级") }
             day.pressureHpa?.let { add("气压" to "${it.toInt()} hPa") }
             day.visibilityKm?.let { add("能见度" to "${it.toInt()} km") }
@@ -1518,7 +1527,23 @@ private fun DailyForecastCard(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(day.dateIso, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(day.dateIso, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        day.tempAvgC?.let { avg ->
+                            Surface(
+                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                                shape = RoundedCornerShape(50)
+                            ) {
+                                Text(
+                                    text = "日均 ${formatTemperature(avg, unit, withUnit = true)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                    }
                     Text(
                         text = "${formatTemperature(day.tempMinC, unit)} ~ ${formatTemperature(day.tempMaxC, unit)}",
                         style = MaterialTheme.typography.titleMedium,
@@ -2092,6 +2117,14 @@ private fun CelestialOrbitCanvas(
     }
 }
 
+private data class MetricTileSpec(
+    val icon: ImageVector,
+    val iconTint: Color,
+    val label: String,
+    val value: String,
+    val subtitle: String? = null
+)
+
 @Composable
 private fun WeatherMetricsGrid(
     weather: WeatherBundle,
@@ -2099,30 +2132,55 @@ private fun WeatherMetricsGrid(
 ) {
     val c = weather.current
     val tiles = buildList {
-        // 第 1 行：相对湿度、当前降水、体感温度
-        add(Triple(Icons.Rounded.WaterDrop to Color(0xFF0284C7), "相对湿度", "${c.humidityPercent}%"))
-        c.precipMm?.let {
-            add(Triple(Icons.Rounded.Umbrella to Color(0xFF0EA5E9), "当前降水", "$it mm"))
+        // 第 1 行：相对湿度、当前降水（副行带降水类型与强度）、体感温度
+        add(MetricTileSpec(Icons.Rounded.WaterDrop, Color(0xFF0284C7), "相对湿度", "${c.humidityPercent}%"))
+        c.precipMm?.let { mm ->
+            val intensity = c.precipIntensityMmH?.takeIf { it > 0.0 }
+            val precipSub = when {
+                c.precipType != null && intensity != null ->
+                    "${c.precipType} · ${String.format(java.util.Locale.US, "%.1f", intensity)} mm/h"
+                c.precipType != null -> c.precipType
+                intensity != null -> "${String.format(java.util.Locale.US, "%.1f", intensity)} mm/h"
+                else -> null
+            }
+            add(
+                MetricTileSpec(
+                    icon = Icons.Rounded.Umbrella,
+                    iconTint = Color(0xFF0EA5E9),
+                    label = "当前降水",
+                    value = "${String.format(java.util.Locale.US, "%.1f", mm)} mm",
+                    subtitle = precipSub
+                )
+            )
         }
-        add(Triple(Icons.Rounded.Thermostat to Color(0xFFEA580C), "体感温度", formatTemperature(c.feelsLikeC, unit, withUnit = true)))
+        add(MetricTileSpec(Icons.Rounded.Thermostat, Color(0xFFEA580C), "体感温度", formatTemperature(c.feelsLikeC, unit, withUnit = true)))
 
-        // 第 2 行：风向风力、紫外线、能见度
+        // 第 2 行：风向风力（副行带阵风）、紫外线、能见度
         val windVal = if (c.windScale.isNotBlank()) "${c.windScale}级" else "${c.windSpeedKmh.toInt()}km/h"
-        add(Triple(Icons.Rounded.Air to Color(0xFF0D9488), c.windDir.ifBlank { "风力" }, windVal))
-        add(Triple(Icons.Rounded.WbSunny to Color(0xFFF59E0B), "紫外线", c.uvIndex?.let { "${it.toInt()} 级" } ?: "--"))
+        val gustSub = c.windGustKmh?.takeIf { it > 0.0 }?.let { "阵风 ${kotlin.math.round(it).toInt()} km/h" }
+        add(
+            MetricTileSpec(
+                icon = Icons.Rounded.Air,
+                iconTint = Color(0xFF0D9488),
+                label = c.windDir.ifBlank { "风力" },
+                value = windVal,
+                subtitle = gustSub
+            )
+        )
+        add(MetricTileSpec(Icons.Rounded.WbSunny, Color(0xFFF59E0B), "紫外线", c.uvIndex?.let { "${it.toInt()} 级" } ?: "--"))
         c.visibilityKm?.let {
-            add(Triple(Icons.Rounded.Visibility to Color(0xFF2563EB), "能见度", "${it.toInt()} km"))
+            add(MetricTileSpec(Icons.Rounded.Visibility, Color(0xFF2563EB), "能见度", "${it.toInt()} km"))
         }
 
         // 第 3 行：云量、大气压强、露点温度
         c.cloudPercent?.let {
-            add(Triple(Icons.Rounded.Cloud to Color(0xFF64748B), "云量", "$it%"))
+            add(MetricTileSpec(Icons.Rounded.Cloud, Color(0xFF64748B), "云量", "$it%"))
         }
         c.pressureHpa?.let {
-            add(Triple(Icons.Rounded.Compress to Color(0xFF7C3AED), "气压", "${it.toInt()}hPa"))
+            add(MetricTileSpec(Icons.Rounded.Compress, Color(0xFF7C3AED), "气压", "${it.toInt()}hPa"))
         }
         c.dewPointC?.let {
-            add(Triple(Icons.Rounded.WaterDrop to Color(0xFF06B6D4), "露点", formatTemperature(it, unit, withUnit = true)))
+            add(MetricTileSpec(Icons.Rounded.WaterDrop, Color(0xFF06B6D4), "露点", formatTemperature(it, unit, withUnit = true)))
         }
     }
 
@@ -2142,13 +2200,14 @@ private fun WeatherMetricsGrid(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    rowItems.forEach { (iconPair, label, value) ->
+                    rowItems.forEach { spec ->
                         MetricTile(
                             modifier = Modifier.weight(1f),
-                            icon = iconPair.first,
-                            iconTint = iconPair.second,
-                            label = label,
-                            value = value
+                            icon = spec.icon,
+                            iconTint = spec.iconTint,
+                            label = spec.label,
+                            value = spec.value,
+                            subtitle = spec.subtitle
                         )
                     }
                     repeat(3 - rowItems.size) {
@@ -2166,7 +2225,8 @@ private fun MetricTile(
     icon: ImageVector,
     iconTint: Color,
     label: String,
-    value: String
+    value: String,
+    subtitle: String? = null
 ) {
     Surface(
         modifier = modifier,
@@ -2211,6 +2271,17 @@ private fun MetricTile(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+            if (!subtitle.isNullOrBlank()) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontSize = 10.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }

@@ -186,13 +186,15 @@ class QWeatherDataSource(
                     timeIso = localIso,
                     displayHour = extractHour(localIso),
                     tempC = item.temperature?.value ?: 0.0,
+                    feelsLikeC = item.feelsLike?.value,
                     condition = cond,
                     conditionText = item.condition?.text.orEmpty().ifBlank { cond.displayName },
                     precipProbability = toPercent(item.precipitation?.probability),
                     windDir = mapCompassToChinese(item.wind?.direction?.compass),
                     windScale = item.wind?.scale?.toString().orEmpty(),
                     humidityPercent = toPercent(item.humidity),
-                    precipMm = item.precipitation?.amount?.value
+                    precipMm = item.precipitation?.amount?.value,
+                    precipType = mapPrecipTypeToChinese(item.precipitation?.type)
                 )
             }
         } else {
@@ -210,18 +212,40 @@ class QWeatherDataSource(
                 } else {
                     null
                 }
+                val probDay = toPercent(item.daytime?.precipitation?.probability)
+                val probNight = toPercent(item.nighttime?.precipitation?.probability)
+                val gustCandidates = listOfNotNull(
+                    item.daytime?.windGustMax?.let { toWindSpeedKmh(it) },
+                    item.nighttime?.windGustMax?.let { toWindSpeedKmh(it) }
+                )
+                val maxGust = gustCandidates.maxOrNull()?.takeIf { it > 0.0 }
                 DailyWeather(
                     dateIso = extractLocalDate(dateAnchor),
                     tempMaxC = item.temperatureMax?.value ?: item.daytime?.temperatureMax?.value ?: 0.0,
                     tempMinC = item.temperatureMin?.value ?: item.nighttime?.temperatureMin?.value ?: 0.0,
+                    tempAvgC = item.temperatureAvg?.value,
                     condition = dayCond,
                     conditionText = item.daytime?.condition?.text.orEmpty().ifBlank { dayCond.displayName },
+                    precipProbability = listOfNotNull(probDay, probNight).maxOrNull(),
+                    precipProbDay = probDay,
+                    precipProbNight = probNight,
+                    windGustMaxKmh = maxGust,
                     uvIndexMax = item.uvIndexMax,
                     sunrise = extractHourMinute(normalizeLocalIso(item.astro?.sunrise)),
                     sunset = extractHourMinute(normalizeLocalIso(item.astro?.sunset)),
                     moonrise = extractHourMinute(normalizeLocalIso(item.astro?.moonrise)),
                     moonset = extractHourMinute(normalizeLocalIso(item.astro?.moonset)),
                     moonPhase = mapMoonPhaseV1ToChinese(item.astro?.moonPhase),
+                    solarNoon = extractHourMinute(normalizeLocalIso(item.astro?.solarNoon)),
+                    solarMidnight = extractHourMinute(normalizeLocalIso(item.astro?.solarMidnight)),
+                    civilDawn = extractHourMinute(normalizeLocalIso(item.astro?.civilDawn)),
+                    civilDusk = extractHourMinute(normalizeLocalIso(item.astro?.civilDusk)),
+                    nauticalDawn = extractHourMinute(normalizeLocalIso(item.astro?.nauticalDawn)),
+                    nauticalDusk = extractHourMinute(normalizeLocalIso(item.astro?.nauticalDusk)),
+                    astronomicalDawn = extractHourMinute(normalizeLocalIso(item.astro?.astronomicalDawn)),
+                    astronomicalDusk = extractHourMinute(normalizeLocalIso(item.astro?.astronomicalDusk)),
+                    moonTransit = extractHourMinute(normalizeLocalIso(item.astro?.moonTransit)),
+                    moonUnderfoot = extractHourMinute(normalizeLocalIso(item.astro?.moonUnderfoot)),
                     windDirDay = mapCompassToChinese(item.daytime?.wind?.direction?.compass).takeIf { it.isNotBlank() },
                     windScaleDay = item.daytime?.wind?.scale?.toString(),
                     textNight = item.nighttime?.condition?.text?.takeIf { it.isNotBlank() },
@@ -314,7 +338,17 @@ class QWeatherDataSource(
                 ?: extractHourMinute(moonResp?.moonset),
             moonPhase = firstDaily?.moonPhase?.takeIf { it.isNotBlank() }
                 ?: cachedAstronomy?.moonPhase?.takeIf { it.isNotBlank() }
-                ?: moonResp?.moonPhase?.firstOrNull()?.name?.takeIf { it.isNotBlank() }
+                ?: moonResp?.moonPhase?.firstOrNull()?.name?.takeIf { it.isNotBlank() },
+            solarNoon = firstDaily?.solarNoon ?: cachedAstronomy?.solarNoon,
+            solarMidnight = firstDaily?.solarMidnight ?: cachedAstronomy?.solarMidnight,
+            civilDawn = firstDaily?.civilDawn ?: cachedAstronomy?.civilDawn,
+            civilDusk = firstDaily?.civilDusk ?: cachedAstronomy?.civilDusk,
+            nauticalDawn = firstDaily?.nauticalDawn ?: cachedAstronomy?.nauticalDawn,
+            nauticalDusk = firstDaily?.nauticalDusk ?: cachedAstronomy?.nauticalDusk,
+            astronomicalDawn = firstDaily?.astronomicalDawn ?: cachedAstronomy?.astronomicalDawn,
+            astronomicalDusk = firstDaily?.astronomicalDusk ?: cachedAstronomy?.astronomicalDusk,
+            moonTransit = firstDaily?.moonTransit ?: cachedAstronomy?.moonTransit,
+            moonUnderfoot = firstDaily?.moonUnderfoot ?: cachedAstronomy?.moonUnderfoot
         ).takeIf { !it.sunrise.isNullOrBlank() || !it.sunset.isNullOrBlank() || !it.moonPhase.isNullOrBlank() }
 
         val resolvedLifeIndices = cachedIndices ?: fetchedIndicesList.map {
@@ -365,10 +399,13 @@ class QWeatherDataSource(
                 windSpeedKmh = toWindSpeedKmh(fetchedNow.wind?.speed),
                 windDir = mapCompassToChinese(fetchedNow.wind?.direction?.compass),
                 windScale = fetchedNow.wind?.scale?.toString().orEmpty(),
+                windGustKmh = fetchedNow.windGust?.let { toWindSpeedKmh(it) }?.takeIf { it > 0.0 },
                 uvIndex = fetchedNow.uvIndex ?: firstDaily?.uvIndexMax,
                 visibilityKm = toVisibilityKm(fetchedNow.visibility),
                 pressureHpa = fetchedNow.pressure?.value,
                 precipMm = fetchedNow.precipitation?.amount?.value,
+                precipIntensityMmH = fetchedNow.precipitation?.intensity?.value,
+                precipType = mapPrecipTypeToChinese(fetchedNow.precipitation?.type),
                 cloudPercent = toPercent(fetchedNow.cloudCover),
                 dewPointC = fetchedNow.dewPoint?.value,
                 isDay = resolveIsDay(astronomy?.sunrise, astronomy?.sunset, code)
@@ -622,6 +659,15 @@ class QWeatherDataSource(
             "vrb" -> "旋转风"
             "none", "", null -> ""
             else -> compass
+        }
+
+        private fun mapPrecipTypeToChinese(type: String?): String? = when (type?.trim()?.lowercase(Locale.US)) {
+            "rain" -> "雨"
+            "snow" -> "雪"
+            "ice" -> "冻雨"
+            "mixed" -> "雨夹雪"
+            "none", "unknown", "", null -> null
+            else -> null
         }
 
         private fun mapMoonPhaseV1ToChinese(phase: String?): String? = when (phase?.trim()?.lowercase(Locale.US)) {
