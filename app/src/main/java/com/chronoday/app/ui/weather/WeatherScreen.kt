@@ -102,10 +102,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.chronoday.app.data.repository.CityRepository
 import com.chronoday.app.domain.model.AirQuality
@@ -969,17 +972,28 @@ private fun MinutelyPrecipCard(minutely: MinutelyPrecip) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                if (recent5MinPrecip > 0.0) {
+                if (minutely.points.isNotEmpty()) {
+                    val isWet = recent5MinPrecip > 0.0
+                    val badgeBg = if (isWet) {
+                        Color(0xFF0284C7).copy(alpha = 0.14f)
+                    } else {
+                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
+                    }
+                    val badgeFg = if (isWet) {
+                        Color(0xFF0284C7)
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    }
                     Spacer(Modifier.width(8.dp))
                     Surface(
-                        color = Color(0xFF0284C7).copy(alpha = 0.12f),
+                        color = badgeBg,
                         shape = RoundedCornerShape(10.dp)
                     ) {
                         Text(
-                            text = "近5分钟 ${String.format(java.util.Locale.US, "%.2f", recent5MinPrecip)} mm",
+                            text = "${String.format(java.util.Locale.US, "%.2f", recent5MinPrecip)} mm",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
-                            color = Color(0xFF0284C7),
+                            color = badgeFg,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                         )
                     }
@@ -1186,15 +1200,16 @@ private fun HourlyForecastCard(
                 }
             }
 
-            // 5 小时温度趋势折线图（节点与下方 5 列对齐）
+            // 5 小时温度趋势折线图（节点与下方 5 列对齐，圆点上方显示温度数值）
             if (previewTemps.size >= 2) {
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(10.dp))
                 HourlyTempTrendCanvas(
                     temps = previewTemps,
+                    tempLabels = previewHourly.map { formatTemperature(it.tempC, unit) },
                     alignWithColumns = true,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(50.dp)
+                        .height(66.dp)
                 )
             }
 
@@ -1287,16 +1302,30 @@ private fun HourlyForecastCard(
 @Composable
 private fun HourlyTempTrendCanvas(
     temps: List<Double>,
+    tempLabels: List<String> = emptyList(),
     alignWithColumns: Boolean,
     modifier: Modifier = Modifier
 ) {
     val lineColor = MaterialTheme.colorScheme.primary
+    val labelTextColor = MaterialTheme.colorScheme.onSurface
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val textPaint = remember(labelTextColor, density) {
+        android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = labelTextColor.toArgb()
+            textSize = with(density) { 11.sp.toPx() }
+            textAlign = android.graphics.Paint.Align.CENTER
+            isFakeBoldText = true
+        }
+    }
     val minT = temps.minOrNull() ?: 0.0
     val maxT = temps.maxOrNull() ?: 1.0
     val spanT = (maxT - minT).coerceAtLeast(1.0)
 
     Canvas(modifier = modifier) {
         val count = temps.size
+        val topPad = if (tempLabels.isNotEmpty()) 20.dp.toPx() else 8f
+        val bottomPad = 8.dp.toPx()
+        val usableH = (size.height - topPad - bottomPad).coerceAtLeast(1f)
         val path = androidx.compose.ui.graphics.Path()
         val points = temps.mapIndexed { idx, temp ->
             val normY = ((temp - minT) / spanT).toFloat()
@@ -1307,7 +1336,7 @@ private fun HourlyTempTrendCanvas(
                 val usableW = (size.width - padX * 2f).coerceAtLeast(1f)
                 padX + idx * (usableW / (count - 1).coerceAtLeast(1))
             }
-            val y = size.height - 8f - normY * (size.height - 16f)
+            val y = topPad + (1f - normY) * usableH
             Offset(x, y)
         }
         points.forEachIndexed { idx, pt ->
@@ -1323,9 +1352,19 @@ private fun HourlyTempTrendCanvas(
             brush = Brush.horizontalGradient(listOf(Color(0xFF38BDF8), lineColor, Color(0xFFF59E0B))),
             style = Stroke(width = 5f, cap = StrokeCap.Round)
         )
-        points.forEach { pt ->
+        val labelOffsetY = 9.dp.toPx()
+        points.forEachIndexed { idx, pt ->
             drawCircle(color = Color.White, radius = 6f, center = pt)
             drawCircle(color = lineColor, radius = 3.5f, center = pt)
+            val label = tempLabels.getOrNull(idx)
+            if (!label.isNullOrBlank()) {
+                drawContext.canvas.nativeCanvas.drawText(
+                    label,
+                    pt.x,
+                    (pt.y - labelOffsetY).coerceAtLeast(textPaint.textSize),
+                    textPaint
+                )
+            }
         }
     }
 }

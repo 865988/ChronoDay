@@ -462,10 +462,12 @@ fun SettingsScreen(
                     OutlinedTextField(
                         value = displayKeyValue,
                         onValueChange = {
-                            apiKeyInput = it
-                            viewModel.clearQWeatherError()
+                            if (!isBusy) {
+                                apiKeyInput = it
+                                viewModel.clearQWeatherError()
+                            }
                         },
-                        enabled = !isLocked && !isBusy,
+                        enabled = !isLocked,
                         readOnly = isLocked,
                         isError = !isLocked && state.qweatherError != null,
                         label = { Text(if (isLocked) "和风天气 API Key（已锁定）" else "和风天气 API Key") },
@@ -477,10 +479,12 @@ fun SettingsScreen(
                     OutlinedTextField(
                         value = apiHostInput,
                         onValueChange = {
-                            apiHostInput = it
-                            viewModel.clearQWeatherError()
+                            if (!isBusy) {
+                                apiHostInput = it
+                                viewModel.clearQWeatherError()
+                            }
                         },
-                        enabled = !isLocked && !isBusy,
+                        enabled = !isLocked,
                         readOnly = isLocked,
                         isError = !isLocked && state.qweatherError != null,
                         label = { Text(if (isLocked) "API Host（已锁定）" else "API Host") },
@@ -510,8 +514,7 @@ fun SettingsScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         OutlinedButton(
-                            onClick = { viewModel.testQWeatherConnection(apiKeyInput, apiHostInput) },
-                            enabled = !isBusy,
+                            onClick = { if (!isBusy) viewModel.testQWeatherConnection(apiKeyInput, apiHostInput) },
                             modifier = Modifier.weight(1f)
                         ) {
                             if (state.isTestingConnection) {
@@ -523,16 +526,14 @@ fun SettingsScreen(
 
                         if (isLocked) {
                             Button(
-                                onClick = viewModel::unlockQWeatherEdit,
-                                enabled = !isBusy,
+                                onClick = { if (!isBusy) viewModel.unlockQWeatherEdit() },
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Text("修改配置")
                             }
                         } else {
                             Button(
-                                onClick = { viewModel.saveAndVerifyQWeatherConfig(apiKeyInput, apiHostInput) },
-                                enabled = !isBusy,
+                                onClick = { if (!isBusy) viewModel.saveAndVerifyQWeatherConfig(apiKeyInput, apiHostInput) },
                                 modifier = Modifier.weight(1f)
                             ) {
                                 if (state.isSavingQWeather) {
@@ -557,11 +558,12 @@ fun SettingsScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             TextButton(
-                                enabled = !isBusy,
                                 onClick = {
-                                    apiKeyInput = state.preferences.qweatherApiKey
-                                    apiHostInput = state.preferences.qweatherApiHost
-                                    viewModel.cancelQWeatherEdit()
+                                    if (!isBusy) {
+                                        apiKeyInput = state.preferences.qweatherApiKey
+                                        apiHostInput = state.preferences.qweatherApiHost
+                                        viewModel.cancelQWeatherEdit()
+                                    }
                                 }
                             ) {
                                 Text("取消修改")
@@ -721,7 +723,8 @@ fun SettingsScreen(
                         isLocked = state.isWebDavLocked,
                         isTesting = state.isWebDavTesting,
                         isSaving = state.isWebDavSaving,
-                        isSyncBusy = state.isWebDavBusy,
+                        isUploading = state.isWebDavUploading,
+                        isRestoring = state.isWebDavRestoring,
                         errorMessage = state.webDavError,
                         onClearError = viewModel::clearWebDavError,
                         onUnlockEdit = viewModel::unlockWebDavEdit,
@@ -794,7 +797,7 @@ fun SettingsScreen(
     if (state.showWebDavRestoreDialog) {
         WebDavRestoreDialog(
             backups = state.webDavBackups,
-            isBusy = state.isWebDavBusy,
+            isBusy = state.isWebDavRestoring,
             onRestore = viewModel::restoreFromWebDav,
             onDismiss = viewModel::dismissWebDavRestoreDialog
         )

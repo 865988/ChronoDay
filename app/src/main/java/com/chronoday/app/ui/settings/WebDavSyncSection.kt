@@ -56,7 +56,8 @@ fun WebDavSyncContent(
     isLocked: Boolean,
     isTesting: Boolean,
     isSaving: Boolean,
-    isSyncBusy: Boolean,
+    isUploading: Boolean,
+    isRestoring: Boolean,
     errorMessage: String?,
     onClearError: () -> Unit,
     onUnlockEdit: () -> Unit,
@@ -75,7 +76,7 @@ fun WebDavSyncContent(
     var includeApiKey by remember(savedConfig.includeApiKey) { mutableStateOf(savedConfig.includeApiKey) }
     var showPassword by remember { mutableStateOf(false) }
 
-    val anyBusy = isTesting || isSaving || isSyncBusy
+    val anyBusy = isTesting || isSaving || isUploading || isRestoring
 
     fun currentDraft(): WebDavConfig = savedConfig.copy(
         serverUrl = serverUrl.trim(),
@@ -100,11 +101,13 @@ fun WebDavSyncContent(
         ) {
             FilterChip(
                 selected = serverUrl.trim().equals(WebDavConfig.JIANGUOYUN_URL, ignoreCase = true),
-                enabled = !isLocked && !anyBusy,
+                enabled = !isLocked,
                 onClick = {
-                    serverUrl = WebDavConfig.JIANGUOYUN_URL
-                    if (remoteDir.isBlank()) remoteDir = WebDavConfig.DEFAULT_REMOTE_DIR
-                    onClearError()
+                    if (!anyBusy) {
+                        serverUrl = WebDavConfig.JIANGUOYUN_URL
+                        if (remoteDir.isBlank()) remoteDir = WebDavConfig.DEFAULT_REMOTE_DIR
+                        onClearError()
+                    }
                 },
                 label = { Text("坚果云预设") }
             )
@@ -118,10 +121,12 @@ fun WebDavSyncContent(
         OutlinedTextField(
             value = serverUrl,
             onValueChange = {
-                serverUrl = it
-                onClearError()
+                if (!anyBusy) {
+                    serverUrl = it
+                    onClearError()
+                }
             },
-            enabled = !isLocked && !anyBusy,
+            enabled = !isLocked,
             readOnly = isLocked,
             isError = !isLocked && errorMessage != null,
             label = { Text(if (isLocked) "WebDAV 服务器地址（已锁定）" else "WebDAV 服务器地址 (https://...)") },
@@ -133,10 +138,12 @@ fun WebDavSyncContent(
         OutlinedTextField(
             value = username,
             onValueChange = {
-                username = it
-                onClearError()
+                if (!anyBusy) {
+                    username = it
+                    onClearError()
+                }
             },
-            enabled = !isLocked && !anyBusy,
+            enabled = !isLocked,
             readOnly = isLocked,
             isError = !isLocked && errorMessage != null,
             label = { Text(if (isLocked) "账号 / 邮箱（已锁定）" else "账号 / 邮箱") },
@@ -148,10 +155,12 @@ fun WebDavSyncContent(
         OutlinedTextField(
             value = password,
             onValueChange = {
-                password = it
-                onClearError()
+                if (!anyBusy) {
+                    password = it
+                    onClearError()
+                }
             },
-            enabled = !isLocked && !anyBusy,
+            enabled = !isLocked,
             readOnly = isLocked,
             isError = !isLocked && errorMessage != null,
             label = { Text(if (isLocked) "应用专用密码（已锁定）" else "应用专用密码") },
@@ -172,10 +181,12 @@ fun WebDavSyncContent(
         OutlinedTextField(
             value = remoteDir,
             onValueChange = {
-                remoteDir = it
-                onClearError()
+                if (!anyBusy) {
+                    remoteDir = it
+                    onClearError()
+                }
             },
-            enabled = !isLocked && !anyBusy,
+            enabled = !isLocked,
             readOnly = isLocked,
             isError = !isLocked && errorMessage != null,
             label = { Text(if (isLocked) "云端目录名（已锁定）" else "云端目录名") },
@@ -205,8 +216,7 @@ fun WebDavSyncContent(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             OutlinedButton(
-                onClick = { onTestConnection(currentDraft()) },
-                enabled = !anyBusy,
+                onClick = { if (!anyBusy) onTestConnection(currentDraft()) },
                 modifier = Modifier.weight(1f)
             ) {
                 if (isTesting) {
@@ -218,16 +228,14 @@ fun WebDavSyncContent(
 
             if (isLocked) {
                 Button(
-                    onClick = onUnlockEdit,
-                    enabled = !anyBusy,
+                    onClick = { if (!anyBusy) onUnlockEdit() },
                     modifier = Modifier.weight(1f)
                 ) {
                     Text("修改配置")
                 }
             } else {
                 Button(
-                    onClick = { onSaveAndVerify(currentDraft()) },
-                    enabled = !anyBusy,
+                    onClick = { if (!anyBusy) onSaveAndVerify(currentDraft()) },
                     modifier = Modifier.weight(1f)
                 ) {
                     if (isSaving) {
@@ -252,13 +260,14 @@ fun WebDavSyncContent(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 TextButton(
-                    enabled = !anyBusy,
                     onClick = {
-                        serverUrl = savedConfig.serverUrl
-                        username = savedConfig.username
-                        password = savedConfig.password
-                        remoteDir = savedConfig.remoteDir
-                        onCancelEdit()
+                        if (!anyBusy) {
+                            serverUrl = savedConfig.serverUrl
+                            username = savedConfig.username
+                            password = savedConfig.password
+                            remoteDir = savedConfig.remoteDir
+                            onCancelEdit()
+                        }
                     }
                 ) {
                     Text("取消修改")
@@ -310,19 +319,18 @@ fun WebDavSyncContent(
             )
         }
 
-        // 第二行按钮：左边立即备份，右边云端恢复
+        // 第二行按钮：左边立即备份，右边云端恢复（各自独立转圈，互不干扰）
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Button(
-                onClick = { onUploadNow(currentDraft()) },
-                enabled = !anyBusy,
+                onClick = { if (!anyBusy) onUploadNow(currentDraft()) },
                 modifier = Modifier.weight(1f)
             ) {
-                if (isSyncBusy) {
+                if (isUploading) {
                     CircularProgressIndicator(
-                        modifier = Modifier.size(15.dp),
+                        modifier = Modifier.size(16.dp),
                         color = MaterialTheme.colorScheme.onPrimary,
                         strokeWidth = 2.dp
                     )
@@ -333,11 +341,14 @@ fun WebDavSyncContent(
                 Text("立即备份")
             }
             OutlinedButton(
-                onClick = { onFetchBackups(currentDraft()) },
-                enabled = !anyBusy,
+                onClick = { if (!anyBusy) onFetchBackups(currentDraft()) },
                 modifier = Modifier.weight(1f)
             ) {
-                Icon(Icons.Rounded.CloudDownload, contentDescription = null, modifier = Modifier.size(16.dp))
+                if (isRestoring) {
+                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                } else {
+                    Icon(Icons.Rounded.CloudDownload, contentDescription = null, modifier = Modifier.size(16.dp))
+                }
                 Spacer(Modifier.width(4.dp))
                 Text("云端恢复")
             }
