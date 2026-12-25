@@ -571,23 +571,27 @@ fun SettingsScreen(
                 }
             }
 
-            // 3. 早安天气播报与降温提醒
+            // 3. 早安天气播报与降温提醒（同步作息时间，纯静默无声无震动）
             item {
-                var showMorningTimePicker by remember { mutableStateOf(false) }
-                val morningTimeLabel = "%02d:%02d".format(
-                    state.preferences.morningWeatherHour,
-                    state.preferences.morningWeatherMinute
-                )
-                SettingsSectionCard(title = "早安天气播报与降温提醒") {
+                val sleepSchedule by com.chronoday.app.alarm.SleepScheduleStore
+                    .observe(context)
+                    .collectAsStateWithLifecycle(initialValue = com.chronoday.app.alarm.SleepScheduleStore.get(context))
+                val syncHint = if (sleepSchedule.enabled) {
+                    val wakeStr = "%02d:%02d".format(sleepSchedule.wakeHour, sleepSchedule.wakeMinute)
+                    "已同步作息起床时间 $wakeStr（${sleepSchedule.repeatMode.label}）· 静默显示，休息日不打扰"
+                } else {
+                    "未开启作息，默认每日 08:00 静默推送（在闹钟页开启「作息」后自动同步）"
+                }
+                SettingsSectionCard(title = "早安天气播报（静默）") {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("开启每日早安天气推送", style = MaterialTheme.typography.bodyLarge)
+                            Text("开启早安天气静默播报", style = MaterialTheme.typography.bodyLarge)
                             Text(
-                                "推送今日温度、穿衣建议，遇降温/降雨/预警自动提示",
+                                "仅在锁屏与通知栏静默显示温度、降水和预警，无提示音、无震动",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -600,46 +604,19 @@ fun SettingsScreen(
                                 }
                                 viewModel.setMorningWeatherAlert(
                                     enabled,
-                                    state.preferences.morningWeatherHour,
-                                    state.preferences.morningWeatherMinute
+                                    sleepSchedule.wakeHour,
+                                    sleepSchedule.wakeMinute
                                 )
                             }
                         )
                     }
                     if (state.preferences.morningWeatherAlertEnabled) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text("播报时间：$morningTimeLabel", style = MaterialTheme.typography.bodyMedium)
-                            TextButton(onClick = { showMorningTimePicker = true }) {
-                                Text("自定义时间")
-                            }
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf(6 to "06:00", 7 to "07:00", 8 to "08:00", 9 to "09:00").forEach { (h, label) ->
-                                FilterChip(
-                                    selected = state.preferences.morningWeatherHour == h && state.preferences.morningWeatherMinute == 0,
-                                    onClick = { viewModel.setMorningWeatherAlert(true, h, 0) },
-                                    label = { Text(label) }
-                                )
-                            }
-                        }
+                        Text(
+                            text = syncHint,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
                     }
-                }
-                if (showMorningTimePicker) {
-                    com.chronoday.app.ui.alarm.AlarmTimeWheelPickerDialog(
-                        initialHour = state.preferences.morningWeatherHour,
-                        initialMinute = state.preferences.morningWeatherMinute,
-                        title = "设置早安天气播报时间",
-                        showSeconds = false,
-                        onDismiss = { showMorningTimePicker = false },
-                        onConfirm = { h, m, _ ->
-                            viewModel.setMorningWeatherAlert(true, h, m)
-                            showMorningTimePicker = false
-                        }
-                    )
                 }
             }
 

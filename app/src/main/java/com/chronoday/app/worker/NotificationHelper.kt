@@ -17,10 +17,12 @@ import com.chronoday.app.R
 object NotificationHelper {
     const val CHANNEL_ANNIVERSARY = "chronoday_anniversary_v2"
     const val CHANNEL_NOTE = "chronoday_note_v2"
-    const val CHANNEL_WEATHER = "chronoday_weather_v2"
+    const val CHANNEL_WEATHER = "chronoday_weather_silent_v3"
+    private const val LEGACY_CHANNEL_WEATHER = "chronoday_weather_v2"
 
     fun ensureChannels(context: Context) {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        runCatching { manager.deleteNotificationChannel(LEGACY_CHANNEL_WEATHER) }
         val soundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
         val audioAttrs = AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_NOTIFICATION)
@@ -42,18 +44,19 @@ object NotificationHelper {
                 "记事本定时提醒",
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                description = "记事本单次与每日清单定时提醒"
+                description = "记事本周期与待办事项定时提醒"
                 setSound(soundUri, audioAttrs)
                 enableVibration(true)
             },
             NotificationChannel(
                 CHANNEL_WEATHER,
-                "早安天气播报",
-                NotificationManager.IMPORTANCE_HIGH
+                "早安天气播报（静默）",
+                NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "每日早安天气、降温与气象预警播报"
-                setSound(soundUri, audioAttrs)
-                enableVibration(true)
+                description = "随作息起床时间静默推送今日天气与降温提醒，无提示音、无震动"
+                setSound(null, null)
+                enableVibration(false)
+                enableLights(false)
             }
         )
         channels.forEach { manager.createNotificationChannel(it) }
@@ -99,14 +102,36 @@ object NotificationHelper {
         notificationId: Int,
         title: String,
         body: String
-    ): Boolean = sendHighPriorityNotification(
-        context = context,
-        channelId = CHANNEL_WEATHER,
-        tabRoute = "weather",
-        notificationId = notificationId,
-        title = title,
-        body = body
-    )
+    ): Boolean {
+        if (!hasNotificationPermission(context)) return false
+        ensureChannels(context)
+
+        val intent = MainActivity.createOpenTabIntent(context, "weather")
+        val pendingIntent = PendingIntent.getActivity(
+            context,
+            notificationId,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val notification = NotificationCompat.Builder(context, CHANNEL_WEATHER)
+            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setContentIntent(pendingIntent)
+            .setAutoCancel(true)
+            .setSilent(true)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .build()
+
+        runCatching {
+            NotificationManagerCompat.from(context).notify(notificationId, notification)
+        }
+        return true
+    }
 
     private fun sendHighPriorityNotification(
         context: Context,

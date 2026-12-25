@@ -227,6 +227,9 @@ object AlarmScheduler {
             cancelSleepDndAlarm(context, isStart = false)
             AlarmTriggerReceiver.exitSleepDndIfActive(context)
         }
+
+        // 4. 联动同步早安天气静默播报（跟随作息起床时间与节假日规则）
+        com.chronoday.app.worker.ReminderAlarmScheduler.resyncMorningWeatherWithSleep(context)
     }
 
     fun cancelSleepSchedule(context: Context) {
@@ -235,6 +238,7 @@ object AlarmScheduler {
         cancelSleepDndAlarm(context, isStart = true)
         cancelSleepDndAlarm(context, isStart = false)
         AlarmTriggerReceiver.exitSleepDndIfActive(context)
+        com.chronoday.app.worker.ReminderAlarmScheduler.resyncMorningWeatherWithSleep(context)
     }
 
     fun cancelBedtimeReminder(context: Context) {

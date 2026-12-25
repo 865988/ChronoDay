@@ -92,6 +92,75 @@ class LunarCalendarEngine(
     }
 
     /**
+     * 按需计算单日的完整传统黄历与十二时辰吉凶（仅对当前选中日调用，不影响月历 42 格滑动性能）
+     */
+    fun getAlmanacInfo(date: LocalDate): com.chronoday.app.domain.model.DayAlmanacInfo {
+        val solar = Solar.fromYmd(date.year, date.monthValue, date.dayOfMonth)
+        val lunar = solar.lunar
+
+        val ganZhiText = "${lunar.yearInGanZhi}年 · ${lunar.monthInGanZhi}月 · ${lunar.dayInGanZhi}日"
+        val naYin = lunar.dayNaYin.orEmpty()
+        val tianShen = lunar.dayTianShen.orEmpty()
+        val tianShenType = lunar.dayTianShenType.orEmpty()
+        val tianShenLuck = lunar.dayTianShenLuck.orEmpty()
+        val zhiXing = lunar.zhiXing.orEmpty()
+
+        val yi = lunar.dayYi?.filter { it.isNotBlank() }.orEmpty()
+        val ji = lunar.dayJi?.filter { it.isNotBlank() }.orEmpty()
+        val chongSha = "冲${lunar.dayChongDesc.orEmpty()} 煞${lunar.daySha.orEmpty()}".trim()
+
+        val positionCai = lunar.dayPositionCaiDesc.orEmpty()
+        val positionXi = lunar.dayPositionXiDesc.orEmpty()
+        val positionFu = lunar.dayPositionFuDesc.orEmpty()
+
+        val pengZu = listOfNotNull(
+            lunar.pengZuGan?.takeIf { it.isNotBlank() },
+            lunar.pengZuZhi?.takeIf { it.isNotBlank() }
+        ).joinToString(" · ")
+
+        val xiuText = "${lunar.xiu.orEmpty()}${lunar.zheng.orEmpty()}${lunar.animal.orEmpty()}" +
+            (lunar.xiuLuck?.takeIf { it.isNotBlank() }?.let { "（$it）" } ?: "")
+
+        val jiShen = lunar.dayJiShen?.filter { it.isNotBlank() }.orEmpty()
+        val xiongSha = lunar.dayXiongSha?.filter { it.isNotBlank() }.orEmpty()
+        val taiShen = lunar.dayPositionTai.orEmpty()
+
+        val shichens = lunar.times.orEmpty().take(12).map { t ->
+            com.chronoday.app.domain.model.ShichenAlmanac(
+                zhi = t.zhi.orEmpty(),
+                timeRange = "${t.minHm.orEmpty()}-${t.maxHm.orEmpty()}",
+                ganZhi = t.ganZhi.orEmpty(),
+                luck = t.tianShenLuck.orEmpty(),
+                tianShen = t.tianShen.orEmpty(),
+                yi = t.yi?.filter { it.isNotBlank() }.orEmpty(),
+                ji = t.ji?.filter { it.isNotBlank() }.orEmpty(),
+                chongSha = "冲${t.chongDesc.orEmpty()} 煞${t.sha.orEmpty()}".trim()
+            )
+        }
+
+        return com.chronoday.app.domain.model.DayAlmanacInfo(
+            ganZhiText = ganZhiText,
+            naYin = naYin,
+            tianShen = tianShen,
+            tianShenType = tianShenType,
+            tianShenLuck = tianShenLuck,
+            zhiXing = zhiXing,
+            yi = yi,
+            ji = ji,
+            chongSha = chongSha,
+            positionCai = positionCai,
+            positionXi = positionXi,
+            positionFu = positionFu,
+            pengZu = pengZu,
+            xiuText = xiuText,
+            jiShen = jiShen,
+            xiongSha = xiongSha,
+            taiShen = taiShen,
+            shichens = shichens
+        )
+    }
+
+    /**
      * 生成 6×7 = 42 天的月视图网格（周一起始：一二三四五六日）
      */
     fun getMonthGrid(

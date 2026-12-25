@@ -52,3 +52,36 @@ data class MonthGrid(
     val month: Int,
     val days: List<CalendarDayInfo>
 )
+
+data class ShichenAlmanac(
+    val zhi: String,
+    val timeRange: String,
+    val ganZhi: String,
+    val luck: String,
+    val tianShen: String,
+    val yi: List<String>,
+    val ji: List<String>,
+    val chongSha: String
+)
+
+data class DayAlmanacInfo(
+    val ganZhiText: String,
+    val naYin: String,
+    val tianShen: String,
+    val tianShenType: String,
+    val tianShenLuck: String,
+    val zhiXing: String,
+    val yi: List<String>,
+    val ji: List<String>,
+    val chongSha: String,
+    val positionCai: String,
+    val positionXi: String,
+    val positionFu: String,
+    val pengZu: String,
+    val xiuText: String,
+    val jiShen: List<String>,
+    val xiongSha: List<String>,
+    val taiShen: String,
+    val shichens: List<ShichenAlmanac>
+)
+

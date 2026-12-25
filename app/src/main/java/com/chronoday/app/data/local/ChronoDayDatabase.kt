@@ -28,7 +28,7 @@ import com.chronoday.app.data.local.entity.WeatherCacheEntity
         CustomTemplateEntity::class,
         AlarmEntity::class
     ],
-    version = 11,
+    version = 12,
     exportSchema = false
 )
 abstract class ChronoDayDatabase : RoomDatabase() {
@@ -100,6 +100,14 @@ abstract class ChronoDayDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_11_12 = object : Migration(11, 12) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE notes ADD COLUMN reminderWeekdaysMask INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE notes ADD COLUMN reminderDayOfMonth INTEGER NOT NULL DEFAULT 1")
+                db.execSQL("ALTER TABLE notes ADD COLUMN reminderMonth INTEGER NOT NULL DEFAULT 1")
+            }
+        }
+
         fun getInstance(context: Context): ChronoDayDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -113,7 +121,8 @@ abstract class ChronoDayDatabase : RoomDatabase() {
                         MIGRATION_7_8,
                         MIGRATION_8_9,
                         MIGRATION_9_10,
-                        MIGRATION_10_11
+                        MIGRATION_10_11,
+                        MIGRATION_11_12
                     )
                     .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()

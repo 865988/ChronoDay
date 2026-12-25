@@ -1,20 +1,38 @@
 package com.chronoday.app.domain.model
 
 import kotlinx.serialization.Serializable
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.YearMonth
 import java.util.UUID
 
 @Serializable
 data class NoteChecklistItem(
     val id: String = UUID.randomUUID().toString(),
     val text: String,
-    val isChecked: Boolean = false
-)
+    val isChecked: Boolean = false,
+    val reminderHour: Int? = null,
+    val reminderMinute: Int? = null
+) {
+    val hasReminderTime: Boolean
+        get() = reminderHour != null && reminderMinute != null
+
+    fun formattedReminderTime(): String? {
+        val h = reminderHour ?: return null
+        val m = reminderMinute ?: return null
+        return "${h.coerceIn(0, 23).toString().padStart(2, '0')}:${m.coerceIn(0, 59).toString().padStart(2, '0')}"
+    }
+}
 
 @Serializable
 enum class NoteReminderType(val label: String) {
     NONE("不提醒"),
-    DAILY("每日提醒"),
-    ONCE("指定日期")
+    ONCE("单次"),
+    DAILY("每天"),
+    WEEKLY("每周"),
+    MONTHLY("每月"),
+    YEARLY("每年")
 }
 
 @Serializable
@@ -42,10 +60,106 @@ data class NoteItem(
     val reminderType: NoteReminderType = NoteReminderType.NONE,
     val reminderTimes: List<NoteReminderTime> = emptyList(),
     val reminderDateEpochDay: Long? = null,
+    val reminderWeekdaysMask: Int = 0,
+    val reminderDayOfMonth: Int = 1,
+    val reminderMonth: Int = 1,
     val sortOrder: Int = 0,
     val createdAtEpochMs: Long = System.currentTimeMillis(),
     val updatedAtEpochMs: Long = System.currentTimeMillis()
-)
+) {
+    fun isPeriodic(): Boolean =
+        reminderType == NoteReminderType.DAILY ||
+            reminderType == NoteReminderType.WEEKLY ||
+            reminderType == NoteReminderType.MONTHLY ||
+            reminderType == NoteReminderType.YEARLY
+
+    fun hasAnyReminderTime(): Boolean =
+        reminderTimes.isNotEmpty() || checklist.any { it.hasReminderTime }
+
+    fun matchesDate(date: LocalDate): Boolean = when (reminderType) {
+        NoteReminderType.NONE -> false
+        NoteReminderType.ONCE -> reminderDateEpochDay == date.toEpochDay()
+        NoteReminderType.DAILY -> true
+        NoteReminderType.WEEKLY -> {
+            val mask = if (reminderWeekdaysMask == 0) (1 shl (date.dayOfWeek.value - 1)) else reminderWeekdaysMask
+            (mask and (1 shl (date.dayOfWeek.value - 1))) != 0
+        }
+        NoteReminderType.MONTHLY -> {
+            val targetDay = reminderDayOfMonth.coerceIn(1, YearMonth.of(date.year, date.monthValue).lengthOfMonth())
+            date.dayOfMonth == targetDay
+        }
+        NoteReminderType.YEARLY -> {
+            val targetMonth = reminderMonth.coerceIn(1, 12)
+            val targetDay = reminderDayOfMonth.coerceIn(1, YearMonth.of(date.year, targetMonth).lengthOfMonth())
+            date.monthValue == targetMonth && date.dayOfMonth == targetDay
+        }
+    }
+
+    fun nextTriggerDateTime(targetTime: LocalTime, now: LocalDateTime = LocalDateTime.now()): LocalDateTime? {
+        val today = now.toLocalDate()
+        return when (reminderType) {
+            NoteReminderType.NONE -> null
+            NoteReminderType.ONCE -> {
+                val epochDay = reminderDateEpochDay ?: return null
+                val dt = LocalDateTime.of(LocalDate.ofEpochDay(epochDay), targetTime)
+                if (dt.isAfter(now)) dt else null
+            }
+            NoteReminderType.DAILY -> {
+                val todayDt = LocalDateTime.of(today, targetTime)
+                if (todayDt.isAfter(now)) todayDt else todayDt.plusDays(1)
+            }
+            NoteReminderType.WEEKLY -> {
+                val mask = if (reminderWeekdaysMask == 0) (1 shl (today.dayOfWeek.value - 1)) else reminderWeekdaysMask
+                for (offset in 0L..7L) {
+                    val d = today.plusDays(offset)
+                    if ((mask and (1 shl (d.dayOfWeek.value - 1))) != 0) {
+                        val dt = LocalDateTime.of(d, targetTime)
+                        if (dt.isAfter(now)) return dt
+                    }
+                }
+                null
+            }
+            NoteReminderType.MONTHLY -> {
+                for (mOffset in 0L..2L) {
+                    val ym = YearMonth.from(today).plusMonths(mOffset)
+                    val d = ym.atDay(reminderDayOfMonth.coerceIn(1, ym.lengthOfMonth()))
+                    val dt = LocalDateTime.of(d, targetTime)
+                    if (dt.isAfter(now)) return dt
+                }
+                null
+            }
+            NoteReminderType.YEARLY -> {
+                val targetMonth = reminderMonth.coerceIn(1, 12)
+                for (yOffset in 0..2) {
+                    val year = today.year + yOffset
+                    val ym = YearMonth.of(year, targetMonth)
+                    val d = ym.atDay(reminderDayOfMonth.coerceIn(1, ym.lengthOfMonth()))
+                    val dt = LocalDateTime.of(d, targetTime)
+                    if (dt.isAfter(now)) return dt
+                }
+                null
+            }
+        }
+    }
+
+    fun reminderCycleLabel(): String = when (reminderType) {
+        NoteReminderType.NONE -> ""
+        NoteReminderType.ONCE -> {
+            val date = reminderDateEpochDay?.let { LocalDate.ofEpochDay(it) }
+            if (date != null) "${date.monthValue}月${date.dayOfMonth}日" else "单次"
+        }
+        NoteReminderType.DAILY -> "每天"
+        NoteReminderType.WEEKLY -> {
+            val names = listOf("一", "二", "三", "四", "五", "六", "日")
+            val selected = (0..6).filter { (reminderWeekdaysMask and (1 shl it)) != 0 }.map { names[it] }
+            if (selected.size == 7) "每天"
+            else if (selected.isNotEmpty()) "每周${selected.joinToString("、")}"
+            else "每周"
+        }
+        NoteReminderType.MONTHLY -> "每月${reminderDayOfMonth.coerceIn(1, 31)}日"
+        NoteReminderType.YEARLY -> "每年${reminderMonth.coerceIn(1, 12)}月${reminderDayOfMonth.coerceIn(1, 31)}日"
+    }
+}
 
 @Serializable
 data class NoteTemplate(

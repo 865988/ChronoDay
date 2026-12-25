@@ -32,8 +32,10 @@ class ChronoDayApplication : Application(), Configuration.Provider {
         }
 
         container = AppContainer(this)
-        NotificationHelper.ensureChannels(this)
         appScope.launch {
+            NotificationHelper.ensureChannels(this@ChronoDayApplication)
+            // 错峰延后后台调度，让冷启动首帧天气渲染独占主线程与磁盘 I/O
+            kotlinx.coroutines.delay(800L)
             val prefs = container.preferencesRepository.getPreferencesOnce()
             WorkScheduler.scheduleDailyAnniversaryReminder(
                 context = this@ChronoDayApplication,

@@ -133,14 +133,15 @@ fun ChronoDayApp(
             }
     }
 
-    val weatherViewModel: WeatherViewModel = viewModel(factory = WeatherViewModel.factory(container))
-    val calendarViewModel: CalendarViewModel = viewModel(factory = CalendarViewModel.factory(container))
-    val anniversaryViewModel: AnniversaryViewModel = viewModel(factory = AnniversaryViewModel.factory(container))
-    val notesViewModel: NotesViewModel = viewModel(factory = NotesViewModel.factory(container))
-    val alarmViewModel: AlarmViewModel = viewModel(factory = AlarmViewModel.factory(container))
-    val settingsViewModel: SettingsViewModel = viewModel(factory = SettingsViewModel.factory(container))
+    val vmStoreOwner = checkNotNull(androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner.current)
+    val weatherViewModel: WeatherViewModel = viewModel(
+        viewModelStoreOwner = vmStoreOwner,
+        factory = WeatherViewModel.factory(container)
+    )
 
     LaunchedEffect(Unit) {
+        // 等首帧天气完整渲染后再后台预热天文月相日历，不与冷启动抢占主线程/CPU
+        kotlinx.coroutines.delay(1200L)
         com.chronoday.app.ui.weather.prewarmAstronomyData(container.lunarCalendarEngine)
     }
 
@@ -250,37 +251,73 @@ fun ChronoDayApp(
                                     onOpenAstronomyDetail = { navController.navigate(ROUTE_ASTRONOMY_DETAIL) },
                                     onOpenTimeMachine = { navController.navigate(ROUTE_TIME_MACHINE) }
                                 )
-                                MainTab.CALENDAR.route -> CalendarScreen(
-                                    viewModel = calendarViewModel,
-                                    lunarEngine = container.lunarCalendarEngine,
-                                    onAddAnniversaryForDate = { date ->
-                                        anniversaryViewModel.openNewEditor(prefillDate = date)
-                                        navigateToTab(MainTab.ANNIVERSARY)
-                                    },
-                                    onOpenAnniversary = { anniv ->
-                                        anniversaryViewModel.openEditEditor(anniv)
-                                        navigateToTab(MainTab.ANNIVERSARY)
-                                    },
-                                    onOpenNote = { note ->
-                                        notesViewModel.openEditNote(note)
-                                        navigateToTab(MainTab.NOTES)
-                                    },
-                                    onOpenSettings = { navController.navigate(ROUTE_SETTINGS) }
-                                )
-                                MainTab.ANNIVERSARY.route -> AnniversaryScreen(
-                                    viewModel = anniversaryViewModel,
-                                    lunarEngine = container.lunarCalendarEngine,
-                                    onOpenSettings = { navController.navigate(ROUTE_SETTINGS) }
-                                )
-                                MainTab.NOTES.route -> NotesScreen(
-                                    viewModel = notesViewModel,
-                                    lunarEngine = container.lunarCalendarEngine,
-                                    onOpenSettings = { navController.navigate(ROUTE_SETTINGS) }
-                                )
-                                MainTab.ALARM.route -> AlarmScreen(
-                                    viewModel = alarmViewModel,
-                                    onOpenSettings = { navController.navigate(ROUTE_SETTINGS) }
-                                )
+                                MainTab.CALENDAR.route -> {
+                                    val calendarViewModel: CalendarViewModel = viewModel(
+                                        viewModelStoreOwner = vmStoreOwner,
+                                        factory = CalendarViewModel.factory(container)
+                                    )
+                                    CalendarScreen(
+                                        viewModel = calendarViewModel,
+                                        lunarEngine = container.lunarCalendarEngine,
+                                        onAddAnniversaryForDate = { date ->
+                                            val annivVm = androidx.lifecycle.ViewModelProvider(
+                                                vmStoreOwner,
+                                                AnniversaryViewModel.factory(container)
+                                            )[AnniversaryViewModel::class.java]
+                                            annivVm.openNewEditor(prefillDate = date)
+                                            navigateToTab(MainTab.ANNIVERSARY)
+                                        },
+                                        onOpenAnniversary = { anniv ->
+                                            val annivVm = androidx.lifecycle.ViewModelProvider(
+                                                vmStoreOwner,
+                                                AnniversaryViewModel.factory(container)
+                                            )[AnniversaryViewModel::class.java]
+                                            annivVm.openEditEditor(anniv)
+                                            navigateToTab(MainTab.ANNIVERSARY)
+                                        },
+                                        onOpenNote = { note ->
+                                            val notesVm = androidx.lifecycle.ViewModelProvider(
+                                                vmStoreOwner,
+                                                NotesViewModel.factory(container)
+                                            )[NotesViewModel::class.java]
+                                            notesVm.openEditNote(note)
+                                            navigateToTab(MainTab.NOTES)
+                                        },
+                                        onOpenSettings = { navController.navigate(ROUTE_SETTINGS) }
+                                    )
+                                }
+                                MainTab.ANNIVERSARY.route -> {
+                                    val anniversaryViewModel: AnniversaryViewModel = viewModel(
+                                        viewModelStoreOwner = vmStoreOwner,
+                                        factory = AnniversaryViewModel.factory(container)
+                                    )
+                                    AnniversaryScreen(
+                                        viewModel = anniversaryViewModel,
+                                        lunarEngine = container.lunarCalendarEngine,
+                                        onOpenSettings = { navController.navigate(ROUTE_SETTINGS) }
+                                    )
+                                }
+                                MainTab.NOTES.route -> {
+                                    val notesViewModel: NotesViewModel = viewModel(
+                                        viewModelStoreOwner = vmStoreOwner,
+                                        factory = NotesViewModel.factory(container)
+                                    )
+                                    NotesScreen(
+                                        viewModel = notesViewModel,
+                                        lunarEngine = container.lunarCalendarEngine,
+                                        onOpenSettings = { navController.navigate(ROUTE_SETTINGS) }
+                                    )
+                                }
+                                MainTab.ALARM.route -> {
+                                    val alarmViewModel: AlarmViewModel = viewModel(
+                                        viewModelStoreOwner = vmStoreOwner,
+                                        factory = AlarmViewModel.factory(container)
+                                    )
+                                    AlarmScreen(
+                                        viewModel = alarmViewModel,
+                                        onOpenSettings = { navController.navigate(ROUTE_SETTINGS) }
+                                    )
+                                }
                                 else -> WeatherScreen(
                                     viewModel = weatherViewModel,
                                     onOpenSettings = { navController.navigate(ROUTE_SETTINGS) },
@@ -305,6 +342,10 @@ fun ChronoDayApp(
             }
 
             composable(ROUTE_SETTINGS) {
+                val settingsViewModel: SettingsViewModel = viewModel(
+                    viewModelStoreOwner = vmStoreOwner,
+                    factory = SettingsViewModel.factory(container)
+                )
                 SettingsScreen(
                     viewModel = settingsViewModel,
                     onBack = { navController.popBackStack() }

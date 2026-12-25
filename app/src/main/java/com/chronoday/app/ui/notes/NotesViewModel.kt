@@ -4,31 +4,21 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.chronoday.app.di.AppContainer
-import com.chronoday.app.domain.model.BuiltInNoteTemplates
 import com.chronoday.app.domain.model.NoteItem
-import com.chronoday.app.domain.model.NoteReminderType
-import com.chronoday.app.domain.model.NoteTemplate
 import com.chronoday.app.worker.WorkScheduler
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.util.UUID
 
 data class NotesUiState(
     val allNotes: List<NoteItem> = emptyList(),
     val filteredNotes: List<NoteItem> = emptyList(),
-    val customTemplates: List<NoteTemplate> = emptyList(),
-    val selectedCategory: String = "全部",
     val searchQuery: String = "",
     val editingNote: NoteItem? = null,
     val statusMessage: String? = null
-) {
-    val allTemplates: List<NoteTemplate>
-        get() = BuiltInNoteTemplates.all + customTemplates
-}
+)
 
 class NotesViewModel(
     private val container: AppContainer
@@ -39,29 +29,14 @@ class NotesViewModel(
 
     init {
         viewModelScope.launch {
-            combine(
-                container.noteRepository.notesFlow,
-                container.noteRepository.customTemplatesFlow
-            ) { notes, customTemplates ->
-                notes to customTemplates
-            }.collect { (notes, customTemplates) ->
+            container.noteRepository.notesFlow.collect { notes ->
                 _uiState.update { state ->
                     state.copy(
                         allNotes = notes,
-                        customTemplates = customTemplates,
-                        filteredNotes = applyFilter(notes, state.selectedCategory, state.searchQuery)
+                        filteredNotes = applyFilter(notes, state.searchQuery)
                     )
                 }
             }
-        }
-    }
-
-    fun selectCategory(category: String) {
-        _uiState.update { state ->
-            state.copy(
-                selectedCategory = category,
-                filteredNotes = applyFilter(state.allNotes, category, state.searchQuery)
-            )
         }
     }
 
@@ -69,7 +44,7 @@ class NotesViewModel(
         _uiState.update { state ->
             state.copy(
                 searchQuery = query,
-                filteredNotes = applyFilter(state.allNotes, state.selectedCategory, query)
+                filteredNotes = applyFilter(state.allNotes, query)
             )
         }
     }
@@ -79,16 +54,10 @@ class NotesViewModel(
             it.copy(
                 editingNote = NoteItem(
                     title = "",
-                    content = "",
-                    category = "随记",
-                    templateId = "blank"
+                    content = ""
                 )
             )
         }
-    }
-
-    fun openFromTemplate(template: NoteTemplate) {
-        _uiState.update { it.copy(editingNote = template.toNewNote()) }
     }
 
     fun openEditNote(note: NoteItem) {
@@ -99,14 +68,14 @@ class NotesViewModel(
         _uiState.update { it.copy(editingNote = null) }
     }
 
-    fun saveNote(note: NoteItem, autoResetDaily: Boolean? = null) {
+    fun saveNote(note: NoteItem, autoResetPeriodic: Boolean? = null) {
         viewModelScope.launch {
             val savedId = container.noteRepository.saveNote(note)
-            if (autoResetDaily != null && savedId > 0L) {
+            if (autoResetPeriodic != null && savedId > 0L) {
                 com.chronoday.app.worker.NoteChecklistResetStore.setAutoResetEnabled(
                     container.appContext,
                     savedId,
-                    autoResetDaily && note.reminderType == NoteReminderType.DAILY
+                    autoResetPeriodic && note.isPeriodic()
                 )
             }
             WorkScheduler.schedulePeriodicNoteReminders(container.appContext)
@@ -151,57 +120,20 @@ class NotesViewModel(
         }
     }
 
-    fun saveAsCustomTemplate(templateName: String, note: NoteItem) {
-        val trimmed = templateName.trim()
-        if (trimmed.isBlank()) return
-        viewModelScope.launch {
-            val tpl = NoteTemplate(
-                id = "custom_${UUID.randomUUID()}",
-                name = trimmed,
-                category = note.category.ifBlank { "随记" },
-                iconKey = "custom",
-                colorHex = note.colorHex,
-                defaultTitle = note.title.ifBlank { trimmed },
-                defaultContent = note.content,
-                defaultChecklist = note.checklist.map { it.text }.filter { it.isNotBlank() },
-                defaultReminderType = note.reminderType,
-                defaultReminderTimes = note.reminderTimes.distinct().sorted(),
-                isBuiltIn = false
-            )
-            container.noteRepository.saveCustomTemplate(tpl)
-            _uiState.update { it.copy(statusMessage = "已保存为自定义模板「$trimmed」") }
-        }
-    }
-
-    fun deleteCustomTemplate(templateId: String) {
-        viewModelScope.launch {
-            container.noteRepository.deleteCustomTemplate(templateId)
-            _uiState.update { it.copy(statusMessage = "已删除自定义模板") }
-        }
-    }
-
     fun clearStatusMessage() {
         _uiState.update { it.copy(statusMessage = null) }
     }
 
     private fun applyFilter(
         notes: List<NoteItem>,
-        category: String,
         query: String
     ): List<NoteItem> {
         val q = query.trim()
+        if (q.isBlank()) return notes
         return notes.filter { note ->
-            val matchCat = when (category) {
-                "全部" -> true
-                "置顶" -> note.isPinned
-                else -> note.category == category
-            }
-            val matchQuery = q.isBlank() ||
-                note.title.contains(q, ignoreCase = true) ||
+            note.title.contains(q, ignoreCase = true) ||
                 note.content.contains(q, ignoreCase = true) ||
-                note.category.contains(q, ignoreCase = true) ||
                 note.checklist.any { it.text.contains(q, ignoreCase = true) }
-            matchCat && matchQuery
         }
     }
 

@@ -29,6 +29,9 @@ data class NoteEntity(
     val reminderType: String = NoteReminderType.NONE.name,
     val reminderTimesJson: String = "[]",
     val reminderDateEpochDay: Long? = null,
+    val reminderWeekdaysMask: Int = 0,
+    val reminderDayOfMonth: Int = 1,
+    val reminderMonth: Int = 1,
     val sortOrder: Int = 0,
     val createdAtEpochMs: Long = System.currentTimeMillis(),
     val updatedAtEpochMs: Long = System.currentTimeMillis()
@@ -49,6 +52,9 @@ data class NoteEntity(
             noteJson.decodeFromString<List<NoteReminderTime>>(reminderTimesJson).sorted()
         }.getOrDefault(emptyList()),
         reminderDateEpochDay = reminderDateEpochDay,
+        reminderWeekdaysMask = reminderWeekdaysMask,
+        reminderDayOfMonth = reminderDayOfMonth,
+        reminderMonth = reminderMonth,
         sortOrder = sortOrder,
         createdAtEpochMs = createdAtEpochMs,
         updatedAtEpochMs = updatedAtEpochMs
@@ -67,6 +73,9 @@ fun NoteItem.toEntity(): NoteEntity = NoteEntity(
     reminderType = reminderType.name,
     reminderTimesJson = noteJson.encodeToString(reminderTimes.distinct().sorted()),
     reminderDateEpochDay = reminderDateEpochDay,
+    reminderWeekdaysMask = reminderWeekdaysMask,
+    reminderDayOfMonth = reminderDayOfMonth,
+    reminderMonth = reminderMonth,
     sortOrder = sortOrder,
     createdAtEpochMs = createdAtEpochMs,
     updatedAtEpochMs = updatedAtEpochMs

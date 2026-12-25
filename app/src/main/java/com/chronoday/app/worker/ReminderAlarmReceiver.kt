@@ -149,14 +149,10 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
             }
 
             notes.forEach { note ->
-                if (note.reminderType == NoteReminderType.NONE || note.reminderTimes.isEmpty()) return@forEach
-                val shouldFireToday = when (note.reminderType) {
-                    NoteReminderType.DAILY -> true
-                    NoteReminderType.ONCE -> note.reminderDateEpochDay == todayEpoch
-                    NoteReminderType.NONE -> false
-                }
-                if (!shouldFireToday) return@forEach
+                if (note.reminderType == NoteReminderType.NONE || !note.hasAnyReminderTime()) return@forEach
+                if (!note.matchesDate(today)) return@forEach
 
+                // 1. 整体提醒时间（可选）
                 note.reminderTimes.forEachIndexed { idx, time ->
                     val targetMinutes = time.hour * 60 + time.minute
                     val inWindow = nowMinutes in (targetMinutes - 1)..(targetMinutes + 15)
@@ -183,6 +179,30 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
                         sp.edit().putBoolean(fireKey, true).apply()
                     }
                 }
+
+                // 2. 每条待办事项的独立提醒时间（已勾选完成的自动跳过不打扰）
+                note.checklist.forEachIndexed { itemIdx, item ->
+                    if (item.isChecked) return@forEachIndexed
+                    val h = item.reminderHour ?: return@forEachIndexed
+                    val m = item.reminderMinute ?: return@forEachIndexed
+                    val targetMinutes = h * 60 + m
+                    val inWindow = nowMinutes in (targetMinutes - 1)..(targetMinutes + 15)
+                    if (!inWindow) return@forEachIndexed
+
+                    val fireKey = "todo_${note.id}_${todayEpoch}_${item.id}_${h}_${m}"
+                    if (sp.getBoolean(fireKey, false)) return@forEachIndexed
+
+                    val formattedTime = item.formattedReminderTime().orEmpty()
+                    val sent = NotificationHelper.sendNoteNotification(
+                        context = context,
+                        notificationId = 40000 + ((note.id * 31 + itemIdx) % 9000).toInt(),
+                        title = note.title.ifBlank { "待办提醒" },
+                        body = "$formattedTime · ${item.text}"
+                    )
+                    if (sent) {
+                        sp.edit().putBoolean(fireKey, true).apply()
+                    }
+                }
             }
         }
 
@@ -196,7 +216,11 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
             if (enabledIds.isNotEmpty()) {
                 val notes = runCatching { container.noteRepository.getAllNotesOnce() }.getOrDefault(emptyList())
                 notes.forEach { note ->
-                    if (note.id in enabledIds && note.checklist.any { it.isChecked }) {
+                    if (note.id in enabledIds &&
+                        note.isPeriodic() &&
+                        note.matchesDate(today) &&
+                        note.checklist.any { it.isChecked }
+                    ) {
                         val resetChecklist = note.checklist.map { it.copy(isChecked = false) }
                         runCatching { container.noteRepository.saveNote(note.copy(checklist = resetChecklist)) }
                     }

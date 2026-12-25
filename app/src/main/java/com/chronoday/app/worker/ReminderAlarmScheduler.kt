@@ -101,21 +101,50 @@ object ReminderAlarmScheduler {
     fun scheduleMorningWeather(
         context: Context,
         enabled: Boolean,
-        hour: Int,
-        minute: Int = 0,
+        @Suppress("UNUSED_PARAMETER") hour: Int = 8,
+        @Suppress("UNUSED_PARAMETER") minute: Int = 0,
         forceNextDay: Boolean = false
     ) {
         if (!enabled) {
             cancelPending(context, ReminderAlarmReceiver.ACTION_MORNING_WEATHER, REQ_MORNING_WEATHER)
             return
         }
-        val triggerMs = nextDailyTriggerMillis(hour, minute, forceNextDay)
+        val app = context.applicationContext as? ChronoDayApplication
+        val sleep = com.chronoday.app.alarm.SleepScheduleStore.get(context)
+        val triggerMs: Long? = if (sleep.enabled && app != null) {
+            // 完全跟随「作息」的起床时间与重复规则（自动跳过周末、法定节假日及「跳过下次」）
+            val baseNow = if (forceNextDay) {
+                LocalDate.now().plusDays(1).atStartOfDay()
+            } else {
+                LocalDateTime.now()
+            }
+            val nextWake = app.container.alarmScheduleCalculator
+                .computeNextTrigger(sleep.toVirtualWakeAlarm(), baseNow)
+            nextWake?.triggerDateTime?.atZone(ZoneId.systemDefault())?.toInstant()?.toEpochMilli()
+        } else {
+            // 未开启作息时兜底每日 08:00 静默推送
+            nextDailyTriggerMillis(8, 0, forceNextDay)
+        }
+
+        if (triggerMs == null) {
+            cancelPending(context, ReminderAlarmReceiver.ACTION_MORNING_WEATHER, REQ_MORNING_WEATHER)
+            return
+        }
         scheduleExactAt(
             context = context,
             triggerAtMillis = triggerMs,
             action = ReminderAlarmReceiver.ACTION_MORNING_WEATHER,
             requestCode = REQ_MORNING_WEATHER
         )
+    }
+
+    fun resyncMorningWeatherWithSleep(context: Context) {
+        val app = context.applicationContext as? ChronoDayApplication ?: return
+        schedulerScope.launch {
+            val prefs = runCatching { app.container.preferencesRepository.getPreferencesOnce() }.getOrNull()
+                ?: return@launch
+            scheduleMorningWeather(context, enabled = prefs.morningWeatherAlertEnabled)
+        }
     }
 
     fun scheduleNextNoteReminder(context: Context, now: LocalDateTime = LocalDateTime.now()) {
@@ -141,24 +170,24 @@ object ReminderAlarmScheduler {
         notes: List<com.chronoday.app.domain.model.NoteItem>,
         now: LocalDateTime = LocalDateTime.now()
     ): LocalDateTime? {
-        val today = now.toLocalDate()
         var earliest: LocalDateTime? = null
         notes.forEach { note ->
-            if (note.reminderType == NoteReminderType.NONE || note.reminderTimes.isEmpty()) return@forEach
-            note.reminderTimes.forEach { rt ->
-                val time = LocalTime.of(rt.hour.coerceIn(0, 23), rt.minute.coerceIn(0, 59))
-                val candidate = when (note.reminderType) {
-                    NoteReminderType.DAILY -> {
-                        val todayDt = LocalDateTime.of(today, time)
-                        if (todayDt.isAfter(now)) todayDt else todayDt.plusDays(1)
-                    }
-                    NoteReminderType.ONCE -> {
-                        val epochDay = note.reminderDateEpochDay ?: return@forEach
-                        val dt = LocalDateTime.of(LocalDate.ofEpochDay(epochDay), time)
-                        if (dt.isAfter(now)) dt else null
-                    }
-                    NoteReminderType.NONE -> null
+            if (note.reminderType == NoteReminderType.NONE) return@forEach
+            val candidateTimes = buildList {
+                note.reminderTimes.forEach { rt ->
+                    add(LocalTime.of(rt.hour.coerceIn(0, 23), rt.minute.coerceIn(0, 59)))
                 }
+                note.checklist.forEach { item ->
+                    val h = item.reminderHour
+                    val m = item.reminderMinute
+                    if (h != null && m != null) {
+                        add(LocalTime.of(h.coerceIn(0, 23), m.coerceIn(0, 59)))
+                    }
+                }
+            }.distinct()
+
+            candidateTimes.forEach { time ->
+                val candidate = note.nextTriggerDateTime(time, now)
                 if (candidate != null && (earliest == null || candidate.isBefore(earliest))) {
                     earliest = candidate
                 }

@@ -397,11 +397,13 @@ fun CalendarScreen(
                 }
             }
 
-            // 2. 选中日期详情卡
+            // 2. 选中日期详情卡（含精简现代黄历，点击展开完整黄历与十二时辰吉凶）
             state.selectedDayInfo?.let { selected ->
                 item {
+                    val selectedAlmanac = remember(selected.date) { lunarEngine.getAlmanacInfo(selected.date) }
                     SelectedDateDetailCard(
                         info = selected,
+                        almanac = selectedAlmanac,
                         daysFromToday = state.daysFromToday,
                         anniversaries = state.selectedDayAnniversaries,
                         notes = state.selectedDayNotes,
@@ -556,6 +558,7 @@ private fun CalendarDayCell(
 @Composable
 private fun SelectedDateDetailCard(
     info: CalendarDayInfo,
+    almanac: com.chronoday.app.domain.model.DayAlmanacInfo,
     daysFromToday: Long,
     anniversaries: List<Anniversary>,
     notes: List<com.chronoday.app.domain.model.NoteItem>,
@@ -563,6 +566,7 @@ private fun SelectedDateDetailCard(
     onOpenNote: (com.chronoday.app.domain.model.NoteItem) -> Unit,
     onAddAnniversary: () -> Unit
 ) {
+    var showFullAlmanac by remember { mutableStateOf(false) }
     val weekOfYear = remember(info.date) {
         info.date.get(java.time.temporal.WeekFields.ISO.weekOfWeekBasedYear())
     }
@@ -734,6 +738,12 @@ private fun SelectedDateDetailCard(
                 }
             }
 
+            // 精简现代黄历（干支/宜忌/冲煞财喜方位，点击展开完整黄历与十二时辰吉凶）
+            CompactAlmanacSection(
+                almanac = almanac,
+                onOpenFull = { showFullAlmanac = true }
+            )
+
             // 当天纪念日列表（左侧圆角彩色竖条指示器）
             if (anniversaries.isNotEmpty()) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
@@ -831,6 +841,14 @@ private fun SelectedDateDetailCard(
                 Text("为这一天添加纪念日")
             }
         }
+    }
+
+    if (showFullAlmanac) {
+        FullAlmanacSheet(
+            info = info,
+            almanac = almanac,
+            onDismiss = { showFullAlmanac = false }
+        )
     }
 }
 

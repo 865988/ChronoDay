@@ -86,10 +86,28 @@ class WeatherViewModel(
 
                     if (!autoLocateAttempted) {
                         autoLocateAttempted = true
-                        if (container.locationProvider.hasLocationPermission()) {
-                            locateCurrentCity(silent = cities.isNotEmpty(), forceRefresh = configChanged)
-                        } else if (currentSelected != null && needsFetch) {
-                            loadWeather(currentSelected, forceRefresh = configChanged)
+                        // 1. 冷启动立刻先读本地 Room 缓存秒出首屏，零白屏等待
+                        if (currentSelected != null && _uiState.value.weatherByCityId[currentSelected.id] == null) {
+                            viewModelScope.launch {
+                                val cached = container.weatherRepository.getCachedWeather(currentSelected.id)
+                                if (cached != null) {
+                                    _uiState.update { st ->
+                                        if (st.weatherByCityId[currentSelected.id] != null) st
+                                        else st.copy(
+                                            weatherByCityId = st.weatherByCityId + (currentSelected.id to cached),
+                                            weather = if (st.selectedCity?.id == currentSelected.id) cached else st.weather
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        // 2. 同时后台静默执行与「下拉刷新」完全一致的刷新范围（forceRefresh = true）
+                        if ((currentSelected == null || currentSelected.isCurrentLocation) &&
+                            container.locationProvider.hasLocationPermission()
+                        ) {
+                            locateCurrentCity(silent = cities.isNotEmpty(), forceRefresh = true)
+                        } else if (currentSelected != null) {
+                            loadWeather(currentSelected, forceRefresh = true, showLoadingIndicator = false)
                         }
                     } else if (currentSelected != null && needsFetch) {
                         loadWeather(currentSelected, forceRefresh = configChanged)
@@ -386,10 +404,16 @@ class WeatherViewModel(
         }
     }
 
-    private fun loadWeather(city: City, forceRefresh: Boolean) {
+    private fun loadWeather(
+        city: City,
+        forceRefresh: Boolean,
+        showLoadingIndicator: Boolean = true
+    ) {
         viewModelScope.launch {
-            _uiState.update {
-                if (it.selectedCity?.id == city.id) it.copy(isLoading = true, errorMessage = null) else it
+            if (showLoadingIndicator) {
+                _uiState.update {
+                    if (it.selectedCity?.id == city.id) it.copy(isLoading = true, errorMessage = null) else it
+                }
             }
             val prefs = container.preferencesRepository.getPreferencesOnce()
             val result = container.weatherRepository.getWeather(city, prefs, forceRefresh)
