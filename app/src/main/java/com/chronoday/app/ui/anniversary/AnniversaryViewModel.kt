@@ -10,11 +10,13 @@ import com.chronoday.app.domain.model.AnniversaryComputed
 import com.chronoday.app.domain.model.AnniversaryMode
 import com.chronoday.app.domain.model.DisplayFormat
 import com.chronoday.app.worker.WorkScheduler
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.LocalDate
 
 enum class AnniversaryFilter(val label: String) {
@@ -43,8 +45,10 @@ class AnniversaryViewModel(
     init {
         viewModelScope.launch {
             container.anniversaryRepository.anniversariesFlow.collect { items ->
-                val today = LocalDate.now()
-                val computed = items.map { container.anniversaryCalculator.compute(it, today) }
+                val computed = withContext(Dispatchers.Default) {
+                    val today = LocalDate.now()
+                    items.map { container.anniversaryCalculator.compute(it, today) }
+                }
                 _uiState.update { state ->
                     state.copy(
                         allItems = computed,

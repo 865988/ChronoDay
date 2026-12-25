@@ -26,6 +26,8 @@ class LunarCalendarEngine(
         runCatching { LocalDate.parse(entry.date) to entry }.getOrNull()
     }.toMap()
 
+    private val monthGridCache = java.util.concurrent.ConcurrentHashMap<Triple<Int, Int, LocalDate>, MonthGrid>()
+
     fun getDayInfo(
         date: LocalDate,
         isCurrentMonth: Boolean = true,
@@ -168,6 +170,9 @@ class LunarCalendarEngine(
         month: Int,
         today: LocalDate = LocalDate.now()
     ): MonthGrid {
+        val key = Triple(year, month, today)
+        monthGridCache[key]?.let { return it }
+
         val ym = YearMonth.of(year, month)
         val firstOfMonth = ym.atDay(1)
         // DayOfWeek.MONDAY.value == 1 -> offset 0; SUNDAY.value == 7 -> offset 6
@@ -182,7 +187,12 @@ class LunarCalendarEngine(
                 today = today
             )
         }
-        return MonthGrid(year = year, month = month, days = days)
+        val grid = MonthGrid(year = year, month = month, days = days)
+        if (monthGridCache.size >= 36) {
+            monthGridCache.clear()
+        }
+        monthGridCache[key] = grid
+        return grid
     }
 
     /**
@@ -270,6 +280,11 @@ class LunarCalendarEngine(
         val dStr = dayNames.getOrElse(day.coerceIn(1, 30)) { day.toString() }
         return "$prefix${mStr}月$dStr"
     }
+
+    /**
+     * 轻量查询单日法定节假日/调休角标（不计算公农历与节气，适用于全年假期扫描）
+     */
+    fun getHolidayInfo(date: LocalDate): Pair<HolidayBadge, String?> = resolveHoliday(date)
 
     private fun resolveHoliday(date: LocalDate): Pair<HolidayBadge, String?> {
         overrideMap[date]?.let { entry ->

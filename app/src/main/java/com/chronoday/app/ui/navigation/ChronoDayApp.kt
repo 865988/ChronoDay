@@ -1,6 +1,5 @@
 package com.chronoday.app.ui.navigation
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -13,7 +12,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -47,6 +45,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -58,9 +57,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
@@ -155,14 +156,17 @@ fun ChronoDayApp(
         }
     }
 
+    val visitedTabs = remember { mutableStateMapOf<String, Boolean>().apply { put(activeTabRoute, true) } }
+    LaunchedEffect(activeTabRoute) {
+        visitedTabs[activeTabRoute] = true
+    }
+
     val navigateToTab: (MainTab) -> Unit = { tab ->
+        visitedTabs[tab.route] = true
         activeTabRoute = tab.route
     }
 
     val glass = com.chronoday.app.ui.theme.LocalGlassTheme.current
-    val tabIndexOf: (String?) -> Int = { route ->
-        visibleTabs.indexOfFirst { it.route == route }
-    }
 
     com.chronoday.app.ui.theme.GlassBackdrop {
         NavHost(
@@ -215,7 +219,7 @@ fun ChronoDayApp(
                 }
             }
         ) {
-            // 主页容器：底部导航栏与 5 个主标签页绑定为一体，进出二级页时随主页整体视差滑动，绝不消失回弹
+            // 主页容器：底部导航栏与 5 个主标签页绑定为一体，且每个主标签页采用「懒加载 + 访问后保活」
             composable(ROUTE_MAIN_SHELL) {
                 Column(modifier = Modifier.fillMaxSize()) {
                     Box(
@@ -223,108 +227,111 @@ fun ChronoDayApp(
                             .weight(1f)
                             .fillMaxWidth()
                     ) {
-                        AnimatedContent(
-                            targetState = activeTabRoute,
-                            transitionSpec = {
-                                val fromIdx = tabIndexOf(initialState)
-                                val toIdx = tabIndexOf(targetState)
-                                if (fromIdx >= 0 && toIdx >= 0 && fromIdx != toIdx) {
-                                    val dir = if (toIdx > fromIdx) 1 else -1
-                                    (slideInHorizontally(tween(220, easing = FastOutSlowInEasing)) { dir * (it * 0.08f).toInt() } +
-                                        fadeIn(tween(220, easing = FastOutSlowInEasing)))
-                                        .togetherWith(
-                                            slideOutHorizontally(tween(180, easing = FastOutSlowInEasing)) { -dir * (it * 0.06f).toInt() } +
-                                                fadeOut(tween(170, easing = FastOutSlowInEasing))
+                        MainTab.entries.forEach { tab ->
+                            val tabRoute = tab.route
+                            if (visitedTabs[tabRoute] == true) {
+                                val isSelected = activeTabRoute == tabRoute
+                                val tabAlpha by animateFloatAsState(
+                                    targetValue = if (isSelected) 1f else 0f,
+                                    animationSpec = tween(
+                                        durationMillis = if (isSelected) 160 else 110,
+                                        easing = FastOutSlowInEasing
+                                    ),
+                                    label = "tab_alpha_$tabRoute"
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .zIndex(if (isSelected) 1f else 0f)
+                                        .layout { measurable, constraints ->
+                                            val placeable = measurable.measure(constraints)
+                                            layout(constraints.maxWidth, constraints.maxHeight) {
+                                                // 仅在选中或淡出过渡期摆放，隐藏态不参与绘制与触摸命中，同时完整保留状态与滚动位置
+                                                if (isSelected || tabAlpha > 0.01f) {
+                                                    placeable.place(0, 0)
+                                                }
+                                            }
+                                        }
+                                        .graphicsLayer { alpha = tabAlpha }
+                                ) {
+                                    when (tab) {
+                                        MainTab.WEATHER -> WeatherScreen(
+                                            viewModel = weatherViewModel,
+                                            onOpenSettings = { navController.navigate(ROUTE_SETTINGS) },
+                                            onOpenHourlyForecast = { navController.navigate(ROUTE_HOURLY_FORECAST) },
+                                            onOpenAstronomyDetail = { navController.navigate(ROUTE_ASTRONOMY_DETAIL) },
+                                            onOpenTimeMachine = { navController.navigate(ROUTE_TIME_MACHINE) },
+                                            isTabActive = isSelected
                                         )
-                                } else {
-                                    fadeIn(tween(200, easing = FastOutSlowInEasing))
-                                        .togetherWith(fadeOut(tween(160, easing = FastOutSlowInEasing)))
+                                        MainTab.CALENDAR -> {
+                                            val calendarViewModel: CalendarViewModel = viewModel(
+                                                viewModelStoreOwner = vmStoreOwner,
+                                                factory = CalendarViewModel.factory(container)
+                                            )
+                                            CalendarScreen(
+                                                viewModel = calendarViewModel,
+                                                lunarEngine = container.lunarCalendarEngine,
+                                                onAddAnniversaryForDate = { date ->
+                                                    val annivVm = androidx.lifecycle.ViewModelProvider(
+                                                        vmStoreOwner,
+                                                        AnniversaryViewModel.factory(container)
+                                                    )[AnniversaryViewModel::class.java]
+                                                    annivVm.openNewEditor(prefillDate = date)
+                                                    navigateToTab(MainTab.ANNIVERSARY)
+                                                },
+                                                onOpenAnniversary = { anniv ->
+                                                    val annivVm = androidx.lifecycle.ViewModelProvider(
+                                                        vmStoreOwner,
+                                                        AnniversaryViewModel.factory(container)
+                                                    )[AnniversaryViewModel::class.java]
+                                                    annivVm.openEditEditor(anniv)
+                                                    navigateToTab(MainTab.ANNIVERSARY)
+                                                },
+                                                onOpenNote = { note ->
+                                                    val notesVm = androidx.lifecycle.ViewModelProvider(
+                                                        vmStoreOwner,
+                                                        NotesViewModel.factory(container)
+                                                    )[NotesViewModel::class.java]
+                                                    notesVm.openEditNote(note)
+                                                    navigateToTab(MainTab.NOTES)
+                                                },
+                                                onOpenSettings = { navController.navigate(ROUTE_SETTINGS) }
+                                            )
+                                        }
+                                        MainTab.ANNIVERSARY -> {
+                                            val anniversaryViewModel: AnniversaryViewModel = viewModel(
+                                                viewModelStoreOwner = vmStoreOwner,
+                                                factory = AnniversaryViewModel.factory(container)
+                                            )
+                                            AnniversaryScreen(
+                                                viewModel = anniversaryViewModel,
+                                                lunarEngine = container.lunarCalendarEngine,
+                                                onOpenSettings = { navController.navigate(ROUTE_SETTINGS) }
+                                            )
+                                        }
+                                        MainTab.NOTES -> {
+                                            val notesViewModel: NotesViewModel = viewModel(
+                                                viewModelStoreOwner = vmStoreOwner,
+                                                factory = NotesViewModel.factory(container)
+                                            )
+                                            NotesScreen(
+                                                viewModel = notesViewModel,
+                                                lunarEngine = container.lunarCalendarEngine,
+                                                onOpenSettings = { navController.navigate(ROUTE_SETTINGS) }
+                                            )
+                                        }
+                                        MainTab.ALARM -> {
+                                            val alarmViewModel: AlarmViewModel = viewModel(
+                                                viewModelStoreOwner = vmStoreOwner,
+                                                factory = AlarmViewModel.factory(container)
+                                            )
+                                            AlarmScreen(
+                                                viewModel = alarmViewModel,
+                                                onOpenSettings = { navController.navigate(ROUTE_SETTINGS) }
+                                            )
+                                        }
+                                    }
                                 }
-                            },
-                            label = "main_tab_content"
-                        ) { tabRoute ->
-                            when (tabRoute) {
-                                MainTab.WEATHER.route -> WeatherScreen(
-                                    viewModel = weatherViewModel,
-                                    onOpenSettings = { navController.navigate(ROUTE_SETTINGS) },
-                                    onOpenHourlyForecast = { navController.navigate(ROUTE_HOURLY_FORECAST) },
-                                    onOpenAstronomyDetail = { navController.navigate(ROUTE_ASTRONOMY_DETAIL) },
-                                    onOpenTimeMachine = { navController.navigate(ROUTE_TIME_MACHINE) }
-                                )
-                                MainTab.CALENDAR.route -> {
-                                    val calendarViewModel: CalendarViewModel = viewModel(
-                                        viewModelStoreOwner = vmStoreOwner,
-                                        factory = CalendarViewModel.factory(container)
-                                    )
-                                    CalendarScreen(
-                                        viewModel = calendarViewModel,
-                                        lunarEngine = container.lunarCalendarEngine,
-                                        onAddAnniversaryForDate = { date ->
-                                            val annivVm = androidx.lifecycle.ViewModelProvider(
-                                                vmStoreOwner,
-                                                AnniversaryViewModel.factory(container)
-                                            )[AnniversaryViewModel::class.java]
-                                            annivVm.openNewEditor(prefillDate = date)
-                                            navigateToTab(MainTab.ANNIVERSARY)
-                                        },
-                                        onOpenAnniversary = { anniv ->
-                                            val annivVm = androidx.lifecycle.ViewModelProvider(
-                                                vmStoreOwner,
-                                                AnniversaryViewModel.factory(container)
-                                            )[AnniversaryViewModel::class.java]
-                                            annivVm.openEditEditor(anniv)
-                                            navigateToTab(MainTab.ANNIVERSARY)
-                                        },
-                                        onOpenNote = { note ->
-                                            val notesVm = androidx.lifecycle.ViewModelProvider(
-                                                vmStoreOwner,
-                                                NotesViewModel.factory(container)
-                                            )[NotesViewModel::class.java]
-                                            notesVm.openEditNote(note)
-                                            navigateToTab(MainTab.NOTES)
-                                        },
-                                        onOpenSettings = { navController.navigate(ROUTE_SETTINGS) }
-                                    )
-                                }
-                                MainTab.ANNIVERSARY.route -> {
-                                    val anniversaryViewModel: AnniversaryViewModel = viewModel(
-                                        viewModelStoreOwner = vmStoreOwner,
-                                        factory = AnniversaryViewModel.factory(container)
-                                    )
-                                    AnniversaryScreen(
-                                        viewModel = anniversaryViewModel,
-                                        lunarEngine = container.lunarCalendarEngine,
-                                        onOpenSettings = { navController.navigate(ROUTE_SETTINGS) }
-                                    )
-                                }
-                                MainTab.NOTES.route -> {
-                                    val notesViewModel: NotesViewModel = viewModel(
-                                        viewModelStoreOwner = vmStoreOwner,
-                                        factory = NotesViewModel.factory(container)
-                                    )
-                                    NotesScreen(
-                                        viewModel = notesViewModel,
-                                        lunarEngine = container.lunarCalendarEngine,
-                                        onOpenSettings = { navController.navigate(ROUTE_SETTINGS) }
-                                    )
-                                }
-                                MainTab.ALARM.route -> {
-                                    val alarmViewModel: AlarmViewModel = viewModel(
-                                        viewModelStoreOwner = vmStoreOwner,
-                                        factory = AlarmViewModel.factory(container)
-                                    )
-                                    AlarmScreen(
-                                        viewModel = alarmViewModel,
-                                        onOpenSettings = { navController.navigate(ROUTE_SETTINGS) }
-                                    )
-                                }
-                                else -> WeatherScreen(
-                                    viewModel = weatherViewModel,
-                                    onOpenSettings = { navController.navigate(ROUTE_SETTINGS) },
-                                    onOpenHourlyForecast = { navController.navigate(ROUTE_HOURLY_FORECAST) },
-                                    onOpenAstronomyDetail = { navController.navigate(ROUTE_ASTRONOMY_DETAIL) },
-                                    onOpenTimeMachine = { navController.navigate(ROUTE_TIME_MACHINE) }
-                                )
                             }
                         }
                     }

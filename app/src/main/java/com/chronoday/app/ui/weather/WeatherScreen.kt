@@ -148,7 +148,8 @@ fun WeatherScreen(
     onOpenSettings: () -> Unit,
     onOpenHourlyForecast: () -> Unit = {},
     onOpenAstronomyDetail: () -> Unit = {},
-    onOpenTimeMachine: () -> Unit = {}
+    onOpenTimeMachine: () -> Unit = {},
+    isTabActive: Boolean = true
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var showCitySheet by remember { mutableStateOf(false) }
@@ -535,7 +536,7 @@ fun WeatherScreen(
                                 WeatherHeroCard(
                                     weather = weather,
                                     unit = state.temperatureUnit,
-                                    animationEnabled = state.weatherAnimationEnabled,
+                                    animationEnabled = state.weatherAnimationEnabled && isTabActive,
                                     locationDetail = pageCity?.locationDetail.orEmpty()
                                 )
                             }

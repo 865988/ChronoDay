@@ -10,12 +10,15 @@ import com.chronoday.app.domain.model.AlarmItem
 import com.chronoday.app.domain.model.AlarmRepeatMode
 import com.chronoday.app.domain.model.NextAlarmResult
 import com.chronoday.app.domain.model.SleepSchedule
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.LocalDateTime
 
 data class AlarmDisplayItem(
@@ -53,21 +56,17 @@ class AlarmViewModel(
 
     init {
         viewModelScope.launch {
-            container.alarmRepository.alarmsFlow.collect { alarms ->
+            combine(
+                container.alarmRepository.alarmsFlow,
+                com.chronoday.app.alarm.AlarmSnoozeStore.observe(container.appContext),
+                SleepScheduleStore.observe(container.appContext)
+            ) { alarms, snoozes, sleep ->
+                Triple(alarms, snoozes, sleep)
+            }.collect { (alarms, snoozes, sleep) ->
                 latestAlarms = alarms
-                recomputeDisplay(alarms, latestSnoozes, latestSleep)
-            }
-        }
-        viewModelScope.launch {
-            com.chronoday.app.alarm.AlarmSnoozeStore.observe(container.appContext).collect { snoozes ->
                 latestSnoozes = snoozes
-                recomputeDisplay(latestAlarms, snoozes, latestSleep)
-            }
-        }
-        viewModelScope.launch {
-            SleepScheduleStore.observe(container.appContext).collect { sleep ->
                 latestSleep = sleep
-                recomputeDisplay(latestAlarms, latestSnoozes, sleep)
+                recomputeDisplay(alarms, snoozes, sleep)
             }
         }
         // 每 30 秒刷新一次倒计时文本，保持精准
@@ -81,17 +80,38 @@ class AlarmViewModel(
         }
     }
 
-    private fun recomputeDisplay(
+    private suspend fun recomputeDisplay(
         alarms: List<AlarmItem>,
         snoozes: Map<Long, Long>,
         sleep: SleepSchedule
     ) {
-        val now = LocalDateTime.now()
-        val nowMs = System.currentTimeMillis()
-        val displayItems = alarms.map { alarm ->
-            val snoozeMs = snoozes[alarm.id]?.takeIf { it > nowMs }
-            val next = if (snoozeMs != null) {
-                val snoozeDt = java.time.Instant.ofEpochMilli(snoozeMs)
+        val (displayItems, soonest, sleepDisplay) = withContext(Dispatchers.Default) {
+            val now = LocalDateTime.now()
+            val nowMs = System.currentTimeMillis()
+            val computedItems = alarms.map { alarm ->
+                val snoozeMs = snoozes[alarm.id]?.takeIf { it > nowMs }
+                val next = if (snoozeMs != null) {
+                    val snoozeDt = java.time.Instant.ofEpochMilli(snoozeMs)
+                        .atZone(java.time.ZoneId.systemDefault())
+                        .toLocalDateTime()
+                    val timeStr = snoozeDt.format(SNOOZE_TIME_FORMATTER)
+                    NextAlarmResult(
+                        triggerDateTime = snoozeDt,
+                        countdownText = com.chronoday.app.domain.alarm.AlarmScheduleCalculator.formatCountdown(now, snoozeDt),
+                        holidayNote = "稍后提醒中 · 将于 $timeStr 再次响铃"
+                    )
+                } else if (alarm.enabled) {
+                    container.alarmScheduleCalculator.computeNextTrigger(alarm, now)
+                } else {
+                    null
+                }
+                AlarmDisplayItem(alarm = alarm, nextTrigger = next, snoozeTriggerAtMillis = snoozeMs)
+            }
+
+            // 计算作息起床闹钟与就寝提醒
+            val wakeSnoozeMs = snoozes[SleepSchedule.SLEEP_WAKE_ALARM_ID]?.takeIf { it > nowMs }
+            val nextWake = if (wakeSnoozeMs != null) {
+                val snoozeDt = java.time.Instant.ofEpochMilli(wakeSnoozeMs)
                     .atZone(java.time.ZoneId.systemDefault())
                     .toLocalDateTime()
                 val timeStr = snoozeDt.format(SNOOZE_TIME_FORMATTER)
@@ -100,50 +120,33 @@ class AlarmViewModel(
                     countdownText = com.chronoday.app.domain.alarm.AlarmScheduleCalculator.formatCountdown(now, snoozeDt),
                     holidayNote = "稍后提醒中 · 将于 $timeStr 再次响铃"
                 )
-            } else if (alarm.enabled) {
-                container.alarmScheduleCalculator.computeNextTrigger(alarm, now)
+            } else {
+                container.alarmScheduleCalculator.computeNextWakeAlarm(sleep, now)
+            }
+            val nextBedtime = container.alarmScheduleCalculator.computeNextBedtimeReminder(sleep, now)
+            val computedSleep = SleepScheduleDisplay(
+                schedule = sleep,
+                nextWakeTrigger = nextWake,
+                nextBedtimeReminder = nextBedtime,
+                wakeSnoozeTriggerAtMillis = wakeSnoozeMs
+            )
+
+            val sleepCandidate = if (nextWake != null) {
+                AlarmDisplayItem(
+                    alarm = sleep.toVirtualWakeAlarm(),
+                    nextTrigger = nextWake,
+                    snoozeTriggerAtMillis = wakeSnoozeMs
+                )
             } else {
                 null
             }
-            AlarmDisplayItem(alarm = alarm, nextTrigger = next, snoozeTriggerAtMillis = snoozeMs)
-        }
 
-        // 计算作息起床闹钟与就寝提醒
-        val wakeSnoozeMs = snoozes[SleepSchedule.SLEEP_WAKE_ALARM_ID]?.takeIf { it > nowMs }
-        val nextWake = if (wakeSnoozeMs != null) {
-            val snoozeDt = java.time.Instant.ofEpochMilli(wakeSnoozeMs)
-                .atZone(java.time.ZoneId.systemDefault())
-                .toLocalDateTime()
-            val timeStr = snoozeDt.format(SNOOZE_TIME_FORMATTER)
-            NextAlarmResult(
-                triggerDateTime = snoozeDt,
-                countdownText = com.chronoday.app.domain.alarm.AlarmScheduleCalculator.formatCountdown(now, snoozeDt),
-                holidayNote = "稍后提醒中 · 将于 $timeStr 再次响铃"
-            )
-        } else {
-            container.alarmScheduleCalculator.computeNextWakeAlarm(sleep, now)
-        }
-        val nextBedtime = container.alarmScheduleCalculator.computeNextBedtimeReminder(sleep, now)
-        val sleepDisplay = SleepScheduleDisplay(
-            schedule = sleep,
-            nextWakeTrigger = nextWake,
-            nextBedtimeReminder = nextBedtime,
-            wakeSnoozeTriggerAtMillis = wakeSnoozeMs
-        )
+            val computedSoonest = (computedItems + listOfNotNull(sleepCandidate))
+                .filter { (it.alarm.enabled || it.snoozeTriggerAtMillis != null) && it.nextTrigger != null }
+                .minByOrNull { it.nextTrigger!!.triggerDateTime }
 
-        val sleepCandidate = if (nextWake != null) {
-            AlarmDisplayItem(
-                alarm = sleep.toVirtualWakeAlarm(),
-                nextTrigger = nextWake,
-                snoozeTriggerAtMillis = wakeSnoozeMs
-            )
-        } else {
-            null
+            Triple(computedItems, computedSoonest, computedSleep)
         }
-
-        val soonest = (displayItems + listOfNotNull(sleepCandidate))
-            .filter { (it.alarm.enabled || it.snoozeTriggerAtMillis != null) && it.nextTrigger != null }
-            .minByOrNull { it.nextTrigger!!.triggerDateTime }
 
         _uiState.update {
             it.copy(

@@ -10,15 +10,18 @@ import com.chronoday.app.domain.model.HolidayBadge
 import com.chronoday.app.domain.model.MonthGrid
 import com.chronoday.app.domain.model.NoteItem
 import com.chronoday.app.domain.model.NoteReminderType
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.temporal.ChronoUnit
+import java.util.concurrent.ConcurrentHashMap
 
 data class HolidaySpan(
     val name: String,
@@ -60,7 +63,7 @@ class CalendarViewModel(
     private var allAnniversaries: List<Anniversary> = emptyList()
     private var onceNotesByDate: Map<LocalDate, List<NoteItem>> = emptyMap()
     private var lastLoadedDate: LocalDate = LocalDate.now()
-    private val yearHolidaysCache = mutableMapOf<Int, List<HolidaySpan>>()
+    private val yearHolidaysCache = ConcurrentHashMap<Int, List<HolidaySpan>>()
 
     init {
         val today = LocalDate.now()
@@ -164,8 +167,12 @@ class CalendarViewModel(
             isCurrentMonth = selectedDate.year == year && selectedDate.monthValue == month,
             today = today
         )
-        val yearSpans = getYearHolidays(year)
-        val nextHol = computeNextHoliday(today)
+        val cachedYearSpans = yearHolidaysCache[year]
+        val cachedNextHol = if (yearHolidaysCache.containsKey(today.year) && yearHolidaysCache.containsKey(today.year + 1)) {
+            computeNextHoliday(today)
+        } else {
+            _uiState.value.nextHoliday
+        }
         _uiState.update {
             it.copy(
                 displayYear = year,
@@ -179,9 +186,22 @@ class CalendarViewModel(
                 allAnniversaries = allAnniversaries,
                 onceNotesByDate = onceNotesByDate,
                 selectedDayNotes = onceNotesByDate[selectedDate].orEmpty(),
-                nextHoliday = nextHol,
-                yearHolidays = yearSpans
+                nextHoliday = cachedNextHol,
+                yearHolidays = cachedYearSpans ?: it.yearHolidays
             )
+        }
+        if (cachedYearSpans == null || !yearHolidaysCache.containsKey(today.year) || !yearHolidaysCache.containsKey(today.year + 1)) {
+            viewModelScope.launch {
+                val (yearSpans, nextHol) = withContext(Dispatchers.Default) {
+                    getYearHolidays(year) to computeNextHoliday(today)
+                }
+                _uiState.update { state ->
+                    state.copy(
+                        nextHoliday = nextHol,
+                        yearHolidays = if (state.displayYear == year) yearSpans else state.yearHolidays
+                    )
+                }
+            }
         }
     }
 
@@ -207,10 +227,10 @@ class CalendarViewModel(
 
         var cursor = start
         while (!cursor.isAfter(end)) {
-            val info = container.lunarCalendarEngine.getDayInfo(cursor, true, start)
-            val name = info.holidayName?.takeIf { it.isNotBlank() }
+            val (badge, rawName) = container.lunarCalendarEngine.getHolidayInfo(cursor)
+            val name = rawName?.takeIf { it.isNotBlank() }
             if (name != null) {
-                when (info.holidayBadge) {
+                when (badge) {
                     HolidayBadge.REST -> restByName.getOrPut(name) { mutableListOf() }.add(cursor)
                     HolidayBadge.WORK -> workByName.getOrPut(name) { mutableListOf() }.add(cursor)
                     HolidayBadge.NONE -> Unit

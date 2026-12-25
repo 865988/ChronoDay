@@ -1,7 +1,5 @@
 package com.chronoday.app.ui.calendar
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -112,8 +110,14 @@ fun CalendarScreen(
     var showJumpDialog by remember { mutableStateOf(false) }
     var showCalculator by remember { mutableStateOf(false) }
     var showHolidayOverview by remember { mutableStateOf(false) }
+    var preloadAdjacentMonths by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val today = remember { LocalDate.now() }
+
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(260L)
+        preloadAdjacentMonths = true
+    }
 
     val pagerState = rememberPagerState(
         initialPage = calendarYearMonthToPage(state.displayYear, state.displayMonth),
@@ -352,11 +356,11 @@ fun CalendarScreen(
 
                         Spacer(Modifier.height(8.dp))
 
-                        // 6×7 可左右滑动月视图网格
+                        // 6×7 可左右滑动月视图网格（首帧仅绘制当月 42 格，切页动画稳定后再预加载相邻月）
                         HorizontalPager(
                             state = pagerState,
                             modifier = Modifier.fillMaxWidth(),
-                            beyondViewportPageCount = 1
+                            beyondViewportPageCount = if (preloadAdjacentMonths) 1 else 0
                         ) { page ->
                             val (pageYear, pageMonth) = calendarPageToYearMonth(page)
                             val pageGrid = remember(pageYear, pageMonth, today) {
@@ -397,13 +401,12 @@ fun CalendarScreen(
                 }
             }
 
-            // 2. 选中日期详情卡（含精简现代黄历，点击展开完整黄历与十二时辰吉凶）
+            // 2. 选中日期详情卡（点击卡片时再按需计算完整黄历与十二时辰吉凶）
             state.selectedDayInfo?.let { selected ->
                 item {
-                    val selectedAlmanac = remember(selected.date) { lunarEngine.getAlmanacInfo(selected.date) }
                     SelectedDateDetailCard(
                         info = selected,
-                        almanac = selectedAlmanac,
+                        lunarEngine = lunarEngine,
                         daysFromToday = state.daysFromToday,
                         anniversaries = state.selectedDayAnniversaries,
                         notes = state.selectedDayNotes,
@@ -460,16 +463,11 @@ private fun CalendarDayCell(
     anniversaryDotColor: Color?,
     onClick: () -> Unit
 ) {
-    val targetBg = when {
+    val bgColor = when {
         isSelected -> MaterialTheme.colorScheme.primary
         info.isToday -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
         else -> Color.Transparent
     }
-    val bgColor by animateColorAsState(
-        targetValue = targetBg,
-        animationSpec = tween(durationMillis = 160),
-        label = "calendarDayBg"
-    )
     val dayTextColor = when {
         isSelected -> MaterialTheme.colorScheme.onPrimary
         info.isToday -> MaterialTheme.colorScheme.primary
@@ -558,7 +556,7 @@ private fun CalendarDayCell(
 @Composable
 private fun SelectedDateDetailCard(
     info: CalendarDayInfo,
-    almanac: com.chronoday.app.domain.model.DayAlmanacInfo,
+    lunarEngine: com.chronoday.app.domain.calendar.LunarCalendarEngine,
     daysFromToday: Long,
     anniversaries: List<Anniversary>,
     notes: List<com.chronoday.app.domain.model.NoteItem>,
@@ -841,6 +839,7 @@ private fun SelectedDateDetailCard(
     }
 
     if (showFullAlmanac) {
+        val almanac = remember(info.date) { lunarEngine.getAlmanacInfo(info.date) }
         FullAlmanacSheet(
             info = info,
             almanac = almanac,
