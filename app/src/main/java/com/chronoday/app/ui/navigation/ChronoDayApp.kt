@@ -231,14 +231,6 @@ fun ChronoDayApp(
                             val tabRoute = tab.route
                             if (visitedTabs[tabRoute] == true) {
                                 val isSelected = activeTabRoute == tabRoute
-                                val tabAlpha by animateFloatAsState(
-                                    targetValue = if (isSelected) 1f else 0f,
-                                    animationSpec = tween(
-                                        durationMillis = if (isSelected) 160 else 110,
-                                        easing = FastOutSlowInEasing
-                                    ),
-                                    label = "tab_alpha_$tabRoute"
-                                )
                                 Box(
                                     modifier = Modifier
                                         .fillMaxSize()
@@ -246,13 +238,12 @@ fun ChronoDayApp(
                                         .layout { measurable, constraints ->
                                             val placeable = measurable.measure(constraints)
                                             layout(constraints.maxWidth, constraints.maxHeight) {
-                                                // 仅在选中或淡出过渡期摆放，隐藏态不参与绘制与触摸命中，同时完整保留状态与滚动位置
-                                                if (isSelected || tabAlpha > 0.01f) {
+                                                // 零闪动瞬切：仅摆放当前选中的标签页，隐藏页不参与绘制与触摸命中，完整保留状态与滚动位置
+                                                if (isSelected) {
                                                     placeable.place(0, 0)
                                                 }
                                             }
                                         }
-                                        .graphicsLayer { alpha = tabAlpha }
                                 ) {
                                     when (tab) {
                                         MainTab.WEATHER -> WeatherScreen(

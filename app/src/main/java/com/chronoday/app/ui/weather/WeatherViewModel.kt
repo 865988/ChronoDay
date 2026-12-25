@@ -86,28 +86,38 @@ class WeatherViewModel(
 
                     if (!autoLocateAttempted) {
                         autoLocateAttempted = true
-                        // 1. 冷启动立刻先读本地 Room 缓存秒出首屏，零白屏等待
-                        if (currentSelected != null && _uiState.value.weatherByCityId[currentSelected.id] == null) {
-                            viewModelScope.launch {
-                                val cached = container.weatherRepository.getCachedWeather(currentSelected.id)
-                                if (cached != null) {
-                                    _uiState.update { st ->
-                                        if (st.weatherByCityId[currentSelected.id] != null) st
-                                        else st.copy(
-                                            weatherByCityId = st.weatherByCityId + (currentSelected.id to cached),
-                                            weather = if (st.selectedCity?.id == currentSelected.id) cached else st.weather
-                                        )
+                        viewModelScope.launch {
+                            // 1. 冷启动先读本地 Room 缓存秒出首屏，零白屏等待
+                            val cached = currentSelected?.let { city ->
+                                _uiState.value.weatherByCityId[city.id]
+                                    ?: container.weatherRepository.getCachedWeather(city.id)?.also { bundle ->
+                                        _uiState.update { st ->
+                                            if (st.weatherByCityId[city.id] != null) st
+                                            else st.copy(
+                                                weatherByCityId = st.weatherByCityId + (city.id to bundle),
+                                                weather = if (st.selectedCity?.id == city.id) bundle else st.weather
+                                            )
+                                        }
                                     }
+                            }
+                            // 2. 仅当无本地缓存或距离上次更新超过间隔阈值（常规 30 分钟 / 雨天 15 分钟）时，才后台静默触发刷新
+                            val isStale = if (cached == null) {
+                                true
+                            } else {
+                                val isRainy = cached.minutelyPrecip?.points?.any { it.precipMm > 0.0 } == true ||
+                                    cached.current.condition.name.contains("RAIN")
+                                val thresholdMs = if (isRainy) AUTO_REFRESH_RAIN_TTL_MS else AUTO_REFRESH_TTL_MS
+                                (System.currentTimeMillis() - cached.updatedAtEpochMs) >= thresholdMs
+                            }
+                            if (isStale) {
+                                if ((currentSelected == null || currentSelected.isCurrentLocation) &&
+                                    container.locationProvider.hasLocationPermission()
+                                ) {
+                                    locateCurrentCity(silent = cities.isNotEmpty(), forceRefresh = true)
+                                } else if (currentSelected != null) {
+                                    loadWeather(currentSelected, forceRefresh = true, showLoadingIndicator = false)
                                 }
                             }
-                        }
-                        // 2. 同时后台静默执行与「下拉刷新」完全一致的刷新范围（forceRefresh = true）
-                        if ((currentSelected == null || currentSelected.isCurrentLocation) &&
-                            container.locationProvider.hasLocationPermission()
-                        ) {
-                            locateCurrentCity(silent = cities.isNotEmpty(), forceRefresh = true)
-                        } else if (currentSelected != null) {
-                            loadWeather(currentSelected, forceRefresh = true, showLoadingIndicator = false)
                         }
                     } else if (currentSelected != null && needsFetch) {
                         loadWeather(currentSelected, forceRefresh = configChanged)
