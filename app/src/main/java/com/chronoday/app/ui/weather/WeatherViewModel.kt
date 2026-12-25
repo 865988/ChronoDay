@@ -204,6 +204,7 @@ class WeatherViewModel(
                     _uiState.update {
                         it.copy(
                             isLocating = false,
+                            isLoading = true,
                             selectedCity = saved,
                             statusMessage = if (silent) null else successHint
                         )

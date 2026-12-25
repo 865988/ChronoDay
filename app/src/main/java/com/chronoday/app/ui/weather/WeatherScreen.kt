@@ -326,8 +326,8 @@ fun WeatherScreen(
                     val pageCity = state.cities.getOrNull(page)
                     val weather = pageCity?.let { state.weatherByCityId[it.id] }
                         ?: if (pageCity?.id == state.selectedCity?.id) state.weather else null
-                    val isPageSettledActive by remember(pagerState, page) {
-                        derivedStateOf { pagerState.settledPage == page && !pagerState.isScrollInProgress }
+                    val isPageVisibleActive by remember(pagerState, page) {
+                        derivedStateOf { pagerState.settledPage == page || pagerState.targetPage == page }
                     }
 
                     LazyColumn(
@@ -499,7 +499,7 @@ fun WeatherScreen(
                                 WeatherHeroCard(
                                     weather = weather,
                                     unit = state.temperatureUnit,
-                                    animationEnabled = state.weatherAnimationEnabled && isTabActive && isPageSettledActive,
+                                    animationEnabled = state.weatherAnimationEnabled && isTabActive && isPageVisibleActive,
                                     locationDetail = pageCity?.locationDetail.orEmpty()
                                 )
                             }
@@ -1212,6 +1212,7 @@ private fun formatAlertSeverity(raw: String): String {
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun HourlyForecastCard(
     hourly: List<HourlyWeather>,
@@ -1255,13 +1256,16 @@ private fun HourlyForecastCard(
 
             Spacer(Modifier.height(10.dp))
 
-            // 24 小时温度趋势折线图与下方时间格同步横向拖动（滑到两端不再向外透传触发切换城市）
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .nestedScroll(consumeHorizontalNestedScroll)
-                    .horizontalScroll(scrollState)
+            // 24 小时温度趋势折线图与下方时间格同步横向拖动（关闭边缘拉伸回弹，滑到两端即停且可立刻上下滑页）
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.foundation.LocalOverscrollConfiguration provides null
             ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .nestedScroll(consumeHorizontalNestedScroll)
+                        .horizontalScroll(scrollState)
+                ) {
                 Column(modifier = Modifier.width(totalContentWidth)) {
                     if (displayTemps.size >= 2) {
                         HourlyTempTrendCanvas(
@@ -1344,6 +1348,7 @@ private fun HourlyForecastCard(
                         }
                     }
                 }
+            }
             }
         }
     }
