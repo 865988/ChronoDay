@@ -6,7 +6,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 data class WebDavConfig(
-    val serverUrl: String = JIANGUOYUN_URL,
+    val serverUrl: String = "",
     val username: String = "",
     val password: String = "",
     val remoteDir: String = DEFAULT_REMOTE_DIR,
@@ -19,7 +19,6 @@ data class WebDavConfig(
         get() = serverUrl.isNotBlank() && username.isNotBlank() && password.isNotBlank()
 
     companion object {
-        const val JIANGUOYUN_URL = "https://dav.jianguoyun.com/dav/"
         const val DEFAULT_REMOTE_DIR = "ChronoDay"
     }
 }
@@ -44,8 +43,7 @@ object WebDavConfigStore {
     fun get(context: Context): WebDavConfig {
         val sp = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         return WebDavConfig(
-            serverUrl = sp.getString(KEY_SERVER_URL, WebDavConfig.JIANGUOYUN_URL).orEmpty()
-                .ifBlank { WebDavConfig.JIANGUOYUN_URL },
+            serverUrl = sp.getString(KEY_SERVER_URL, "").orEmpty(),
             username = sp.getString(KEY_USERNAME, "").orEmpty(),
             password = sp.getString(KEY_PASSWORD, "").orEmpty(),
             remoteDir = sp.getString(KEY_REMOTE_DIR, WebDavConfig.DEFAULT_REMOTE_DIR).orEmpty()

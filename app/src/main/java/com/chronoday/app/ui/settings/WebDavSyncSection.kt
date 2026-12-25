@@ -19,7 +19,6 @@ import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -87,34 +86,10 @@ fun WebDavSyncContent(
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(
-            text = "支持坚果云免费版、自家 NAS、AList、Koofr 等标准 WebDAV 网盘，云端自动保留最近 5 份历史快照，换机或重装一键还原。",
+            text = "支持标准 WebDAV 协议网盘或自建 NAS，自动覆盖保存最新配置备份，换机或重装一键还原。",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-
-        // 坚果云快捷预设
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            FilterChip(
-                selected = serverUrl.trim().equals(WebDavConfig.JIANGUOYUN_URL, ignoreCase = true),
-                enabled = !isLocked,
-                onClick = {
-                    if (!anyBusy) {
-                        serverUrl = WebDavConfig.JIANGUOYUN_URL
-                        if (remoteDir.isBlank()) remoteDir = WebDavConfig.DEFAULT_REMOTE_DIR
-                        onClearError()
-                    }
-                },
-                label = { Text("坚果云预设") }
-            )
-            Text(
-                text = "坚果云请填「应用专用密码」",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
 
         OutlinedTextField(
             value = serverUrl,
@@ -161,7 +136,7 @@ fun WebDavSyncContent(
             enabled = !isLocked,
             readOnly = isLocked,
             isError = !isLocked && errorMessage != null,
-            label = { Text(if (isLocked) "应用专用密码（已锁定）" else "应用专用密码") },
+            label = { Text(if (isLocked) "密码（已锁定）" else "密码") },
             singleLine = true,
             visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
             trailingIcon = {

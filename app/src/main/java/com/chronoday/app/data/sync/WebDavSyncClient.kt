@@ -176,7 +176,7 @@ class WebDavSyncClient(
         require(config.serverUrl.isNotBlank()) { "请填写 WebDAV 服务器地址" }
         require(config.serverUrl.trim().startsWith("https://")) { "出于安全要求，WebDAV 服务器地址需使用 https://" }
         require(config.username.isNotBlank()) { "请填写 WebDAV 账号" }
-        require(config.password.isNotBlank()) { "请填写 WebDAV 应用密码" }
+        require(config.password.isNotBlank()) { "请填写 WebDAV 密码" }
     }
 
     private fun buildDirUrl(config: WebDavConfig): String {
@@ -189,8 +189,8 @@ class WebDavSyncClient(
         Credentials.basic(config.username.trim(), config.password, Charsets.UTF_8)
 
     private fun formatHttpError(code: Int, fallback: String): String = when (code) {
-        401 -> "账号或应用密码错误（401），坚果云请使用「应用专用密码」"
-        403 -> "没有访问权限（403），请检查目录权限或应用密码"
+        401 -> "账号或密码错误（401），请检查 WebDAV 凭据"
+        403 -> "没有访问权限（403），请检查目录权限或凭据"
         404 -> "服务器地址路径不存在（404），请检查 WebDAV 地址"
         else -> "$fallback（HTTP $code）"
     }

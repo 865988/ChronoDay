@@ -391,7 +391,109 @@ fun SettingsScreen(
                 }
             }
 
-            // 1.5 桌面小组件一键添加
+            // 3. 早安天气播报与降温提醒（同步作息时间，纯静默无声无震动）
+            item {
+                val sleepSchedule by com.chronoday.app.alarm.SleepScheduleStore
+                    .observe(context)
+                    .collectAsStateWithLifecycle(initialValue = com.chronoday.app.alarm.SleepScheduleStore.get(context))
+                val syncHint = if (sleepSchedule.enabled) {
+                    val wakeStr = "%02d:%02d".format(sleepSchedule.wakeHour, sleepSchedule.wakeMinute)
+                    "已同步作息起床时间 $wakeStr（${sleepSchedule.repeatMode.label}）· 静默显示，休息日不打扰"
+                } else {
+                    "未开启作息，默认每日 08:00 静默推送（在闹钟页开启「作息」后自动同步）"
+                }
+                SettingsSectionCard(title = "早安天气播报（静默）") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("开启早安天气静默播报", style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                "仅在锁屏与通知栏静默显示温度、降水和预警，无提示音、无震动",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        androidx.compose.material3.Switch(
+                            checked = state.preferences.morningWeatherAlertEnabled,
+                            onCheckedChange = { enabled ->
+                                if (enabled) {
+                                    notificationPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                }
+                                viewModel.setMorningWeatherAlert(
+                                    enabled,
+                                    sleepSchedule.wakeHour,
+                                    sleepSchedule.wakeMinute
+                                )
+                            }
+                        )
+                    }
+                    if (state.preferences.morningWeatherAlertEnabled) {
+                        Text(
+                            text = syncHint,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+            }
+
+            // 4. 纪念日通知提醒
+            item {
+                var showAnnivTimePicker by remember { mutableStateOf(false) }
+                SettingsSectionCard(title = "纪念日每日提醒") {
+                    val timeLabel = "${state.preferences.reminderHour.toString().padStart(2, '0')}:${state.preferences.reminderMinute.toString().padStart(2, '0')}"
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "提醒时间：$timeLabel",
+                            style = MaterialTheme.typography.bodyLarge
+                        )
+                        TextButton(onClick = { showAnnivTimePicker = true }) {
+                            Text("自定义时间")
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(8 to "08:00", 9 to "09:00", 12 to "12:00", 20 to "20:00").forEach { (h, label) ->
+                            FilterChip(
+                                selected = state.preferences.reminderHour == h && state.preferences.reminderMinute == 0,
+                                onClick = { viewModel.updateReminderTime(h, 0) },
+                                label = { Text(label) }
+                            )
+                        }
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            notificationPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Rounded.NotificationsActive, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("发送测试通知")
+                    }
+                }
+                if (showAnnivTimePicker) {
+                    com.chronoday.app.ui.alarm.AlarmTimeWheelPickerDialog(
+                        initialHour = state.preferences.reminderHour,
+                        initialMinute = state.preferences.reminderMinute,
+                        title = "设置纪念日提醒时间",
+                        showSeconds = false,
+                        onDismiss = { showAnnivTimePicker = false },
+                        onConfirm = { h, m, _ ->
+                            viewModel.updateReminderTime(h, m)
+                            showAnnivTimePicker = false
+                        }
+                    )
+                }
+            }
+
+            // 5. 桌面小组件一键添加
             item {
                 val pinWidget: (Class<*>, String) -> Unit = { receiverClass, label ->
                     val manager = android.appwidget.AppWidgetManager.getInstance(context)
@@ -442,7 +544,7 @@ fun SettingsScreen(
                 }
             }
 
-            // 2. 和风天气数据源配置
+            // 6. 和风天气数据源配置
             item {
                 val isLocked = state.isQWeatherLocked
                 val isBusy = state.isSavingQWeather || state.isTestingConnection
@@ -573,109 +675,33 @@ fun SettingsScreen(
                 }
             }
 
-            // 3. 早安天气播报与降温提醒（同步作息时间，纯静默无声无震动）
+            // 7. 标准 WebDAV 云同步
             item {
-                val sleepSchedule by com.chronoday.app.alarm.SleepScheduleStore
+                val webDavConfig by com.chronoday.app.data.sync.WebDavConfigStore
                     .observe(context)
-                    .collectAsStateWithLifecycle(initialValue = com.chronoday.app.alarm.SleepScheduleStore.get(context))
-                val syncHint = if (sleepSchedule.enabled) {
-                    val wakeStr = "%02d:%02d".format(sleepSchedule.wakeHour, sleepSchedule.wakeMinute)
-                    "已同步作息起床时间 $wakeStr（${sleepSchedule.repeatMode.label}）· 静默显示，休息日不打扰"
-                } else {
-                    "未开启作息，默认每日 08:00 静默推送（在闹钟页开启「作息」后自动同步）"
-                }
-                SettingsSectionCard(title = "早安天气播报（静默）") {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("开启早安天气静默播报", style = MaterialTheme.typography.bodyLarge)
-                            Text(
-                                "仅在锁屏与通知栏静默显示温度、降水和预警，无提示音、无震动",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        androidx.compose.material3.Switch(
-                            checked = state.preferences.morningWeatherAlertEnabled,
-                            onCheckedChange = { enabled ->
-                                if (enabled) {
-                                    notificationPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                }
-                                viewModel.setMorningWeatherAlert(
-                                    enabled,
-                                    sleepSchedule.wakeHour,
-                                    sleepSchedule.wakeMinute
-                                )
-                            }
-                        )
-                    }
-                    if (state.preferences.morningWeatherAlertEnabled) {
-                        Text(
-                            text = syncHint,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                }
-            }
-
-            // 4. 纪念日通知提醒
-            item {
-                var showAnnivTimePicker by remember { mutableStateOf(false) }
-                SettingsSectionCard(title = "纪念日每日提醒") {
-                    val timeLabel = "${state.preferences.reminderHour.toString().padStart(2, '0')}:${state.preferences.reminderMinute.toString().padStart(2, '0')}"
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "提醒时间：$timeLabel",
-                            style = MaterialTheme.typography.bodyLarge
-                        )
-                        TextButton(onClick = { showAnnivTimePicker = true }) {
-                            Text("自定义时间")
-                        }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(8 to "08:00", 9 to "09:00", 12 to "12:00", 20 to "20:00").forEach { (h, label) ->
-                            FilterChip(
-                                selected = state.preferences.reminderHour == h && state.preferences.reminderMinute == 0,
-                                onClick = { viewModel.updateReminderTime(h, 0) },
-                                label = { Text(label) }
-                            )
-                        }
-                    }
-                    OutlinedButton(
-                        onClick = {
-                            notificationPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(Icons.Rounded.NotificationsActive, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("发送测试通知")
-                    }
-                }
-                if (showAnnivTimePicker) {
-                    com.chronoday.app.ui.alarm.AlarmTimeWheelPickerDialog(
-                        initialHour = state.preferences.reminderHour,
-                        initialMinute = state.preferences.reminderMinute,
-                        title = "设置纪念日提醒时间",
-                        showSeconds = false,
-                        onDismiss = { showAnnivTimePicker = false },
-                        onConfirm = { h, m, _ ->
-                            viewModel.updateReminderTime(h, m)
-                            showAnnivTimePicker = false
-                        }
+                    .collectAsStateWithLifecycle(initialValue = com.chronoday.app.data.sync.WebDavConfigStore.get(context))
+                SettingsSectionCard(title = "WebDAV 云同步") {
+                    WebDavSyncContent(
+                        savedConfig = webDavConfig,
+                        isLocked = state.isWebDavLocked,
+                        isTesting = state.isWebDavTesting,
+                        isSaving = state.isWebDavSaving,
+                        isUploading = state.isWebDavUploading,
+                        isRestoring = state.isWebDavRestoring,
+                        errorMessage = state.webDavError,
+                        onClearError = viewModel::clearWebDavError,
+                        onUnlockEdit = viewModel::unlockWebDavEdit,
+                        onCancelEdit = viewModel::cancelWebDavEdit,
+                        onSaveAndVerify = viewModel::saveAndVerifyWebDavConfig,
+                        onSaveToggles = viewModel::saveWebDavConfig,
+                        onTestConnection = viewModel::testWebDavConnection,
+                        onUploadNow = viewModel::uploadBackupToWebDav,
+                        onFetchBackups = viewModel::fetchWebDavBackups
                     )
                 }
             }
 
-            // 4. 本地 JSON 导入/导出备份
+            // 8. 本地 JSON 导入/导出备份
             item {
                 SettingsSectionCard(title = "本地数据备份（JSON）") {
                     Text(
@@ -712,33 +738,7 @@ fun SettingsScreen(
                 }
             }
 
-            // 4.5 WebDAV 云同步（支持坚果云免费版 / 自家 NAS）
-            item {
-                val webDavConfig by com.chronoday.app.data.sync.WebDavConfigStore
-                    .observe(context)
-                    .collectAsStateWithLifecycle(initialValue = com.chronoday.app.data.sync.WebDavConfigStore.get(context))
-                SettingsSectionCard(title = "WebDAV 云同步（支持坚果云）") {
-                    WebDavSyncContent(
-                        savedConfig = webDavConfig,
-                        isLocked = state.isWebDavLocked,
-                        isTesting = state.isWebDavTesting,
-                        isSaving = state.isWebDavSaving,
-                        isUploading = state.isWebDavUploading,
-                        isRestoring = state.isWebDavRestoring,
-                        errorMessage = state.webDavError,
-                        onClearError = viewModel::clearWebDavError,
-                        onUnlockEdit = viewModel::unlockWebDavEdit,
-                        onCancelEdit = viewModel::cancelWebDavEdit,
-                        onSaveAndVerify = viewModel::saveAndVerifyWebDavConfig,
-                        onSaveToggles = viewModel::saveWebDavConfig,
-                        onTestConnection = viewModel::testWebDavConnection,
-                        onUploadNow = viewModel::uploadBackupToWebDav,
-                        onFetchBackups = viewModel::fetchWebDavBackups
-                    )
-                }
-            }
-
-            // 5. 关于与检查更新
+            // 9. 关于与检查更新
             item {
                 SettingsSectionCard(title = "关于与检查更新") {
                     Row(
