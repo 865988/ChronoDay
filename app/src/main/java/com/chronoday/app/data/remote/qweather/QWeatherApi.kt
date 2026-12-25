@@ -11,28 +11,30 @@ import retrofit2.http.Url
  */
 interface QWeatherApi {
     @GET
-    suspend fun getWeatherNow(
+    suspend fun getWeatherCurrentV1(
         @Url url: String,
         @Header("X-QW-Api-Key") apiKey: String,
-        @Query("location") location: String,
+        @Query("localTime") localTime: Boolean = true,
         @Query("lang") lang: String = "zh"
-    ): QWeatherNowResponse
+    ): QWeatherCurrentV1Response
 
     @GET
-    suspend fun getWeather24h(
+    suspend fun getWeatherHourlyV1(
         @Url url: String,
         @Header("X-QW-Api-Key") apiKey: String,
-        @Query("location") location: String,
+        @Query("hours") hours: Int = 72,
+        @Query("localTime") localTime: Boolean = true,
         @Query("lang") lang: String = "zh"
-    ): QWeatherHourlyResponse
+    ): QWeatherHourlyV1Response
 
     @GET
-    suspend fun getWeather7d(
+    suspend fun getWeatherDailyV1(
         @Url url: String,
         @Header("X-QW-Api-Key") apiKey: String,
-        @Query("location") location: String,
+        @Query("days") days: Int = 15,
+        @Query("localTime") localTime: Boolean = true,
         @Query("lang") lang: String = "zh"
-    ): QWeatherDailyResponse
+    ): QWeatherDailyV1Response
 
     @GET
     suspend fun getMinutely5m(
@@ -41,14 +43,6 @@ interface QWeatherApi {
         @Query("location") lonLat: String,
         @Query("lang") lang: String = "zh"
     ): QWeatherMinutelyResponse
-
-    @GET
-    suspend fun getAirNow(
-        @Url url: String,
-        @Header("X-QW-Api-Key") apiKey: String,
-        @Query("location") location: String,
-        @Query("lang") lang: String = "zh"
-    ): QWeatherAirResponse
 
     @GET
     suspend fun getAstronomySun(
@@ -75,14 +69,6 @@ interface QWeatherApi {
         @Query("type") type: String = "0",
         @Query("lang") lang: String = "zh"
     ): QWeatherIndicesResponse
-
-    @GET
-    suspend fun getWarningNow(
-        @Url url: String,
-        @Header("X-QW-Api-Key") apiKey: String,
-        @Query("location") location: String,
-        @Query("lang") lang: String = "zh"
-    ): QWeatherWarningResponse
 
     @GET
     suspend fun getHistoricalWeather(

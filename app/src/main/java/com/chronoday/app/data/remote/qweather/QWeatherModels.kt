@@ -3,95 +3,116 @@ package com.chronoday.app.data.remote.qweather
 import kotlinx.serialization.Serializable
 
 @Serializable
-data class QWeatherNowResponse(
-    val code: String = "",
-    val now: QWeatherNow? = null
+data class QWeatherValueUnit(
+    val value: Double = 0.0,
+    val unit: String = ""
 )
 
 @Serializable
-data class QWeatherNow(
-    val temp: String = "0",
-    val feelsLike: String = "0",
-    val icon: String = "100",
+data class QWeatherConditionV1(
     val text: String = "",
-    val windDir: String = "",
-    val windScale: String = "",
-    val windSpeed: String = "0",
-    val humidity: String = "0",
-    val precip: String? = null,
-    val pressure: String = "0",
-    val vis: String = "0",
-    val cloud: String? = null,
-    val dew: String? = null
+    val code: String = "100"
 )
 
 @Serializable
-data class QWeatherHourlyResponse(
-    val code: String = "",
-    val hourly: List<QWeatherHourlyItem> = emptyList()
+data class QWeatherWindDirectionV1(
+    val degree: Int? = null,
+    val compass: String = ""
 )
 
 @Serializable
-data class QWeatherHourlyItem(
-    val fxTime: String = "",
-    val temp: String = "0",
-    val icon: String = "100",
-    val text: String = "",
-    val windDir: String? = null,
-    val windScale: String? = null,
-    val humidity: String? = null,
-    val pop: String? = null,
-    val precip: String? = null
+data class QWeatherWindV1(
+    val direction: QWeatherWindDirectionV1? = null,
+    val speed: QWeatherValueUnit? = null,
+    val scale: Int? = null
 )
 
 @Serializable
-data class QWeatherDailyResponse(
-    val code: String = "",
-    val daily: List<QWeatherDailyItem> = emptyList()
+data class QWeatherPrecipitationV1(
+    val amount: QWeatherValueUnit? = null,
+    val intensity: QWeatherValueUnit? = null,
+    val probability: Double? = null,
+    val type: String = "none"
 )
 
 @Serializable
-data class QWeatherDailyItem(
-    val fxDate: String = "",
+data class QWeatherCurrentV1Response(
+    val validTime: String = "",
+    val condition: QWeatherConditionV1? = null,
+    val temperature: QWeatherValueUnit? = null,
+    val feelsLike: QWeatherValueUnit? = null,
+    val humidity: Double? = null,
+    val wind: QWeatherWindV1? = null,
+    val windGust: QWeatherValueUnit? = null,
+    val precipitation: QWeatherPrecipitationV1? = null,
+    val pressure: QWeatherValueUnit? = null,
+    val visibility: QWeatherValueUnit? = null,
+    val dewPoint: QWeatherValueUnit? = null,
+    val cloudCover: Double? = null,
+    val uvIndex: Double? = null
+)
+
+@Serializable
+data class QWeatherHourlyV1Response(
+    val hours: List<QWeatherHourlyV1Item> = emptyList()
+)
+
+@Serializable
+data class QWeatherHourlyV1Item(
+    val forecastTime: String = "",
+    val condition: QWeatherConditionV1? = null,
+    val temperature: QWeatherValueUnit? = null,
+    val feelsLike: QWeatherValueUnit? = null,
+    val humidity: Double? = null,
+    val wind: QWeatherWindV1? = null,
+    val windGust: QWeatherValueUnit? = null,
+    val precipitation: QWeatherPrecipitationV1? = null,
+    val pressure: QWeatherValueUnit? = null,
+    val visibility: QWeatherValueUnit? = null,
+    val dewPoint: QWeatherValueUnit? = null,
+    val cloudCover: Double? = null,
+    val uvIndex: Double? = null
+)
+
+@Serializable
+data class QWeatherDailyV1Response(
+    val days: List<QWeatherDailyV1Item> = emptyList()
+)
+
+@Serializable
+data class QWeatherDailyV1Item(
+    val forecastStartTime: String = "",
+    val forecastEndTime: String = "",
+    val astro: QWeatherAstroV1? = null,
+    val temperatureMax: QWeatherValueUnit? = null,
+    val temperatureMin: QWeatherValueUnit? = null,
+    val temperatureAvg: QWeatherValueUnit? = null,
+    val uvIndexMax: Double? = null,
+    val daytime: QWeatherDayPartV1? = null,
+    val nighttime: QWeatherDayPartV1? = null
+)
+
+@Serializable
+data class QWeatherAstroV1(
     val sunrise: String? = null,
     val sunset: String? = null,
     val moonrise: String? = null,
     val moonset: String? = null,
-    val moonPhase: String? = null,
-    val tempMax: String = "0",
-    val tempMin: String = "0",
-    val iconDay: String = "100",
-    val textDay: String = "",
-    val iconNight: String? = null,
-    val textNight: String? = null,
-    val windDirDay: String? = null,
-    val windScaleDay: String? = null,
-    val windDirNight: String? = null,
-    val windScaleNight: String? = null,
-    val humidity: String? = null,
-    val precip: String? = null,
-    val pressure: String? = null,
-    val vis: String? = null,
-    val uvIndex: String? = null
+    val moonPhase: String? = null
 )
 
 @Serializable
-data class QWeatherAirResponse(
-    val code: String = "",
-    val now: QWeatherAirNow? = null
-)
-
-@Serializable
-data class QWeatherAirNow(
-    val aqi: String = "0",
-    val category: String = "",
-    val primary: String? = null,
-    val pm2p5: String? = null,
-    val pm10: String? = null,
-    val no2: String? = null,
-    val so2: String? = null,
-    val co: String? = null,
-    val o3: String? = null
+data class QWeatherDayPartV1(
+    val forecastStartTime: String = "",
+    val forecastEndTime: String = "",
+    val condition: QWeatherConditionV1? = null,
+    val temperatureMax: QWeatherValueUnit? = null,
+    val temperatureMin: QWeatherValueUnit? = null,
+    val humidity: Double? = null,
+    val wind: QWeatherWindV1? = null,
+    val windGustMax: QWeatherValueUnit? = null,
+    val precipitation: QWeatherPrecipitationV1? = null,
+    val cloudCover: Double? = null
 )
 
 @Serializable
@@ -138,20 +159,6 @@ data class QWeatherIndexItem(
     val type: String = "",
     val name: String = "",
     val category: String = "",
-    val text: String = ""
-)
-
-@Serializable
-data class QWeatherWarningResponse(
-    val code: String = "",
-    val warning: List<QWeatherWarningItem> = emptyList()
-)
-
-@Serializable
-data class QWeatherWarningItem(
-    val title: String = "",
-    val severity: String = "",
-    val typeName: String = "",
     val text: String = ""
 )
 
