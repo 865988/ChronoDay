@@ -973,28 +973,17 @@ private fun MinutelyPrecipCard(minutely: MinutelyPrecip) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                if (minutely.points.isNotEmpty()) {
-                    val isWet = recent5MinPrecip > 0.0
-                    val badgeBg = if (isWet) {
-                        Color(0xFF0284C7).copy(alpha = 0.14f)
-                    } else {
-                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
-                    }
-                    val badgeFg = if (isWet) {
-                        Color(0xFF0284C7)
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    }
+                if (recent5MinPrecip > 0.0) {
                     Spacer(Modifier.width(8.dp))
                     Surface(
-                        color = badgeBg,
+                        color = Color(0xFF0284C7).copy(alpha = 0.14f),
                         shape = RoundedCornerShape(10.dp)
                     ) {
                         Text(
                             text = "${String.format(java.util.Locale.US, "%.2f", recent5MinPrecip)} mm",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
-                            color = badgeFg,
+                            color = Color(0xFF0284C7),
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                         )
                     }
@@ -1192,7 +1181,7 @@ private fun HourlyForecastCard(
                     shape = RoundedCornerShape(50)
                 ) {
                     Text(
-                        text = if (hourly.size > 24) "72h" else "24h",
+                        text = if (hourly.size > 24) "72H" else "24H",
                         style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.Bold,
