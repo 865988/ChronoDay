@@ -54,7 +54,7 @@ data class NoteItem(
     val checklist: List<NoteChecklistItem> = emptyList(),
     val category: String = "随记",
     val templateId: String = "blank",
-    val colorHex: Long = 0xFF6B8BA4,
+    val colorHex: Long = 0xFF6C9EA6,
     val isPinned: Boolean = false,
     val reminderType: NoteReminderType = NoteReminderType.NONE,
     val reminderTimes: List<NoteReminderTime> = emptyList(),

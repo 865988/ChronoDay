@@ -19,7 +19,7 @@ android {
         minSdk = 33
         targetSdk = 36
         versionCode = 100 + ciBuildNumber
-        versionName = "2.1.0"
+        versionName = "2.1.1"
 
         buildConfigField("int", "BUILD_NUMBER", "$ciBuildNumber")
         buildConfigField("String", "GITHUB_REPO", "\"865988/ChronoDay\"")

@@ -88,6 +88,7 @@ class AnniversaryViewModel(
             } else {
                 AnniversaryMode.COUNTDOWN
             },
+            colorHex = 0xFF6C9EA6,
             reminderEnabled = true
         )
         _uiState.update { it.copy(editingAnniversary = draft, isEditorOpen = true) }

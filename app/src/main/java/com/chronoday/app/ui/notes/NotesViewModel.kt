@@ -105,7 +105,6 @@ class NotesViewModel(
     fun resetChecklist(note: NoteItem) {
         viewModelScope.launch {
             container.noteRepository.resetChecklist(note)
-            _uiState.update { it.copy(statusMessage = "已重置待办勾选状态") }
         }
     }
 

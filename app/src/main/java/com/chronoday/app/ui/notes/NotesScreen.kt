@@ -295,7 +295,6 @@ private fun NoteGlassCard(
     val badgeLabel = if (totalCount > 0) "待办 $checkedCount/$totalCount" else "随手记"
 
     Card(
-        onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -456,7 +455,7 @@ private fun NoteGlassCard(
                     }
                     if (totalCount > 5) {
                         Text(
-                            text = "还有 ${totalCount - 5} 项，点击展开全部...",
+                            text = "还有 ${totalCount - 5} 项，点击右上角编辑查看全部",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -465,13 +464,30 @@ private fun NoteGlassCard(
             }
 
             if (note.content.isNotBlank()) {
-                Text(
-                    text = note.content,
-                    style = if (totalCount == 0) MaterialTheme.typography.titleLarge else MaterialTheme.typography.bodyLarge,
-                    color = if (totalCount == 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis
-                )
+                if (totalCount == 0) {
+                    Text(
+                        text = note.content,
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                } else {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = note.content,
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Normal),
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.82f),
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                        )
+                    }
+                }
             }
         }
     }

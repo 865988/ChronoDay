@@ -23,7 +23,7 @@ data class NoteEntity(
     val checklistJson: String = "[]",
     val category: String = "随记",
     val templateId: String = "blank",
-    val colorHex: Long = 0xFF6B8BA4,
+    val colorHex: Long = 0xFF6C9EA6,
     val isPinned: Boolean = false,
     val reminderType: String = NoteReminderType.NONE.name,
     val reminderTimesJson: String = "[]",
