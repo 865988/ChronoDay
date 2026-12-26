@@ -28,7 +28,7 @@ import com.chronoday.app.data.local.entity.WeatherCacheEntity
         CustomTemplateEntity::class,
         AlarmEntity::class
     ],
-    version = 12,
+    version = 13,
     exportSchema = false
 )
 abstract class ChronoDayDatabase : RoomDatabase() {
@@ -108,6 +108,51 @@ abstract class ChronoDayDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_12_13 = object : Migration(12, 13) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `notes_new` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `content` TEXT NOT NULL,
+                        `checklistJson` TEXT NOT NULL,
+                        `category` TEXT NOT NULL,
+                        `templateId` TEXT NOT NULL,
+                        `colorHex` INTEGER NOT NULL,
+                        `isPinned` INTEGER NOT NULL,
+                        `reminderType` TEXT NOT NULL,
+                        `reminderTimesJson` TEXT NOT NULL,
+                        `reminderDateEpochDay` INTEGER,
+                        `reminderWeekdaysMask` INTEGER NOT NULL,
+                        `reminderDayOfMonth` INTEGER NOT NULL,
+                        `reminderMonth` INTEGER NOT NULL,
+                        `sortOrder` INTEGER NOT NULL,
+                        `createdAtEpochMs` INTEGER NOT NULL,
+                        `updatedAtEpochMs` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    INSERT INTO `notes_new` (
+                        `id`, `content`, `checklistJson`, `category`, `templateId`, `colorHex`,
+                        `isPinned`, `reminderType`, `reminderTimesJson`, `reminderDateEpochDay`,
+                        `reminderWeekdaysMask`, `reminderDayOfMonth`, `reminderMonth`,
+                        `sortOrder`, `createdAtEpochMs`, `updatedAtEpochMs`
+                    )
+                    SELECT
+                        `id`, `content`, `checklistJson`, `category`, `templateId`, `colorHex`,
+                        `isPinned`, `reminderType`, `reminderTimesJson`, `reminderDateEpochDay`,
+                        `reminderWeekdaysMask`, `reminderDayOfMonth`, `reminderMonth`,
+                        `sortOrder`, `createdAtEpochMs`, `updatedAtEpochMs`
+                    FROM `notes`
+                    """.trimIndent()
+                )
+                db.execSQL("DROP TABLE `notes`")
+                db.execSQL("ALTER TABLE `notes_new` RENAME TO `notes`")
+            }
+        }
+
         fun getInstance(context: Context): ChronoDayDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -122,7 +167,8 @@ abstract class ChronoDayDatabase : RoomDatabase() {
                         MIGRATION_8_9,
                         MIGRATION_9_10,
                         MIGRATION_10_11,
-                        MIGRATION_11_12
+                        MIGRATION_11_12,
+                        MIGRATION_12_13
                     )
                     .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()

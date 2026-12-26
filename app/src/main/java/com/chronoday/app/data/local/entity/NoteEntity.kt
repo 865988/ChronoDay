@@ -19,7 +19,6 @@ private val noteJson = Json {
 @Entity(tableName = "notes")
 data class NoteEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0L,
-    val title: String,
     val content: String = "",
     val checklistJson: String = "[]",
     val category: String = "随记",
@@ -38,7 +37,6 @@ data class NoteEntity(
 ) {
     fun toDomain(): NoteItem = NoteItem(
         id = id,
-        title = title,
         content = content,
         checklist = runCatching {
             noteJson.decodeFromString<List<NoteChecklistItem>>(checklistJson)
@@ -63,7 +61,6 @@ data class NoteEntity(
 
 fun NoteItem.toEntity(): NoteEntity = NoteEntity(
     id = id,
-    title = title,
     content = content,
     checklistJson = noteJson.encodeToString(checklist),
     category = category,

@@ -50,7 +50,6 @@ data class NoteReminderTime(
 @Serializable
 data class NoteItem(
     val id: Long = 0L,
-    val title: String,
     val content: String = "",
     val checklist: List<NoteChecklistItem> = emptyList(),
     val category: String = "随记",
@@ -67,6 +66,11 @@ data class NoteItem(
     val createdAtEpochMs: Long = System.currentTimeMillis(),
     val updatedAtEpochMs: Long = System.currentTimeMillis()
 ) {
+    fun displaySummary(): String =
+        checklist.firstOrNull { it.text.isNotBlank() }?.text?.trim()
+            ?: content.lineSequence().firstOrNull { it.isNotBlank() }?.trim()?.take(24)
+            ?: "随手记"
+
     fun isPeriodic(): Boolean =
         reminderType == NoteReminderType.DAILY ||
             reminderType == NoteReminderType.WEEKLY ||
@@ -178,7 +182,6 @@ data class NoteTemplate(
     fun toNewNote(): NoteItem {
         val now = System.currentTimeMillis()
         return NoteItem(
-            title = defaultTitle,
             content = defaultContent,
             checklist = defaultChecklist.map { NoteChecklistItem(text = it) },
             category = category,

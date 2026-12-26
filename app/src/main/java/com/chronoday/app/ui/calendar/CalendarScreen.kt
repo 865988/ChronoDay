@@ -809,7 +809,7 @@ private fun SelectedDateDetailCard(
                         )
                         Spacer(Modifier.width(10.dp))
                         Text(
-                            text = note.title.ifBlank { note.category },
+                            text = note.displaySummary(),
                             style = MaterialTheme.typography.bodyLarge,
                             fontWeight = FontWeight.Medium,
                             modifier = Modifier.weight(1f)

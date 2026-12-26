@@ -186,11 +186,10 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
                             "${time.formatted()} · ${note.content.lineSequence().firstOrNull { it.isNotBlank() }?.take(60).orEmpty()}"
                         else -> "${time.formatted()} · 点击打开记事本查看详情"
                     }
-                    val summaryTitle = note.title.trim().takeIf { it.isNotBlank() }?.let { "记事提醒 · $it" } ?: "记事提醒"
                     val sent = NotificationHelper.sendNoteNotification(
                         context = context,
                         notificationId = 30000 + ((note.id * 17 + idx) % 9000).toInt(),
-                        title = summaryTitle,
+                        title = "记事提醒",
                         body = body
                     )
                     if (sent) {

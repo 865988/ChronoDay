@@ -53,7 +53,6 @@ class NotesViewModel(
         _uiState.update {
             it.copy(
                 editingNote = NoteItem(
-                    title = "",
                     content = ""
                 )
             )
@@ -146,8 +145,7 @@ class NotesViewModel(
         val q = query.trim()
         if (q.isBlank()) return notes
         return notes.filter { note ->
-            note.title.contains(q, ignoreCase = true) ||
-                note.content.contains(q, ignoreCase = true) ||
+            note.content.contains(q, ignoreCase = true) ||
                 note.checklist.any { it.text.contains(q, ignoreCase = true) }
         }
     }

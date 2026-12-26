@@ -346,6 +346,16 @@ private fun NoteGlassCard(
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (checkedCount > 0) {
+                        IconButton(onClick = onResetChecks, modifier = Modifier.size(32.dp)) {
+                            Icon(
+                                Icons.Rounded.Refresh,
+                                contentDescription = "重置勾选",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(17.dp)
+                            )
+                        }
+                    }
                     IconButton(onClick = onTogglePin, modifier = Modifier.size(32.dp)) {
                         Icon(
                             Icons.Rounded.PushPin,
@@ -450,39 +460,6 @@ private fun NoteGlassCard(
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "已完成 $checkedCount / $totalCount",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = accent
-                        )
-                        if (checkedCount > 0) {
-                            Row(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable(onClick = onResetChecks)
-                                    .padding(horizontal = 6.dp, vertical = 2.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(3.dp)
-                            ) {
-                                Icon(
-                                    Icons.Rounded.Refresh,
-                                    contentDescription = "重置勾选",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                                Text(
-                                    text = "重置勾选",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
                     }
                 }
             }
@@ -594,7 +571,6 @@ private fun NoteEditorSheet(
         val hasAnyTime = cleanedOverall.isNotEmpty() || hasTimedTodos
         val finalType = if (hasAnyTime) reminderType else NoteReminderType.NONE
         return initial.copy(
-            title = "",
             content = content.trim(),
             checklist = cleanedChecklist,
             colorHex = colorHex,
