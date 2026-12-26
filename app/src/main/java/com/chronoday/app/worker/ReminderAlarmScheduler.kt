@@ -171,26 +171,36 @@ object ReminderAlarmScheduler {
         now: LocalDateTime = LocalDateTime.now()
     ): LocalDateTime? {
         var earliest: LocalDateTime? = null
+        val today = now.toLocalDate()
+        val tomorrowStart = today.plusDays(1).atStartOfDay()
         notes.forEach { note ->
             if (note.reminderType == NoteReminderType.NONE) return@forEach
-            val candidateTimes = buildList {
-                note.reminderTimes.forEach { rt ->
-                    add(LocalTime.of(rt.hour.coerceIn(0, 23), rt.minute.coerceIn(0, 59)))
-                }
-                note.checklist.forEach { item ->
-                    val h = item.reminderHour
-                    val m = item.reminderMinute
-                    if (h != null && m != null) {
-                        add(LocalTime.of(h.coerceIn(0, 23), m.coerceIn(0, 59)))
+            val timedChecklist = note.checklist.filter { it.hasReminderTime }
+            if (timedChecklist.isNotEmpty()) {
+                timedChecklist.forEach { item ->
+                    val h = item.reminderHour ?: return@forEach
+                    val m = item.reminderMinute ?: return@forEach
+                    val time = LocalTime.of(h.coerceIn(0, 23), m.coerceIn(0, 59))
+                    val baseNow = when {
+                        item.isChecked && note.reminderType == NoteReminderType.ONCE -> return@forEach
+                        item.isChecked -> tomorrowStart
+                        else -> now
+                    }
+                    val candidate = note.nextTriggerDateTime(time, baseNow)
+                    if (candidate != null && (earliest == null || candidate.isBefore(earliest))) {
+                        earliest = candidate
                     }
                 }
-            }.distinct()
-
-            candidateTimes.forEach { time ->
-                val candidate = note.nextTriggerDateTime(time, now)
-                if (candidate != null && (earliest == null || candidate.isBefore(earliest))) {
-                    earliest = candidate
-                }
+            } else {
+                note.reminderTimes
+                    .map { LocalTime.of(it.hour.coerceIn(0, 23), it.minute.coerceIn(0, 59)) }
+                    .distinct()
+                    .forEach { time ->
+                        val candidate = note.nextTriggerDateTime(time, now)
+                        if (candidate != null && (earliest == null || candidate.isBefore(earliest))) {
+                            earliest = candidate
+                        }
+                    }
             }
         }
         return earliest

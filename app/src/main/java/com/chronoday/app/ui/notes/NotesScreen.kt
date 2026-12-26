@@ -791,7 +791,7 @@ private fun NoteEditorSheet(
                 OutlinedTextField(
                     value = newChecklistInput,
                     onValueChange = { newChecklistInput = it },
-                    placeholder = { Text("添加待办事项（如：早饭后吃药）") },
+                    label = { Text("添加待办") },
                     singleLine = true,
                     modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(14.dp)

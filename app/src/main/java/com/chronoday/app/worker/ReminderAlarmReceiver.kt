@@ -41,9 +41,12 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
                     }
                     ACTION_NOTE_REMINDER -> {
                         runNoteReminderCheck(context)
+                        val nextBase = LocalDateTime.now()
+                            .truncatedTo(java.time.temporal.ChronoUnit.MINUTES)
+                            .plusSeconds(1)
                         ReminderAlarmScheduler.scheduleNextNoteReminder(
                             context = context,
-                            now = LocalDateTime.now().plusSeconds(35)
+                            now = nextBase
                         )
                     }
                     ACTION_MORNING_WEATHER -> {
@@ -169,41 +172,45 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
                 if (note.reminderType == NoteReminderType.NONE || !note.hasAnyReminderTime()) return@forEach
                 if (!note.matchesDate(today)) return@forEach
 
-                // 1. 整体提醒时间（可选）
-                note.reminderTimes.forEachIndexed { idx, time ->
-                    val targetMinutes = time.hour * 60 + time.minute
-                    val inWindow = nowMinutes in (targetMinutes - 1)..(targetMinutes + 15)
-                    if (!inWindow) return@forEachIndexed
+                val hasTimedTodos = note.checklist.any { it.hasReminderTime }
 
-                    val fireKey = "note_${note.id}_${todayEpoch}_${time.hour}_${time.minute}"
-                    if (sp.getBoolean(fireKey, false)) return@forEachIndexed
+                // 1. 整体提醒时间（仅在未给单条待办单独设时间时生效）
+                if (!hasTimedTodos) {
+                    note.reminderTimes.forEachIndexed { idx, time ->
+                        val targetMinutes = time.hour * 60 + time.minute
+                        val inWindow = nowMinutes in targetMinutes..(targetMinutes + 2)
+                        if (!inWindow) return@forEachIndexed
 
-                    val uncheckedCount = note.checklist.count { !it.isChecked }
-                    val body = when {
-                        note.checklist.isNotEmpty() && uncheckedCount > 0 ->
-                            "${time.formatted()} · 还有 $uncheckedCount 项待完成（${note.checklist.firstOrNull { !it.isChecked }?.text.orEmpty()}）"
-                        note.content.isNotBlank() ->
-                            "${time.formatted()} · ${note.content.lineSequence().firstOrNull { it.isNotBlank() }?.take(60).orEmpty()}"
-                        else -> "${time.formatted()} · 点击打开记事本查看详情"
-                    }
-                    val sent = NotificationHelper.sendNoteNotification(
-                        context = context,
-                        notificationId = 30000 + ((note.id * 17 + idx) % 9000).toInt(),
-                        title = "记事提醒",
-                        body = body
-                    )
-                    if (sent) {
-                        sp.edit().putBoolean(fireKey, true).apply()
+                        val fireKey = "note_${note.id}_${todayEpoch}_${time.hour}_${time.minute}"
+                        if (sp.getBoolean(fireKey, false)) return@forEachIndexed
+
+                        val uncheckedCount = note.checklist.count { !it.isChecked }
+                        val body = when {
+                            note.checklist.isNotEmpty() && uncheckedCount > 0 ->
+                                "${time.formatted()} · 还有 $uncheckedCount 项待完成（${note.checklist.firstOrNull { !it.isChecked }?.text.orEmpty()}）"
+                            note.content.isNotBlank() ->
+                                "${time.formatted()} · ${note.content.lineSequence().firstOrNull { it.isNotBlank() }?.take(60).orEmpty()}"
+                            else -> "${time.formatted()} · 点击打开记事本查看详情"
+                        }
+                        val sent = NotificationHelper.sendNoteNotification(
+                            context = context,
+                            notificationId = 30000 + ((note.id * 17 + idx) % 9000).toInt(),
+                            title = "记事提醒",
+                            body = body
+                        )
+                        if (sent) {
+                            sp.edit().putBoolean(fireKey, true).apply()
+                        }
                     }
                 }
 
-                // 2. 每条待办事项的独立提醒时间（已勾选完成的自动跳过不打扰；常驻通知栏直到勾选完成才消失）
+                // 2. 每条待办事项的独立提醒时间（严格到点触发、不提前抢跑；常驻通知栏直到勾选完成才消失）
                 note.checklist.forEach { item ->
                     if (item.isChecked) return@forEach
                     val h = item.reminderHour ?: return@forEach
                     val m = item.reminderMinute ?: return@forEach
                     val targetMinutes = h * 60 + m
-                    val inWindow = nowMinutes in (targetMinutes - 1)..(targetMinutes + 15)
+                    val inWindow = nowMinutes in targetMinutes..(targetMinutes + 2)
                     if (!inWindow) return@forEach
 
                     val fireKey = "todo_${note.id}_${todayEpoch}_${item.id}_${h}_${m}"
