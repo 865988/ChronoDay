@@ -197,7 +197,7 @@ class AlarmViewModel(
                 _uiState.update { it.copy(isEditorOpen = false, editingAlarm = null, statusMessage = msg) }
             } else {
                 AlarmScheduler.cancelAlarm(container.appContext, savedId)
-                _uiState.update { it.copy(isEditorOpen = false, editingAlarm = null, statusMessage = "闹钟已保存（未开启）") }
+                _uiState.update { it.copy(isEditorOpen = false, editingAlarm = null) }
             }
         }
     }
@@ -228,19 +228,17 @@ class AlarmViewModel(
                     val note = next.holidayNote?.let { " · $it" }.orEmpty()
                     "${next.countdownText}$note"
                 } else {
-                    "已开启闹钟"
+                    null
                 }
                 _uiState.update { it.copy(statusMessage = msg) }
             } else {
                 AlarmScheduler.cancelAlarm(container.appContext, updated.id)
-                _uiState.update { it.copy(statusMessage = "已关闭 ${updated.formattedTime()} 闹钟") }
             }
         }
     }
 
     fun cancelSnooze(alarm: AlarmItem) {
         AlarmScheduler.cancelSnooze(container.appContext, alarm.id)
-        _uiState.update { it.copy(statusMessage = "已取消稍后提醒") }
     }
 
     fun toggleSkipNext(alarm: AlarmItem) {
@@ -269,7 +267,6 @@ class AlarmViewModel(
         viewModelScope.launch {
             AlarmScheduler.cancelAlarm(container.appContext, alarmId)
             container.alarmRepository.deleteById(alarmId)
-            _uiState.update { it.copy(statusMessage = "已删除闹钟") }
         }
     }
 

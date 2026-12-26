@@ -204,7 +204,7 @@ val HolidayRestColor = Color(0xFF5D9B7E)
 val HolidayWorkColor = Color(0xFFC47A7A)
 val WeekendTextColor = Color(0xFFC27B82)
 
-// 纪念日与记事本柔和莫兰迪预设色板（默认首位淡蓝色）
+// 纪念日柔和莫兰迪预设色板（默认首位淡蓝色）
 val AnniversaryColorPresets: List<Long> = listOf(
     0xFF6C9EA6, // 海盐淡蓝（默认首位）
     0xFF6B8BA4, // 雾霭蓝
@@ -213,5 +213,17 @@ val AnniversaryColorPresets: List<Long> = listOf(
     0xFF7A9E87, // 鼠尾草绿
     0xFF9A8EB8, // 丁香紫
     0xFFD19477, // 落日杏
+    0xFF7E8794  // 暖岩灰
+)
+
+// 记事本柔和莫兰迪预设色板（默认首位燕麦暖黄，按暖→粉→紫→蓝→绿→灰顺滑色相排列）
+val NoteColorPresets: List<Long> = listOf(
+    0xFFC49A76, // 燕麦暖黄（默认首位）
+    0xFFD19477, // 落日杏
+    0xFFC48B9F, // 干枯玫瑰
+    0xFF9A8EB8, // 丁香紫
+    0xFF6B8BA4, // 雾霭蓝
+    0xFF6C9EA6, // 海盐淡蓝
+    0xFF7A9E87, // 鼠尾草绿
     0xFF7E8794  // 暖岩灰
 )

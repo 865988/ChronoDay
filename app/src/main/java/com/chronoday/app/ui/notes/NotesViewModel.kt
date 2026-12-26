@@ -16,8 +16,7 @@ data class NotesUiState(
     val allNotes: List<NoteItem> = emptyList(),
     val filteredNotes: List<NoteItem> = emptyList(),
     val searchQuery: String = "",
-    val editingNote: NoteItem? = null,
-    val statusMessage: String? = null
+    val editingNote: NoteItem? = null
 )
 
 class NotesViewModel(
@@ -37,6 +36,15 @@ class NotesViewModel(
                     )
                 }
             }
+        }
+    }
+
+    fun checkDailyChecklistReset() {
+        viewModelScope.launch {
+            com.chronoday.app.worker.ReminderAlarmReceiver.resetDailyChecklistsIfNeeded(
+                container.appContext,
+                container
+            )
         }
     }
 
@@ -98,6 +106,11 @@ class NotesViewModel(
                     note.id,
                     itemId
                 )
+                com.chronoday.app.worker.ReminderAlarmScheduler.cancelSnoozedTodoNotification(
+                    container.appContext,
+                    note.id,
+                    itemId
+                )
             }
         }
     }
@@ -117,6 +130,11 @@ class NotesViewModel(
                     noteId,
                     item.id
                 )
+                com.chronoday.app.worker.ReminderAlarmScheduler.cancelSnoozedTodoNotification(
+                    container.appContext,
+                    noteId,
+                    item.id
+                )
             }
             container.noteRepository.deleteNote(noteId)
             com.chronoday.app.worker.NoteChecklistResetStore.setAutoResetEnabled(container.appContext, noteId, false)
@@ -131,10 +149,6 @@ class NotesViewModel(
         viewModelScope.launch {
             container.noteRepository.updateOrder(merged)
         }
-    }
-
-    fun clearStatusMessage() {
-        _uiState.update { it.copy(statusMessage = null) }
     }
 
     private fun applyFilter(

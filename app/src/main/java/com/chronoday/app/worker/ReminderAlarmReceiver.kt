@@ -69,10 +69,60 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
                         val notifId = intent.getIntExtra(EXTRA_NOTIFICATION_ID, -1)
                         if (noteId > 0L && itemId.isNotBlank()) {
                             completeNoteTodoItem(context, noteId, itemId)
+                            ReminderAlarmScheduler.cancelSnoozedTodoNotification(context, noteId, itemId)
                         }
                         if (notifId > 0) {
                             runCatching {
                                 androidx.core.app.NotificationManagerCompat.from(context).cancel(notifId)
+                            }
+                        }
+                    }
+                    ACTION_SNOOZE_NOTE_TODO -> {
+                        val noteId = intent.getLongExtra(EXTRA_NOTE_ID, -1L)
+                        val itemId = intent.getStringExtra(EXTRA_TODO_ITEM_ID).orEmpty()
+                        val notifId = intent.getIntExtra(EXTRA_NOTIFICATION_ID, -1)
+                        val title = intent.getStringExtra(EXTRA_TODO_TITLE).orEmpty()
+                        val body = intent.getStringExtra(EXTRA_TODO_BODY).orEmpty()
+                        if (notifId > 0) {
+                            runCatching {
+                                androidx.core.app.NotificationManagerCompat.from(context).cancel(notifId)
+                            }
+                        }
+                        if (noteId > 0L && itemId.isNotBlank()) {
+                            ReminderAlarmScheduler.scheduleSnoozedTodoNotification(
+                                context = context,
+                                noteId = noteId,
+                                itemId = itemId,
+                                title = title,
+                                body = body,
+                                delayMinutes = 10
+                            )
+                        }
+                    }
+                    ACTION_FIRE_SNOOZED_TODO -> {
+                        val noteId = intent.getLongExtra(EXTRA_NOTE_ID, -1L)
+                        val itemId = intent.getStringExtra(EXTRA_TODO_ITEM_ID).orEmpty()
+                        val title = intent.getStringExtra(EXTRA_TODO_TITLE).orEmpty()
+                        val body = intent.getStringExtra(EXTRA_TODO_BODY).orEmpty()
+                        if (noteId > 0L && itemId.isNotBlank()) {
+                            val app = context.applicationContext as? ChronoDayApplication
+                            val notes = runCatching { app?.container?.noteRepository?.getAllNotesOnce() }
+                                .getOrNull().orEmpty()
+                            val targetNote = notes.firstOrNull { it.id == noteId }
+                            val targetItem = targetNote?.checklist?.firstOrNull { it.id == itemId }
+                            if (targetNote != null && targetItem != null && !targetItem.isChecked) {
+                                val resolvedTitle = title.ifBlank { targetItem.text }
+                                val resolvedBody = body.ifBlank {
+                                    targetNote.content.trim().ifBlank { "点击「标记已完成」即可关闭提醒" }
+                                }
+                                NotificationHelper.sendTodoNotification(
+                                    context = context,
+                                    notificationId = NotificationHelper.todoNotificationId(noteId, itemId),
+                                    noteId = noteId,
+                                    itemId = itemId,
+                                    title = resolvedTitle,
+                                    body = resolvedBody
+                                )
                             }
                         }
                     }
@@ -88,9 +138,13 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
         const val ACTION_NOTE_REMINDER = "com.chronoday.app.ACTION_NOTE_REMINDER"
         const val ACTION_MORNING_WEATHER = "com.chronoday.app.ACTION_MORNING_WEATHER"
         const val ACTION_COMPLETE_NOTE_TODO = "com.chronoday.app.ACTION_COMPLETE_NOTE_TODO"
+        const val ACTION_SNOOZE_NOTE_TODO = "com.chronoday.app.ACTION_SNOOZE_NOTE_TODO"
+        const val ACTION_FIRE_SNOOZED_TODO = "com.chronoday.app.ACTION_FIRE_SNOOZED_TODO"
         const val EXTRA_NOTE_ID = "extra_note_id"
         const val EXTRA_TODO_ITEM_ID = "extra_todo_item_id"
         const val EXTRA_NOTIFICATION_ID = "extra_notification_id"
+        const val EXTRA_TODO_TITLE = "extra_todo_title"
+        const val EXTRA_TODO_BODY = "extra_todo_body"
         private const val NOTE_FIRED_PREFS = "chronoday_note_reminder_fired"
 
         suspend fun runAnniversaryCheck(context: Context) {

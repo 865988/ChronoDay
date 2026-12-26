@@ -61,8 +61,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SheetValue
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -89,7 +87,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.chronoday.app.domain.calendar.LunarCalendarEngine
-import com.chronoday.app.ui.theme.AnniversaryColorPresets
+import com.chronoday.app.ui.theme.NoteColorPresets
 import com.chronoday.app.domain.model.NoteChecklistItem
 import com.chronoday.app.domain.model.NoteItem
 import com.chronoday.app.domain.model.NoteReminderTime
@@ -111,15 +109,22 @@ fun NotesScreen(
     onOpenSettings: () -> Unit
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val snackbarHostState = remember { SnackbarHostState() }
     var showSearchBar by remember { mutableStateOf(false) }
     var pendingDeleteNote by remember { mutableStateOf<NoteItem?>(null) }
 
-    LaunchedEffect(state.statusMessage) {
-        state.statusMessage?.let { msg ->
-            snackbarHostState.showSnackbar(msg)
-            viewModel.clearStatusMessage()
+    // 进入记事本页或 App 后台跨 0 点切回前台时，自动触发周期待办重置检查
+    LaunchedEffect(Unit) {
+        viewModel.checkDailyChecklistReset()
+    }
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                viewModel.checkDailyChecklistReset()
+            }
         }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     Scaffold(
@@ -152,7 +157,6 @@ fun NotesScreen(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
             )
         },
-        snackbarHost = { SnackbarHost(snackbarHostState) },
         containerColor = Color.Transparent
     ) { innerPadding ->
         val listState = rememberLazyListState()
@@ -644,7 +648,7 @@ private fun NoteEditorSheet(
             // 莫兰迪色卡标记
             Text("色卡标记", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                AnniversaryColorPresets.forEach { hex ->
+                NoteColorPresets.forEach { hex ->
                     val selected = colorHex == hex
                     Box(
                         modifier = Modifier

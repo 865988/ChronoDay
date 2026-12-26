@@ -321,6 +321,58 @@ object ReminderAlarmScheduler {
         }
     }
 
+    fun scheduleSnoozedTodoNotification(
+        context: Context,
+        noteId: Long,
+        itemId: String,
+        title: String,
+        body: String,
+        delayMinutes: Int = 10
+    ) {
+        val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+        val notifId = NotificationHelper.todoNotificationId(noteId, itemId)
+        val requestCode = notifId + 120000
+        val triggerAtMillis = System.currentTimeMillis() + delayMinutes.coerceAtLeast(1) * 60_000L
+        val intent = Intent(context, ReminderAlarmReceiver::class.java).apply {
+            action = ReminderAlarmReceiver.ACTION_FIRE_SNOOZED_TODO
+            putExtra(ReminderAlarmReceiver.EXTRA_NOTE_ID, noteId)
+            putExtra(ReminderAlarmReceiver.EXTRA_TODO_ITEM_ID, itemId)
+            putExtra(ReminderAlarmReceiver.EXTRA_NOTIFICATION_ID, notifId)
+            putExtra(ReminderAlarmReceiver.EXTRA_TODO_TITLE, title)
+            putExtra(ReminderAlarmReceiver.EXTRA_TODO_BODY, body)
+        }
+        val pi = PendingIntent.getBroadcast(
+            context,
+            requestCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val showIntent = PendingIntent.getActivity(
+            context,
+            requestCode + 1000,
+            com.chronoday.app.MainActivity.createOpenTabIntent(context, "notes"),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        if (AlarmScheduler.canScheduleExactAlarms(context)) {
+            runCatching {
+                am.setAlarmClock(AlarmManager.AlarmClockInfo(triggerAtMillis, showIntent), pi)
+            }.onFailure {
+                runCatching {
+                    am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pi)
+                }.onFailure {
+                    runCatching { am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pi) }
+                }
+            }
+        } else {
+            runCatching { am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pi) }
+        }
+    }
+
+    fun cancelSnoozedTodoNotification(context: Context, noteId: Long, itemId: String) {
+        val requestCode = NotificationHelper.todoNotificationId(noteId, itemId) + 120000
+        cancelPending(context, ReminderAlarmReceiver.ACTION_FIRE_SNOOZED_TODO, requestCode)
+    }
+
     private fun cancelPending(context: Context, action: String, requestCode: Int) {
         val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
         val intent = Intent(context, ReminderAlarmReceiver::class.java).apply { this.action = action }

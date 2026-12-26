@@ -140,6 +140,21 @@ object NotificationHelper {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val snoozeIntent = android.content.Intent(context, ReminderAlarmReceiver::class.java).apply {
+            action = ReminderAlarmReceiver.ACTION_SNOOZE_NOTE_TODO
+            putExtra(ReminderAlarmReceiver.EXTRA_NOTE_ID, noteId)
+            putExtra(ReminderAlarmReceiver.EXTRA_TODO_ITEM_ID, itemId)
+            putExtra(ReminderAlarmReceiver.EXTRA_NOTIFICATION_ID, notificationId)
+            putExtra(ReminderAlarmReceiver.EXTRA_TODO_TITLE, title)
+            putExtra(ReminderAlarmReceiver.EXTRA_TODO_BODY, body)
+        }
+        val snoozePending = PendingIntent.getBroadcast(
+            context,
+            notificationId + 80000,
+            snoozeIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
         val notification = NotificationCompat.Builder(context, CHANNEL_NOTE)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setContentTitle(title)
@@ -147,6 +162,7 @@ object NotificationHelper {
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setContentIntent(openPending)
             .addAction(0, "标记已完成", completePending)
+            .addAction(0, "10分钟后", snoozePending)
             .setOngoing(true)
             .setAutoCancel(false)
             .setPriority(NotificationCompat.PRIORITY_HIGH)

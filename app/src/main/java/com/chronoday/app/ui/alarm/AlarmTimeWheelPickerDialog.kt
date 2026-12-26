@@ -128,25 +128,52 @@ fun AlarmTimeWheelPickerDialog(
                     )
                     if (showCurrentTimeAction) {
                         Spacer(Modifier.height(6.dp))
-                        Surface(
-                            onClick = {
-                                val now = LocalTime.now()
-                                selectedHour = now.hour
-                                selectedMinute = now.minute
-                                selectedSecond = if (showSeconds) now.second else 0
-                                wheelResetKey++
-                                onWheelStep()
-                            },
-                            shape = RoundedCornerShape(50),
-                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = "当前时间",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Medium,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
-                            )
+                            Surface(
+                                onClick = {
+                                    val now = LocalTime.now()
+                                    selectedHour = now.hour
+                                    selectedMinute = now.minute
+                                    selectedSecond = if (showSeconds) now.second else 0
+                                    wheelResetKey++
+                                    onWheelStep()
+                                },
+                                shape = RoundedCornerShape(50),
+                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                            ) {
+                                Text(
+                                    text = "当前时间",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                                )
+                            }
+                            listOf(5, 10).forEach { deltaMin ->
+                                Surface(
+                                    onClick = {
+                                        val shifted = LocalTime.of(selectedHour, selectedMinute)
+                                            .plusMinutes(deltaMin.toLong())
+                                        selectedHour = shifted.hour
+                                        selectedMinute = shifted.minute
+                                        wheelResetKey++
+                                        onWheelStep()
+                                    },
+                                    shape = RoundedCornerShape(50),
+                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
+                                ) {
+                                    Text(
+                                        text = "+${deltaMin}分",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                    )
+                                }
+                            }
                         }
                     }
                 }
