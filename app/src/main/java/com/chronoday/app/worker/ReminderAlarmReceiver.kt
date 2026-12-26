@@ -186,10 +186,11 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
                             "${time.formatted()} · ${note.content.lineSequence().firstOrNull { it.isNotBlank() }?.take(60).orEmpty()}"
                         else -> "${time.formatted()} · 点击打开记事本查看详情"
                     }
+                    val summaryTitle = note.title.trim().takeIf { it.isNotBlank() }?.let { "记事提醒 · $it" } ?: "记事提醒"
                     val sent = NotificationHelper.sendNoteNotification(
                         context = context,
                         notificationId = 30000 + ((note.id * 17 + idx) % 9000).toInt(),
-                        title = "记事提醒 · ${note.title}",
+                        title = summaryTitle,
                         body = body
                     )
                     if (sent) {
@@ -197,30 +198,25 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
                     }
                 }
 
-                // 2. 每条待办事项的独立提醒时间（已勾选完成的自动跳过不打扰；标题突出当前待办，正文附带备注说明）
-                note.checklist.forEachIndexed { itemIdx, item ->
-                    if (item.isChecked) return@forEachIndexed
-                    val h = item.reminderHour ?: return@forEachIndexed
-                    val m = item.reminderMinute ?: return@forEachIndexed
+                // 2. 每条待办事项的独立提醒时间（已勾选完成的自动跳过不打扰；常驻通知栏直到勾选完成才消失）
+                note.checklist.forEach { item ->
+                    if (item.isChecked) return@forEach
+                    val h = item.reminderHour ?: return@forEach
+                    val m = item.reminderMinute ?: return@forEach
                     val targetMinutes = h * 60 + m
                     val inWindow = nowMinutes in (targetMinutes - 1)..(targetMinutes + 15)
-                    if (!inWindow) return@forEachIndexed
+                    if (!inWindow) return@forEach
 
                     val fireKey = "todo_${note.id}_${todayEpoch}_${item.id}_${h}_${m}"
-                    if (sp.getBoolean(fireKey, false)) return@forEachIndexed
+                    if (sp.getBoolean(fireKey, false)) return@forEach
 
                     val formattedTime = item.formattedReminderTime().orEmpty()
-                    val noteTitle = note.title.ifBlank { "记事" }
                     val remarks = note.content.trim()
                     val notifTitle = "$formattedTime · ${item.text}"
-                    val notifBody = if (remarks.isNotBlank()) {
-                        "$noteTitle · $remarks"
-                    } else {
-                        "来自记事「$noteTitle」"
-                    }
+                    val notifBody = remarks.ifBlank { "点击「标记已完成」即可关闭提醒" }
                     val sent = NotificationHelper.sendTodoNotification(
                         context = context,
-                        notificationId = 40000 + ((note.id * 31 + itemIdx) % 9000).toInt(),
+                        notificationId = NotificationHelper.todoNotificationId(note.id, item.id),
                         noteId = note.id,
                         itemId = item.id,
                         title = notifTitle,

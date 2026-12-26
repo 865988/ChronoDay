@@ -97,6 +97,17 @@ object NotificationHelper {
         body = body
     )
 
+    fun todoNotificationId(noteId: Long, itemId: String): Int {
+        val hash = (noteId * 31L + itemId.hashCode().toLong()) and 0x7FFFFFFFL
+        return 40000 + (hash % 9000L).toInt()
+    }
+
+    fun cancelTodoNotification(context: Context, noteId: Long, itemId: String) {
+        runCatching {
+            NotificationManagerCompat.from(context).cancel(todoNotificationId(noteId, itemId))
+        }
+    }
+
     fun sendTodoNotification(
         context: Context,
         notificationId: Int,
@@ -136,7 +147,8 @@ object NotificationHelper {
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setContentIntent(openPending)
             .addAction(0, "标记已完成", completePending)
-            .setAutoCancel(true)
+            .setOngoing(true)
+            .setAutoCancel(false)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .build()

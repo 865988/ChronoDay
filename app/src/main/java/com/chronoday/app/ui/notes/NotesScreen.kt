@@ -46,6 +46,7 @@ import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -253,7 +254,14 @@ fun NotesScreen(
         AlertDialog(
             onDismissRequest = { pendingDeleteNote = null },
             title = { Text("删除记事") },
-            text = { Text("确定要删除「${target.title.ifBlank { "未命名记事" }}」吗？") },
+            text = {
+                val summary = target.checklist.firstOrNull()?.text
+                    ?: target.content.lineSequence().firstOrNull { it.isNotBlank() }?.take(18)
+                Text(
+                    if (!summary.isNullOrBlank()) "确定要删除「$summary」吗？"
+                    else "确定要删除这条记事吗？"
+                )
+            },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -283,16 +291,17 @@ private fun NoteGlassCard(
     val accent = Color(note.colorHex)
     val checkedCount = note.checklist.count { it.isChecked }
     val totalCount = note.checklist.size
+    val hasActiveReminder = note.reminderType != NoteReminderType.NONE && note.hasAnyReminderTime()
+    val badgeLabel = if (totalCount > 0) "待办 $checkedCount/$totalCount" else "随手记"
 
     Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(
             width = if (note.isPinned) 1.4.dp else 1.dp,
-            color = if (note.isPinned) accent.copy(alpha = 0.65f) else MaterialTheme.colorScheme.outline
+            color = if (note.isPinned) accent.copy(alpha = 0.55f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
         )
     ) {
         Column(
@@ -305,40 +314,60 @@ private fun NoteGlassCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
-                    modifier = Modifier.weight(1f),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(10.dp)
-                            .clip(CircleShape)
-                            .background(accent)
-                    )
-                    Text(
-                        text = note.title.ifBlank { "未命名记事" },
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onTogglePin, modifier = Modifier.size(30.dp)) {
+                    Surface(
+                        color = accent.copy(alpha = 0.14f),
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text(
+                            text = badgeLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = accent,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                    if (note.isPeriodic() && hasActiveReminder) {
                         Icon(
-                            Icons.Rounded.PushPin,
-                            contentDescription = "置顶",
-                            tint = if (note.isPinned) accent else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+                            Icons.Rounded.Repeat,
+                            contentDescription = note.reminderCycleLabel(),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(16.dp)
                         )
                     }
-                    IconButton(onClick = onDelete, modifier = Modifier.size(30.dp)) {
+                    if (hasActiveReminder) {
+                        Icon(
+                            Icons.Rounded.NotificationsActive,
+                            contentDescription = "已开启提醒",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onTogglePin, modifier = Modifier.size(32.dp)) {
+                        Icon(
+                            Icons.Rounded.PushPin,
+                            contentDescription = "置顶",
+                            tint = if (note.isPinned) accent else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                            modifier = Modifier.size(17.dp)
+                        )
+                    }
+                    IconButton(onClick = onClick, modifier = Modifier.size(32.dp)) {
+                        Icon(
+                            Icons.Rounded.Edit,
+                            contentDescription = "编辑",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(17.dp)
+                        )
+                    }
+                    IconButton(onClick = onDelete, modifier = Modifier.size(32.dp)) {
                         Icon(
                             Icons.Rounded.DeleteOutline,
                             contentDescription = "删除",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                            modifier = Modifier.size(17.dp)
+                            tint = MaterialTheme.colorScheme.error.copy(alpha = 0.8f),
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                 }
@@ -490,7 +519,6 @@ private fun NoteEditorSheet(
         skipPartiallyExpanded = true,
         confirmValueChange = { it != SheetValue.Hidden }
     )
-    var title by remember(initial) { mutableStateOf(initial.title) }
     var content by remember(initial) { mutableStateOf(initial.content) }
     var colorHex by remember(initial) { mutableStateOf(initial.colorHex) }
     var isPinned by remember(initial) { mutableStateOf(initial.isPinned) }
@@ -566,7 +594,7 @@ private fun NoteEditorSheet(
         val hasAnyTime = cleanedOverall.isNotEmpty() || hasTimedTodos
         val finalType = if (hasAnyTime) reminderType else NoteReminderType.NONE
         return initial.copy(
-            title = title.trim().ifBlank { "未命名记事" },
+            title = "",
             content = content.trim(),
             checklist = cleanedChecklist,
             colorHex = colorHex,
@@ -603,7 +631,7 @@ private fun NoteEditorSheet(
                 .imePadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 18.dp, vertical = 18.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -620,15 +648,6 @@ private fun NoteEditorSheet(
                     Icon(Icons.Rounded.Close, contentDescription = "关闭")
                 }
             }
-
-            OutlinedTextField(
-                value = title,
-                onValueChange = { title = it },
-                label = { Text("标题") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp)
-            )
 
             // 莫兰迪色卡标记
             Text("色卡标记", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -983,12 +1002,13 @@ private fun NoteEditorSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("置顶展示", style = MaterialTheme.typography.bodyMedium)
+                Text("置顶", style = MaterialTheme.typography.bodyLarge)
                 Switch(checked = isPinned, onCheckedChange = { isPinned = it })
             }
 
             Button(
                 onClick = { onSave(buildCurrentNote(), autoResetPeriodic) },
+                enabled = checklist.isNotEmpty() || content.isNotBlank(),
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(14.dp)
             ) {
@@ -1054,6 +1074,7 @@ private fun NoteEditorSheet(
             initialMinute = initM,
             title = dialogTitle,
             showSeconds = false,
+            showCurrentTimeAction = true,
             onConfirm = { h, m, _ ->
                 ensureCycleActive()
                 when (target) {

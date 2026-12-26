@@ -38,8 +38,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.chronoday.app.domain.model.CalendarDayInfo
 import com.chronoday.app.domain.model.DayAlmanacInfo
+import java.time.LocalTime
 
 private val YiGreen = Color(0xFF16A34A)
 private val JiRed = Color(0xFFDC2626)
@@ -58,7 +60,16 @@ fun FullAlmanacSheet(
         skipPartiallyExpanded = true,
         confirmValueChange = { it != SheetValue.Hidden }
     )
-    var selectedShichenIndex by remember(info.date) { mutableIntStateOf(0) }
+    val currentShichenIndex = remember(info.date, info.isToday, almanac.shichens.size) {
+        if (info.isToday && almanac.shichens.isNotEmpty()) {
+            (((LocalTime.now().hour + 1) / 2) % 12).coerceIn(0, almanac.shichens.lastIndex)
+        } else {
+            -1
+        }
+    }
+    var selectedShichenIndex by remember(info.date, currentShichenIndex) {
+        mutableIntStateOf(if (currentShichenIndex >= 0) currentShichenIndex else 0)
+    }
     val activeShichen = almanac.shichens.getOrNull(selectedShichenIndex)
 
     ModalBottomSheet(
@@ -170,7 +181,7 @@ fun FullAlmanacSheet(
             // 十二时辰吉凶交互网格
             if (almanac.shichens.isNotEmpty()) {
                 Text(
-                    text = "十二时辰吉凶（点击查看时辰宜忌）",
+                    text = "十二时辰吉凶",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold
                 )
@@ -184,8 +195,10 @@ fun FullAlmanacSheet(
                             rowItems.forEachIndexed { colIdx, sc ->
                                 val idx = rowIdx * 4 + colIdx
                                 val selected = idx == selectedShichenIndex
+                                val isCurrentNow = idx == currentShichenIndex
                                 val isJi = sc.luck == "吉"
                                 val accent = if (isJi) YiGreen else JiRed
+                                val shortRange = shichenShortTimeRange(sc.zhi, sc.timeRange)
                                 Surface(
                                     onClick = { selectedShichenIndex = idx },
                                     shape = RoundedCornerShape(12.dp),
@@ -204,13 +217,22 @@ fun FullAlmanacSheet(
                                         Text(
                                             text = "${sc.zhi}时",
                                             style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.SemiBold
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1
                                         )
                                         Text(
-                                            text = sc.luck.ifBlank { "平" },
+                                            text = shortRange,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontSize = 10.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1
+                                        )
+                                        Text(
+                                            text = if (isCurrentNow) "${sc.luck.ifBlank { "平" }} · 当前" else sc.luck.ifBlank { "平" },
                                             style = MaterialTheme.typography.labelSmall,
                                             fontWeight = FontWeight.Bold,
-                                            color = accent
+                                            color = accent,
+                                            maxLines = 1
                                         )
                                     }
                                 }
@@ -221,6 +243,7 @@ fun FullAlmanacSheet(
 
                 // 选中时辰详情
                 activeShichen?.let { sc ->
+                    val fullRange = shichenFullTimeRange(sc.zhi, sc.timeRange)
                     Surface(
                         shape = RoundedCornerShape(14.dp),
                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.32f),
@@ -231,7 +254,7 @@ fun FullAlmanacSheet(
                             verticalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
                             Text(
-                                text = "${sc.zhi}时（${sc.timeRange}）· ${sc.ganZhi} · ${sc.tianShen}（${sc.luck}）· ${sc.chongSha}",
+                                text = "${sc.zhi}时 $fullRange · ${sc.ganZhi} · ${sc.tianShen} ${sc.luck} · ${sc.chongSha}",
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.primary
@@ -322,3 +345,36 @@ private fun AlmanacDetailLine(label: String, value: String) {
         )
     }
 }
+
+private fun shichenShortTimeRange(zhi: String, fallback: String): String = when (zhi) {
+    "子" -> "23-1点"
+    "丑" -> "1-3点"
+    "寅" -> "3-5点"
+    "卯" -> "5-7点"
+    "辰" -> "7-9点"
+    "巳" -> "9-11点"
+    "午" -> "11-13点"
+    "未" -> "13-15点"
+    "申" -> "15-17点"
+    "酉" -> "17-19点"
+    "戌" -> "19-21点"
+    "亥" -> "21-23点"
+    else -> fallback
+}
+
+private fun shichenFullTimeRange(zhi: String, fallback: String): String = when (zhi) {
+    "子" -> "23:00-01:00"
+    "丑" -> "01:00-03:00"
+    "寅" -> "03:00-05:00"
+    "卯" -> "05:00-07:00"
+    "辰" -> "07:00-09:00"
+    "巳" -> "09:00-11:00"
+    "午" -> "11:00-13:00"
+    "未" -> "13:00-15:00"
+    "申" -> "15:00-17:00"
+    "酉" -> "17:00-19:00"
+    "戌" -> "19:00-21:00"
+    "亥" -> "21:00-23:00"
+    else -> fallback
+}
+

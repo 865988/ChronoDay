@@ -33,6 +33,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -50,6 +51,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import java.time.LocalTime
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.exp
@@ -67,12 +69,14 @@ fun AlarmTimeWheelPickerDialog(
     initialSecond: Int = 0,
     title: String = "设置响铃时间",
     showSeconds: Boolean = true,
+    showCurrentTimeAction: Boolean = false,
     onDismiss: () -> Unit,
     onConfirm: (hour: Int, minute: Int, second: Int) -> Unit
 ) {
     var selectedHour by remember { mutableIntStateOf(initialHour.coerceIn(0, 23)) }
     var selectedMinute by remember { mutableIntStateOf(initialMinute.coerceIn(0, 59)) }
     var selectedSecond by remember { mutableIntStateOf(if (showSeconds) initialSecond.coerceIn(0, 59) else 0) }
+    var wheelResetKey by remember { mutableIntStateOf(0) }
 
     val context = LocalContext.current
     val view = LocalView.current
@@ -122,6 +126,29 @@ fun AlarmTimeWheelPickerDialog(
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary
                     )
+                    if (showCurrentTimeAction) {
+                        Spacer(Modifier.height(6.dp))
+                        Surface(
+                            onClick = {
+                                val now = LocalTime.now()
+                                selectedHour = now.hour
+                                selectedMinute = now.minute
+                                selectedSecond = if (showSeconds) now.second else 0
+                                wheelResetKey++
+                                onWheelStep()
+                            },
+                            shape = RoundedCornerShape(50),
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                        ) {
+                            Text(
+                                text = "当前时间",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                            )
+                        }
+                    }
                 }
 
                 // 列标题
@@ -174,35 +201,20 @@ fun AlarmTimeWheelPickerDialog(
                             )
                     )
 
-                    Row(
-                        modifier = Modifier.fillMaxSize(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        LoopingNumberWheel(
-                            count = 24,
-                            initialValue = selectedHour,
-                            onValueChanged = { v ->
-                                selectedHour = v
-                                onWheelStep()
-                            },
-                            modifier = Modifier.weight(1f)
-                        )
-                        Text(
-                            text = ":",
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        LoopingNumberWheel(
-                            count = 60,
-                            initialValue = selectedMinute,
-                            onValueChanged = { v ->
-                                selectedMinute = v
-                                onWheelStep()
-                            },
-                            modifier = Modifier.weight(1f)
-                        )
-                        if (showSeconds) {
+                    key(wheelResetKey) {
+                        Row(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            LoopingNumberWheel(
+                                count = 24,
+                                initialValue = selectedHour,
+                                onValueChanged = { v ->
+                                    selectedHour = v
+                                    onWheelStep()
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
                             Text(
                                 text = ":",
                                 style = MaterialTheme.typography.headlineSmall,
@@ -211,13 +223,30 @@ fun AlarmTimeWheelPickerDialog(
                             )
                             LoopingNumberWheel(
                                 count = 60,
-                                initialValue = selectedSecond,
+                                initialValue = selectedMinute,
                                 onValueChanged = { v ->
-                                    selectedSecond = v
+                                    selectedMinute = v
                                     onWheelStep()
                                 },
                                 modifier = Modifier.weight(1f)
                             )
+                            if (showSeconds) {
+                                Text(
+                                    text = ":",
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                LoopingNumberWheel(
+                                    count = 60,
+                                    initialValue = selectedSecond,
+                                    onValueChanged = { v ->
+                                        selectedSecond = v
+                                        onWheelStep()
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
                         }
                     }
                 }

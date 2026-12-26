@@ -79,7 +79,7 @@ class NotesViewModel(
                 )
             }
             WorkScheduler.schedulePeriodicNoteReminders(container.appContext)
-            _uiState.update { it.copy(editingNote = null, statusMessage = "已保存记事") }
+            _uiState.update { it.copy(editingNote = null) }
         }
     }
 
@@ -91,23 +91,38 @@ class NotesViewModel(
 
     fun toggleChecklistItem(note: NoteItem, itemId: String) {
         viewModelScope.launch {
+            val wasChecked = note.checklist.firstOrNull { it.id == itemId }?.isChecked == true
             container.noteRepository.toggleChecklistItem(note, itemId)
+            if (!wasChecked) {
+                com.chronoday.app.worker.NotificationHelper.cancelTodoNotification(
+                    container.appContext,
+                    note.id,
+                    itemId
+                )
+            }
         }
     }
 
     fun resetChecklist(note: NoteItem) {
         viewModelScope.launch {
             container.noteRepository.resetChecklist(note)
-            _uiState.update { it.copy(statusMessage = "已重置「${note.title}」的勾选状态") }
+            _uiState.update { it.copy(statusMessage = "已重置待办勾选状态") }
         }
     }
 
     fun deleteNote(noteId: Long) {
         viewModelScope.launch {
+            val target = _uiState.value.allNotes.firstOrNull { it.id == noteId }
+            target?.checklist?.forEach { item ->
+                com.chronoday.app.worker.NotificationHelper.cancelTodoNotification(
+                    container.appContext,
+                    noteId,
+                    item.id
+                )
+            }
             container.noteRepository.deleteNote(noteId)
             com.chronoday.app.worker.NoteChecklistResetStore.setAutoResetEnabled(container.appContext, noteId, false)
             WorkScheduler.schedulePeriodicNoteReminders(container.appContext)
-            _uiState.update { it.copy(statusMessage = "已删除记事") }
         }
     }
 

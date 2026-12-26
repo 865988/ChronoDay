@@ -87,7 +87,8 @@ class AnniversaryViewModel(
                 AnniversaryMode.COUNTUP
             } else {
                 AnniversaryMode.COUNTDOWN
-            }
+            },
+            reminderEnabled = true
         )
         _uiState.update { it.copy(editingAnniversary = draft, isEditorOpen = true) }
     }

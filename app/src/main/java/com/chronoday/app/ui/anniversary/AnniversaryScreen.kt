@@ -35,7 +35,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.EventAvailable
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.PushPin
@@ -43,7 +42,6 @@ import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.SwapHoriz
-import androidx.compose.material.icons.rounded.Widgets
 import kotlinx.coroutines.launch
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -204,14 +202,6 @@ fun AnniversaryScreen(
                     ) {
                         AnniversaryItemCard(
                             computed = computed,
-                            onPinToWidget = {
-                                val ok = com.chronoday.app.widget.AnniversaryWidgetBindings
-                                    .requestPinForAnniversary(context, computed.anniversary.id)
-                                showToast(
-                                    if (ok) "已将「${computed.anniversary.title}」发送到桌面小组件"
-                                    else "桌面暂未响应，可在桌面长按 → 添加小部件手动添加"
-                                )
-                            },
                             onTogglePin = { viewModel.togglePinned(computed.anniversary) },
                             onToggleFormat = { viewModel.toggleDisplayFormat(computed.anniversary) },
                             onEdit = { viewModel.openEditEditor(computed.anniversary) },
@@ -269,7 +259,6 @@ fun AnniversaryScreen(
 @Composable
 private fun AnniversaryItemCard(
     computed: AnniversaryComputed,
-    onPinToWidget: () -> Unit,
     onTogglePin: () -> Unit,
     onToggleFormat: () -> Unit,
     onEdit: () -> Unit,
@@ -326,14 +315,6 @@ private fun AnniversaryItemCard(
                 }
 
                 Row {
-                    IconButton(onClick = onPinToWidget, modifier = Modifier.size(32.dp)) {
-                        Icon(
-                            Icons.Rounded.Widgets,
-                            contentDescription = "添加到桌面小组件",
-                            tint = accent,
-                            modifier = Modifier.size(17.dp)
-                        )
-                    }
                     IconButton(
                         onClick = {
                             runCatching {
@@ -348,23 +329,6 @@ private fun AnniversaryItemCard(
                             Icons.Rounded.Share,
                             contentDescription = "分享纪念日海报",
                             tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(17.dp)
-                        )
-                    }
-                    IconButton(
-                        onClick = {
-                            runCatching {
-                                val intent = com.chronoday.app.domain.anniversary.SystemCalendarHelper
-                                    .buildInsertCalendarEventIntent(computed)
-                                context.startActivity(intent)
-                            }
-                        },
-                        modifier = Modifier.size(32.dp)
-                    ) {
-                        Icon(
-                            Icons.Rounded.EventAvailable,
-                            contentDescription = "写入系统日历提醒",
-                            tint = MaterialTheme.colorScheme.secondary,
                             modifier = Modifier.size(17.dp)
                         )
                     }
@@ -507,7 +471,6 @@ private fun AnniversaryEditorSheet(
     var displayFormat by remember { mutableStateOf(initial.displayFormat) }
     var isPinned by remember { mutableStateOf(initial.isPinned) }
     var colorHex by remember { mutableLongStateOf(initial.colorHex) }
-    var syncToSystemCalendar by remember { mutableStateOf(false) }
     var reminderEnabled by remember { mutableStateOf(initial.reminderEnabled) }
     var reminderDaysBefore by remember { mutableIntStateOf(initial.reminderDaysBefore) }
     var reminderHour by remember { mutableStateOf(initial.reminderHour) }
@@ -726,15 +689,6 @@ private fun AnniversaryEditorSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("写入系统日历提醒", style = MaterialTheme.typography.bodyLarge)
-                Switch(checked = syncToSystemCalendar, onCheckedChange = { syncToSystemCalendar = it })
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
                 Text("开启本地通知提醒", style = MaterialTheme.typography.bodyLarge)
                 Switch(checked = reminderEnabled, onCheckedChange = { reminderEnabled = it })
             }
@@ -831,15 +785,6 @@ private fun AnniversaryEditorSheet(
                             reminderMinute = if (reminderEnabled) reminderMinute else null
                         )
                         onSave(savedItem)
-                        if (syncToSystemCalendar) {
-                            runCatching {
-                                val computed = com.chronoday.app.domain.anniversary.AnniversaryCalculator(lunarEngine)
-                                    .compute(savedItem, LocalDate.now())
-                                val intent = com.chronoday.app.domain.anniversary.SystemCalendarHelper
-                                    .buildInsertCalendarEventIntent(computed)
-                                context.startActivity(intent)
-                            }
-                        }
                     }
                 },
                 enabled = title.isNotBlank(),
@@ -874,6 +819,7 @@ private fun AnniversaryEditorSheet(
             initialMinute = reminderMinute ?: defaultReminderMinute,
             title = "设置纪念日提醒时间",
             showSeconds = false,
+            showCurrentTimeAction = true,
             onDismiss = { showReminderTimePicker = false },
             onConfirm = { h, m, _ ->
                 reminderHour = h

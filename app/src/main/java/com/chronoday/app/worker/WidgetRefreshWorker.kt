@@ -5,7 +5,6 @@ import androidx.glance.appwidget.updateAll
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.chronoday.app.ChronoDayApplication
-import com.chronoday.app.widget.AnniversaryWidget
 import com.chronoday.app.widget.WeatherDateWidget
 
 class WidgetRefreshWorker(
@@ -27,7 +26,6 @@ class WidgetRefreshWorker(
                 }
             }
         }
-        runCatching { AnniversaryWidget().updateAll(applicationContext) }
         runCatching { WeatherDateWidget().updateAll(applicationContext) }
         return Result.success()
     }
