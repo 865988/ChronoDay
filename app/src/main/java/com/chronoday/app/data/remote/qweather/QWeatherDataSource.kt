@@ -117,7 +117,7 @@ class QWeatherDataSource(
         val dailyDeferred = async {
             if (!needDaily) null
             else runCatching {
-                api.getWeatherDailyV1("$baseUrl/weather/v1/daily/$latStr/$lonStr", apiKey, days = 15)
+                api.getWeatherDailyV1("$baseUrl/weather/v1/daily/$latStr/$lonStr", apiKey, days = 7)
             }.getOrNull()
         }
         val minutelyDeferred = async {

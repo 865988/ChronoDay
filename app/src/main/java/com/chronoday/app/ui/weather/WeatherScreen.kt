@@ -599,7 +599,7 @@ fun WeatherScreen(
                                 }
                             }
 
-                            // 5. 多日预报（默认 7 天，支持展开 15 天）
+                            // 5. 多日预报（未来 7 天）
                             if (weather.daily.isNotEmpty()) {
                                 item {
                                     DailyForecastCard(
@@ -656,7 +656,7 @@ fun WeatherScreen(
                                                 Text("当前使用 Open-Meteo 免费数据源", style = MaterialTheme.typography.titleSmall)
                                                 Spacer(Modifier.height(2.dp))
                                                 Text(
-                                                    "在设置页填入和风天气 Key 后，可解锁分钟级降水、24 小时/15 天预报、空气质量健康建议与天气时光机。",
+                                                    "在设置页填入和风天气 Key 后，可解锁分钟级降水、24 小时/7 天精准预报、空气质量健康建议与天气时光机。",
                                                     style = MaterialTheme.typography.labelMedium,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
@@ -1538,10 +1538,8 @@ private fun DailyForecastCard(
     daily: List<DailyWeather>,
     unit: TemperatureUnit
 ) {
-    var expanded by remember { mutableStateOf(false) }
     var selectedDay by remember { mutableStateOf<DailyWeather?>(null) }
-    val hasMoreThan7 = daily.size > 7
-    val visibleDays = if (expanded && hasMoreThan7) daily else daily.take(7)
+    val visibleDays = daily.take(7)
     val globalMin = visibleDays.minOfOrNull { it.tempMinC } ?: 0.0
     val globalMax = visibleDays.maxOfOrNull { it.tempMaxC } ?: 30.0
     val span = (globalMax - globalMin).coerceAtLeast(1.0)
@@ -1553,27 +1551,10 @@ private fun DailyForecastCard(
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = if (expanded && hasMoreThan7) "未来 ${daily.size} 天预报" else "未来 7 天预报",
-                    style = MaterialTheme.typography.titleMedium
-                )
-                if (hasMoreThan7 && expanded) {
-                    Text(
-                        text = "收起",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .clickable { expanded = false }
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
-                    )
-                }
-            }
+            Text(
+                text = "未来 7 天预报",
+                style = MaterialTheme.typography.titleMedium
+            )
             Spacer(Modifier.height(10.dp))
             visibleDays.forEachIndexed { index, item ->
                 val startFrac = ((item.tempMinC - globalMin) / span).toFloat().coerceIn(0f, 0.85f)
@@ -1646,17 +1627,6 @@ private fun DailyForecastCard(
                 }
                 if (index < visibleDays.lastIndex) {
                     HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
-                }
-            }
-            if (hasMoreThan7) {
-                Spacer(Modifier.height(6.dp))
-                Box(
-                    modifier = Modifier.fillMaxWidth(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    TextButton(onClick = { expanded = !expanded }) {
-                        Text(if (expanded) "收起至 7 天" else "展开查看未来 ${daily.size} 天")
-                    }
                 }
             }
         }
