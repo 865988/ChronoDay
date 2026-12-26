@@ -47,6 +47,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -317,7 +318,12 @@ fun ChronoDayApp(
                             currentRoute = activeTabRoute,
                             containerColor = glass.navBarColor,
                             borderColor = glass.navBarBorderColor,
-                            onSelectTab = navigateToTab
+                            onSelectTab = navigateToTab,
+                            onDoubleTapTab = { tab ->
+                                if (tab == MainTab.WEATHER) {
+                                    weatherViewModel.refresh(scrollToTop = true)
+                                }
+                            }
                         )
                     }
                 }
@@ -364,6 +370,7 @@ private fun FluidGlassNavigationBar(
     containerColor: Color,
     borderColor: Color,
     onSelectTab: (MainTab) -> Unit,
+    onDoubleTapTab: (MainTab) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
@@ -429,6 +436,7 @@ private fun FluidGlassNavigationBar(
                             label = "navTint"
                         )
                         val interactionSource = remember { MutableInteractionSource() }
+                        var lastSelectedTapAtMs by remember(tab.route) { mutableLongStateOf(0L) }
 
                         Column(
                             modifier = Modifier
@@ -439,8 +447,18 @@ private fun FluidGlassNavigationBar(
                                     indication = null
                                 ) {
                                     if (!selected) {
+                                        lastSelectedTapAtMs = 0L
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         onSelectTab(tab)
+                                    } else {
+                                        val now = android.os.SystemClock.elapsedRealtime()
+                                        if (now - lastSelectedTapAtMs <= 350L) {
+                                            lastSelectedTapAtMs = 0L
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            onDoubleTapTab(tab)
+                                        } else {
+                                            lastSelectedTapAtMs = now
+                                        }
                                     }
                                 },
                             horizontalAlignment = Alignment.CenterHorizontally,

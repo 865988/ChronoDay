@@ -39,7 +39,10 @@ data class WeatherUiState(
     val selectedHistoryDate: LocalDate = LocalDate.now().minusDays(1),
     val historicalByDate: Map<LocalDate, HistoricalDayWeather> = emptyMap(),
     val loadingHistoryDates: Set<LocalDate> = emptySet(),
-    val historyErrorsByDate: Map<LocalDate, String> = emptyMap()
+    val historyErrorsByDate: Map<LocalDate, String> = emptyMap(),
+    val refreshTriggerId: Long = 0L,
+    val scrollToTopTriggerId: Long = 0L,
+    val lastRefreshedCityId: Long? = null
 )
 
 class WeatherViewModel(
@@ -152,8 +155,17 @@ class WeatherViewModel(
         }
     }
 
-    fun refresh() {
-        val city = _uiState.value.selectedCity ?: return
+    fun refresh(scrollToTop: Boolean = false) {
+        val state = _uiState.value
+        val city = state.selectedCity ?: return
+        _uiState.update {
+            it.copy(
+                refreshTriggerId = it.refreshTriggerId + 1L,
+                scrollToTopTriggerId = if (scrollToTop) it.scrollToTopTriggerId + 1L else it.scrollToTopTriggerId,
+                lastRefreshedCityId = city.id
+            )
+        }
+        if (state.isLoading || state.isLocating) return
         if (city.isCurrentLocation && container.locationProvider.hasLocationPermission()) {
             // 定位城市页下拉刷新时联动静默重新定位；定位失败则自动回退用原坐标刷新天气
             locateCurrentCity(silent = true, forceRefresh = true)

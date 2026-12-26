@@ -332,6 +332,18 @@ fun WeatherScreen(
                         derivedStateOf { pagerState.settledPage == page || pagerState.targetPage == page }
                     }
                     val listState = rememberLazyListState()
+                    val pageScrollToTopTrigger = if (state.lastRefreshedCityId == pageCity?.id) {
+                        state.scrollToTopTriggerId
+                    } else {
+                        0L
+                    }
+                    LaunchedEffect(pageScrollToTopTrigger) {
+                        if (pageScrollToTopTrigger > 0L &&
+                            (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0)
+                        ) {
+                            listState.animateScrollToItem(0)
+                        }
+                    }
                     val isHourlyCardFullyVisible by remember(listState) {
                         derivedStateOf {
                             val layoutInfo = listState.layoutInfo
@@ -577,7 +589,12 @@ fun WeatherScreen(
                                         unit = state.temperatureUnit,
                                         sunrise = weather.astronomy?.sunrise,
                                         sunset = weather.astronomy?.sunset,
-                                        horizontalScrollEnabled = isHourlyCardFullyVisible
+                                        horizontalScrollEnabled = isHourlyCardFullyVisible,
+                                        resetScrollTrigger = if (state.lastRefreshedCityId == pageCity?.id) {
+                                            state.refreshTriggerId
+                                        } else {
+                                            0L
+                                        }
                                     )
                                 }
                             }
@@ -1240,12 +1257,18 @@ private fun HourlyForecastCard(
     unit: TemperatureUnit,
     sunrise: String? = null,
     sunset: String? = null,
-    horizontalScrollEnabled: Boolean = true
+    horizontalScrollEnabled: Boolean = true,
+    resetScrollTrigger: Long = 0L
 ) {
     val displayHourly = hourly.take(24)
     val displayTemps = displayHourly.map { it.tempC }
     var selectedHourIndex by remember { mutableStateOf<Int?>(null) }
     val scrollState = rememberScrollState()
+    LaunchedEffect(resetScrollTrigger) {
+        if (resetScrollTrigger > 0L && scrollState.value > 0) {
+            scrollState.animateScrollTo(0)
+        }
+    }
     val isHorizontalScrollEnabled by rememberUpdatedState(horizontalScrollEnabled)
     val consumeHorizontalNestedScroll = remember {
         object : NestedScrollConnection {
@@ -1274,6 +1297,7 @@ private fun HourlyForecastCard(
     }
     val itemWidth = 62.dp
     val itemSpacing = 8.dp
+    val contentHorizontalPadding = 16.dp
     val totalContentWidth = itemWidth * displayHourly.size + itemSpacing * (displayHourly.size - 1).coerceAtLeast(0)
 
     Card(
@@ -1282,15 +1306,16 @@ private fun HourlyForecastCard(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(modifier = Modifier.padding(vertical = 16.dp)) {
             Text(
                 text = "逐小时预报",
-                style = MaterialTheme.typography.titleMedium
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.padding(horizontal = 16.dp)
             )
 
             Spacer(Modifier.height(10.dp))
 
-            // 24 小时温度趋势折线图与下方时间格同步横向拖动（关闭边缘拉伸回弹，滑到两端即停且可立刻上下滑页）
+            // 24 小时温度趋势折线图与下方时间格同步横向拖动（全宽铺满卡片滑动，关闭边缘拉伸回弹，滑到两端即停且可立刻上下滑页）
             androidx.compose.runtime.CompositionLocalProvider(
                 androidx.compose.foundation.LocalOverscrollConfiguration provides null
             ) {
@@ -1300,7 +1325,11 @@ private fun HourlyForecastCard(
                         .nestedScroll(consumeHorizontalNestedScroll)
                         .horizontalScroll(scrollState, enabled = horizontalScrollEnabled)
                 ) {
-                Column(modifier = Modifier.width(totalContentWidth)) {
+                Column(
+                    modifier = Modifier
+                        .width(totalContentWidth + contentHorizontalPadding * 2)
+                        .padding(horizontal = contentHorizontalPadding)
+                ) {
                     if (displayTemps.size >= 2) {
                         HourlyTempTrendCanvas(
                             temps = displayTemps,
@@ -1330,10 +1359,23 @@ private fun HourlyForecastCard(
                                 else -> null
                             }
 
+                            val isFirstSlot = idx == 0
+                            val isCrossDayMidnight = idx > 0 && item.displayHour == "00:00"
+                            val hourLabel = if (isCrossDayMidnight) "明天" else item.displayHour
+
                             Surface(
                                 onClick = { selectedHourIndex = idx },
                                 modifier = Modifier.width(itemWidth),
-                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                                color = if (isFirstSlot) {
+                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f)
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                                },
+                                border = if (isFirstSlot) {
+                                    BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
+                                } else {
+                                    null
+                                },
                                 shape = RoundedCornerShape(14.dp)
                             ) {
                                 Column(
@@ -1341,9 +1383,14 @@ private fun HourlyForecastCard(
                                     modifier = Modifier.padding(vertical = 10.dp, horizontal = 3.dp)
                                 ) {
                                     Text(
-                                        text = item.displayHour,
+                                        text = hourLabel,
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        fontWeight = if (isFirstSlot || isCrossDayMidnight) FontWeight.SemiBold else FontWeight.Normal,
+                                        color = if (isFirstSlot || isCrossDayMidnight) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
                                         maxLines = 1
                                     )
                                     Spacer(Modifier.height(6.dp))
