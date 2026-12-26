@@ -92,6 +92,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -111,6 +112,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
@@ -329,8 +331,26 @@ fun WeatherScreen(
                     val isPageVisibleActive by remember(pagerState, page) {
                         derivedStateOf { pagerState.settledPage == page || pagerState.targetPage == page }
                     }
+                    val listState = rememberLazyListState()
+                    val isHourlyCardFullyVisible by remember(listState) {
+                        derivedStateOf {
+                            val layoutInfo = listState.layoutInfo
+                            val itemInfo = layoutInfo.visibleItemsInfo.firstOrNull { it.key == "hourly_forecast" }
+                                ?: return@derivedStateOf false
+                            val viewportHeight = layoutInfo.viewportEndOffset - layoutInfo.viewportStartOffset
+                            if (viewportHeight <= 0) return@derivedStateOf false
+                            if (itemInfo.size > viewportHeight) {
+                                // 极端矮屏（卡片本身高于整个视口）时兜底放行，避免永远无法滑动
+                                true
+                            } else {
+                                itemInfo.offset >= layoutInfo.viewportStartOffset &&
+                                    (itemInfo.offset + itemInfo.size) <= layoutInfo.viewportEndOffset
+                            }
+                        }
+                    }
 
                     LazyColumn(
+                        state = listState,
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -549,14 +569,15 @@ fun WeatherScreen(
                                 }
                             }
 
-                            // 4. 逐小时预报（24 小时横向滑动）
+                            // 4. 逐小时预报（24 小时横向滑动；仅完整露出时允许横滑，避免与切城市冲突）
                             if (weather.hourly.isNotEmpty()) {
-                                item {
+                                item(key = "hourly_forecast") {
                                     HourlyForecastCard(
                                         hourly = weather.hourly,
                                         unit = state.temperatureUnit,
                                         sunrise = weather.astronomy?.sunrise,
-                                        sunset = weather.astronomy?.sunset
+                                        sunset = weather.astronomy?.sunset,
+                                        horizontalScrollEnabled = isHourlyCardFullyVisible
                                     )
                                 }
                             }
@@ -1218,21 +1239,24 @@ private fun HourlyForecastCard(
     hourly: List<HourlyWeather>,
     unit: TemperatureUnit,
     sunrise: String? = null,
-    sunset: String? = null
+    sunset: String? = null,
+    horizontalScrollEnabled: Boolean = true
 ) {
     val displayHourly = hourly.take(24)
     val displayTemps = displayHourly.map { it.tempC }
     var selectedHourIndex by remember { mutableStateOf<Int?>(null) }
     val scrollState = rememberScrollState()
+    val isHorizontalScrollEnabled by rememberUpdatedState(horizontalScrollEnabled)
     val consumeHorizontalNestedScroll = remember {
         object : NestedScrollConnection {
             override fun onPostScroll(
                 consumed: Offset,
                 available: Offset,
                 source: NestedScrollSource
-            ): Offset = if (source == NestedScrollSource.UserInput) {
+            ): Offset = if (isHorizontalScrollEnabled && source == NestedScrollSource.UserInput) {
                 Offset(x = available.x, y = 0f)
             } else {
+                // 未完整展示时不拦截横向冒泡（交由外层 HorizontalPager 切城市）；
                 // Fling（SideEffect）撞到边界时返回 Zero，让 DefaultFlingBehavior 立即终止惯性动画，
                 // 避免 scrollState.isScrollInProgress 残留导致第一下竖向上滑被横向抢占
                 Offset.Zero
@@ -1241,7 +1265,11 @@ private fun HourlyForecastCard(
             override suspend fun onPostFling(
                 consumed: Velocity,
                 available: Velocity
-            ): Velocity = Velocity(x = available.x, y = 0f)
+            ): Velocity = if (isHorizontalScrollEnabled) {
+                Velocity(x = available.x, y = 0f)
+            } else {
+                Velocity.Zero
+            }
         }
     }
     val itemWidth = 62.dp
@@ -1270,7 +1298,7 @@ private fun HourlyForecastCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .nestedScroll(consumeHorizontalNestedScroll)
-                        .horizontalScroll(scrollState)
+                        .horizontalScroll(scrollState, enabled = horizontalScrollEnabled)
                 ) {
                 Column(modifier = Modifier.width(totalContentWidth)) {
                     if (displayTemps.size >= 2) {
@@ -2346,9 +2374,12 @@ private fun MetricTile(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 10.dp, vertical = 10.dp),
-            horizontalAlignment = Alignment.Start
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
                 Box(
                     modifier = Modifier
                         .size(22.dp)
@@ -2377,6 +2408,7 @@ private fun MetricTile(
                 text = value,
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -2387,6 +2419,7 @@ private fun MetricTile(
                     style = MaterialTheme.typography.labelSmall,
                     fontSize = 10.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
