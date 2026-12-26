@@ -384,16 +384,16 @@ private fun NoteGlassCard(
                     if (!overallText.isNullOrBlank()) add("整体 $overallText")
                     if (timedTodoCount > 0) add("${timedTodoCount}项待办定时")
                 }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     Icon(
                         Icons.Rounded.NotificationsActive,
                         contentDescription = null,
                         tint = accent,
-                        modifier = Modifier.size(13.dp)
+                        modifier = Modifier.size(15.dp)
                     )
                     Text(
                         text = summaryParts.joinToString(" · "),
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.bodyMedium,
                         color = accent,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
@@ -401,16 +401,16 @@ private fun NoteGlassCard(
                 }
             }
 
-            // 卡片内直接可勾选清单（展示每条待办的独立提醒时间）
+            // 卡片内直接可勾选清单（字号对齐纪念日主正文 titleLarge）
             if (totalCount > 0) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     note.checklist.take(5).forEach { item ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(8.dp))
                                 .clickable { onToggleCheck(item.id) }
-                                .padding(vertical = 2.dp),
+                                .padding(vertical = 3.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
@@ -418,11 +418,11 @@ private fun NoteGlassCard(
                                 imageVector = if (item.isChecked) Icons.Rounded.CheckBox else Icons.Rounded.CheckBoxOutlineBlank,
                                 contentDescription = null,
                                 tint = if (item.isChecked) accent else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(22.dp)
                             )
                             Text(
                                 text = item.text,
-                                style = MaterialTheme.typography.bodyMedium,
+                                style = MaterialTheme.typography.titleLarge,
                                 color = if (item.isChecked) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                                 textDecoration = if (item.isChecked) TextDecoration.LineThrough else TextDecoration.None,
                                 maxLines = 1,
@@ -436,9 +436,9 @@ private fun NoteGlassCard(
                                 ) {
                                     Text(
                                         text = timeStr,
-                                        style = MaterialTheme.typography.labelSmall,
+                                        style = MaterialTheme.typography.labelMedium,
                                         color = if (item.isChecked) MaterialTheme.colorScheme.onSurfaceVariant else accent,
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                                     )
                                 }
                             }
@@ -447,7 +447,7 @@ private fun NoteGlassCard(
                     if (totalCount > 5) {
                         Text(
                             text = "还有 ${totalCount - 5} 项，点击展开全部...",
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -458,7 +458,7 @@ private fun NoteGlassCard(
                     ) {
                         Text(
                             text = "已完成 $checkedCount / $totalCount",
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.labelMedium,
                             color = accent
                         )
                         if (checkedCount > 0) {
@@ -474,11 +474,11 @@ private fun NoteGlassCard(
                                     Icons.Rounded.Refresh,
                                     contentDescription = "重置勾选",
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(13.dp)
+                                    modifier = Modifier.size(15.dp)
                                 )
                                 Text(
                                     text = "重置勾选",
-                                    style = MaterialTheme.typography.labelSmall,
+                                    style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
@@ -490,8 +490,8 @@ private fun NoteGlassCard(
             if (note.content.isNotBlank()) {
                 Text(
                     text = note.content,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = if (totalCount == 0) MaterialTheme.typography.titleLarge else MaterialTheme.typography.bodyLarge,
+                    color = if (totalCount == 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -721,7 +721,7 @@ private fun NoteEditorSheet(
                     ) {
                         Text(
                             text = item.text,
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = MaterialTheme.typography.bodyLarge,
                             textDecoration = if (item.isChecked) TextDecoration.LineThrough else TextDecoration.None,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
@@ -731,7 +731,7 @@ private fun NoteEditorSheet(
                             Icons.Rounded.Edit,
                             contentDescription = "编辑此项",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                            modifier = Modifier.size(13.dp)
+                            modifier = Modifier.size(15.dp)
                         )
                     }
 
@@ -751,7 +751,7 @@ private fun NoteEditorSheet(
                             ) {
                                 Text(
                                     text = itemTimeStr,
-                                    style = MaterialTheme.typography.labelSmall,
+                                    style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.SemiBold,
                                     color = Color(colorHex)
                                 )
