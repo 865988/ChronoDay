@@ -1295,10 +1295,8 @@ private fun HourlyForecastCard(
             }
         }
     }
-    val itemWidth = 62.dp
     val itemSpacing = 8.dp
     val contentHorizontalPadding = 16.dp
-    val totalContentWidth = itemWidth * displayHourly.size + itemSpacing * (displayHourly.size - 1).coerceAtLeast(0)
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -1315,121 +1313,116 @@ private fun HourlyForecastCard(
 
             Spacer(Modifier.height(10.dp))
 
-            // 24 小时温度趋势折线图与下方时间格同步横向拖动（全宽铺满卡片滑动，关闭边缘拉伸回弹，滑到两端即停且可立刻上下滑页）
+            // 24 小时温度趋势折线图与下方时间格同步横向拖动（首屏 5 格按实际宽度均分对齐左右基准线，关闭边缘拉伸回弹）
             androidx.compose.runtime.CompositionLocalProvider(
                 androidx.compose.foundation.LocalOverscrollConfiguration provides null
             ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .nestedScroll(consumeHorizontalNestedScroll)
-                        .horizontalScroll(scrollState, enabled = horizontalScrollEnabled)
+                androidx.compose.foundation.layout.BoxWithConstraints(
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                Column(
-                    modifier = Modifier
-                        .width(totalContentWidth + contentHorizontalPadding * 2)
-                        .padding(horizontal = contentHorizontalPadding)
-                ) {
-                    if (displayTemps.size >= 2) {
-                        HourlyTempTrendCanvas(
-                            temps = displayTemps,
-                            tempLabels = displayHourly.map { formatTemperature(it.tempC, unit) },
-                            itemWidth = itemWidth,
-                            itemSpacing = itemSpacing,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(66.dp)
-                        )
-                        Spacer(Modifier.height(10.dp))
-                    }
+                    val visibleSlotCount = 5
+                    val itemWidth = ((maxWidth - contentHorizontalPadding * 2 - itemSpacing * (visibleSlotCount - 1)) / visibleSlotCount)
+                        .coerceAtLeast(56.dp)
+                    val totalContentWidth = itemWidth * displayHourly.size + itemSpacing * (displayHourly.size - 1).coerceAtLeast(0)
 
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(itemSpacing)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .nestedScroll(consumeHorizontalNestedScroll)
+                            .horizontalScroll(scrollState, enabled = horizontalScrollEnabled)
                     ) {
-                        displayHourly.forEachIndexed { idx, item ->
-                            val isDay = isHourlySlotDaytime(item.displayHour, sunrise, sunset)
-                            val windText = buildString {
-                                if (item.windDir.isNotBlank()) append(item.windDir.take(2))
-                                if (item.windScale.isNotBlank()) append("${item.windScale}级")
-                            }
-                            val extraMetric = when {
-                                (item.precipMm ?: 0.0) > 0.0 -> "${item.precipMm}mm"
-                                (item.precipProbability ?: 0) > 0 -> "${item.precipProbability}%"
-                                item.humidityPercent != null -> "湿${item.humidityPercent}%"
-                                else -> null
+                        Column(
+                            modifier = Modifier
+                                .width(totalContentWidth + contentHorizontalPadding * 2)
+                                .padding(horizontal = contentHorizontalPadding)
+                        ) {
+                            if (displayTemps.size >= 2) {
+                                HourlyTempTrendCanvas(
+                                    temps = displayTemps,
+                                    tempLabels = displayHourly.map { formatTemperature(it.tempC, unit) },
+                                    itemWidth = itemWidth,
+                                    itemSpacing = itemSpacing,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(66.dp)
+                                )
+                                Spacer(Modifier.height(10.dp))
                             }
 
-                            val isFirstSlot = idx == 0
-                            val isCrossDayMidnight = idx > 0 && item.displayHour == "00:00"
-                            val hourLabel = if (isCrossDayMidnight) "明天" else item.displayHour
-
-                            Surface(
-                                onClick = { selectedHourIndex = idx },
-                                modifier = Modifier.width(itemWidth),
-                                color = if (isFirstSlot) {
-                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f)
-                                } else {
-                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
-                                },
-                                border = if (isFirstSlot) {
-                                    BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
-                                } else {
-                                    null
-                                },
-                                shape = RoundedCornerShape(14.dp)
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(itemSpacing)
                             ) {
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    modifier = Modifier.padding(vertical = 10.dp, horizontal = 3.dp)
-                                ) {
-                                    Text(
-                                        text = hourLabel,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = if (isFirstSlot || isCrossDayMidnight) FontWeight.SemiBold else FontWeight.Normal,
-                                        color = if (isFirstSlot || isCrossDayMidnight) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        },
-                                        maxLines = 1
-                                    )
-                                    Spacer(Modifier.height(6.dp))
-                                    Icon(
-                                        imageVector = item.condition.toIcon(isDay),
-                                        contentDescription = item.conditionText,
-                                        tint = item.condition.toIconTint(isDay),
-                                        modifier = Modifier.size(22.dp)
-                                    )
-                                    Spacer(Modifier.height(6.dp))
-                                    Text(
-                                        text = formatTemperature(item.tempC, unit),
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1
-                                    )
-                                    if (windText.isNotBlank()) {
-                                        Text(
-                                            text = windText,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
+                                displayHourly.forEachIndexed { idx, item ->
+                                    val isDay = isHourlySlotDaytime(item.displayHour, sunrise, sunset)
+                                    val windText = buildString {
+                                        if (item.windDir.isNotBlank()) append(item.windDir.take(2))
+                                        if (item.windScale.isNotBlank()) append("${item.windScale}级")
                                     }
-                                    extraMetric?.let { extra ->
-                                        Text(
-                                            text = extra,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = Color(0xFF0284C7),
-                                            maxLines = 1
-                                        )
+                                    val extraMetric = when {
+                                        (item.precipMm ?: 0.0) > 0.0 -> "${item.precipMm}mm"
+                                        (item.precipProbability ?: 0) > 0 -> "${item.precipProbability}%"
+                                        item.humidityPercent != null -> "湿${item.humidityPercent}%"
+                                        else -> null
+                                    }
+
+                                    val isCrossDayMidnight = idx > 0 && item.displayHour == "00:00"
+                                    val hourLabel = if (isCrossDayMidnight) "明天" else item.displayHour
+
+                                    Surface(
+                                        onClick = { selectedHourIndex = idx },
+                                        modifier = Modifier.width(itemWidth),
+                                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                                        shape = RoundedCornerShape(14.dp)
+                                    ) {
+                                        Column(
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            modifier = Modifier.padding(vertical = 10.dp, horizontal = 3.dp)
+                                        ) {
+                                            Text(
+                                                text = hourLabel,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = if (isCrossDayMidnight) FontWeight.SemiBold else FontWeight.Normal,
+                                                color = if (isCrossDayMidnight) {
+                                                    MaterialTheme.colorScheme.primary
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                                },
+                                                maxLines = 1
+                                            )
+                                            Spacer(Modifier.height(6.dp))
+                                            Icon(
+                                                imageVector = item.condition.toIcon(isDay),
+                                                contentDescription = item.conditionText,
+                                                tint = item.condition.toIconTint(isDay),
+                                                modifier = Modifier.size(22.dp)
+                                            )
+                                            if (windText.isNotBlank() || extraMetric != null) {
+                                                Spacer(Modifier.height(6.dp))
+                                            }
+                                            if (windText.isNotBlank()) {
+                                                Text(
+                                                    text = windText,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                            extraMetric?.let { extra ->
+                                                Text(
+                                                    text = extra,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = Color(0xFF0284C7),
+                                                    maxLines = 1
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }
                         }
                     }
                 }
-            }
             }
         }
     }
@@ -1483,6 +1476,32 @@ private fun HourlyTempTrendCanvas(
             val x = idx * (itemWidthPx + spacingPx) + itemWidthPx * 0.5f
             val y = topPad + (1f - normY) * usableH
             Offset(x, y)
+        }
+        if (points.size >= 2) {
+            val firstPt = points.first()
+            drawLine(
+                brush = Brush.horizontalGradient(
+                    colors = listOf(Color.Transparent, Color(0xFF38BDF8)),
+                    startX = 0f,
+                    endX = firstPt.x
+                ),
+                start = Offset(0f, firstPt.y),
+                end = firstPt,
+                strokeWidth = 5f,
+                cap = StrokeCap.Round
+            )
+            val lastPt = points.last()
+            drawLine(
+                brush = Brush.horizontalGradient(
+                    colors = listOf(Color(0xFFF59E0B), Color.Transparent),
+                    startX = lastPt.x,
+                    endX = size.width
+                ),
+                start = lastPt,
+                end = Offset(size.width, lastPt.y),
+                strokeWidth = 5f,
+                cap = StrokeCap.Round
+            )
         }
         points.forEachIndexed { idx, pt ->
             if (idx == 0) path.moveTo(pt.x, pt.y)
