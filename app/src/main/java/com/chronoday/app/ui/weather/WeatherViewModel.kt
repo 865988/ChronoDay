@@ -34,7 +34,6 @@ data class WeatherUiState(
     val searchQuery: String = "",
     val searchResults: List<City> = emptyList(),
     val isSearching: Boolean = false,
-    val availableUpdate: AppReleaseInfo? = null,
     val showTimeMachine: Boolean = false,
     val selectedHistoryDate: LocalDate = LocalDate.now().minusDays(1),
     val historicalByDate: Map<LocalDate, HistoricalDayWeather> = emptyMap(),
@@ -57,7 +56,6 @@ class WeatherViewModel(
     private val historyCache = mutableMapOf<String, HistoricalDayWeather>()
 
     init {
-        checkUpdateSilently()
         viewModelScope.launch {
             combine(
                 container.cityRepository.citiesFlow,
@@ -126,19 +124,6 @@ class WeatherViewModel(
                         loadWeather(currentSelected, forceRefresh = configChanged)
                     }
                 }
-        }
-    }
-
-    fun dismissUpdateBanner() {
-        _uiState.update { it.copy(availableUpdate = null) }
-    }
-
-    private fun checkUpdateSilently() {
-        viewModelScope.launch {
-            val result = container.appUpdateRepository.checkForUpdates()
-            if (result is UpdateCheckResult.UpdateAvailable) {
-                _uiState.update { it.copy(availableUpdate = result.release) }
-            }
         }
     }
 

@@ -25,6 +25,7 @@ data class SettingsUiState(
     val isQWeatherLocked: Boolean = false,
     val qweatherError: String? = null,
     val isCheckingUpdate: Boolean = false,
+    val hasUpdateBadge: Boolean = false,
     val availableUpdate: AppReleaseInfo? = null,
     val isWebDavUploading: Boolean = false,
     val isWebDavRestoring: Boolean = false,
@@ -61,6 +62,16 @@ class SettingsViewModel(
                     }
                     state.copy(preferences = prefs, isQWeatherLocked = locked)
                 }
+            }
+        }
+        checkForUpdatesSilently()
+    }
+
+    private fun checkForUpdatesSilently() {
+        viewModelScope.launch {
+            val result = container.appUpdateRepository.checkForUpdates()
+            _uiState.update {
+                it.copy(hasUpdateBadge = result is UpdateCheckResult.UpdateAvailable)
             }
         }
     }
@@ -256,13 +267,18 @@ class SettingsViewModel(
             when (val result = container.appUpdateRepository.checkForUpdates()) {
                 is UpdateCheckResult.UpdateAvailable -> {
                     _uiState.update {
-                        it.copy(isCheckingUpdate = false, availableUpdate = result.release)
+                        it.copy(
+                            isCheckingUpdate = false,
+                            hasUpdateBadge = true,
+                            availableUpdate = result.release
+                        )
                     }
                 }
                 is UpdateCheckResult.UpToDate -> {
                     _uiState.update {
                         it.copy(
                             isCheckingUpdate = false,
+                            hasUpdateBadge = false,
                             availableUpdate = null,
                             statusMessage = "当前已是最新版本（${result.currentVersion}）"
                         )
