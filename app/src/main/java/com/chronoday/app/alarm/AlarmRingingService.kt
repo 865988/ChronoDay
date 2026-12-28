@@ -23,6 +23,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 /**
@@ -83,6 +86,15 @@ class AlarmRingingService : Service() {
                 val isSnooze = intent?.getBooleanExtra(AlarmScheduler.EXTRA_IS_SNOOZE, false) ?: false
 
                 isRinging = true
+                _ringingState.value = RingingAlarmState(
+                    alarmId = activeAlarmId,
+                    label = activeLabel,
+                    ringtoneUri = activeRingtoneUri,
+                    vibrate = activeVibrate,
+                    crescendo = activeCrescendo,
+                    snoozeMinutes = activeSnoozeMinutes,
+                    isSnooze = isSnooze
+                )
                 ensureAlarmChannel()
                 val notification = buildRingingNotification(isSnooze)
                 startForeground(
@@ -193,6 +205,7 @@ class AlarmRingingService : Service() {
             .setAutoCancel(false)
             .setFullScreenIntent(fullScreenPi, true)
             .setContentIntent(fullScreenPi)
+            .setDeleteIntent(dismissPi)
             .addAction(0, "稍后 ${activeSnoozeMinutes} 分钟", snoozePi)
             .addAction(0, "关闭闹钟", dismissPi)
             .build()
@@ -324,6 +337,7 @@ class AlarmRingingService : Service() {
 
     private fun stopRingingAndFinish() {
         isRinging = false
+        _ringingState.value = null
         releaseTriggerWakeLock()
         autoStopJob?.cancel()
         stopRingtone()
@@ -335,6 +349,7 @@ class AlarmRingingService : Service() {
 
     override fun onDestroy() {
         isRinging = false
+        _ringingState.value = null
         releaseTriggerWakeLock()
         autoStopJob?.cancel()
         stopRingtone()
@@ -343,10 +358,68 @@ class AlarmRingingService : Service() {
         super.onDestroy()
     }
 
+    data class RingingAlarmState(
+        val alarmId: Long,
+        val label: String,
+        val ringtoneUri: String,
+        val vibrate: Boolean,
+        val crescendo: Boolean,
+        val snoozeMinutes: Int,
+        val isSnooze: Boolean
+    )
+
     companion object {
         @Volatile
         var isRinging: Boolean = false
             private set
+
+        private val _ringingState = MutableStateFlow<RingingAlarmState?>(null)
+        val ringingState: StateFlow<RingingAlarmState?> = _ringingState.asStateFlow()
+
+        fun dismissRinging(context: Context) {
+            runCatching {
+                context.startService(
+                    Intent(context, AlarmRingingService::class.java).apply {
+                        action = ACTION_DISMISS
+                    }
+                )
+            }
+        }
+
+        fun snoozeRinging(context: Context, state: RingingAlarmState) {
+            runCatching {
+                context.startService(
+                    Intent(context, AlarmRingingService::class.java).apply {
+                        action = ACTION_SNOOZE
+                        putExtra(AlarmScheduler.EXTRA_ALARM_ID, state.alarmId)
+                        putExtra(AlarmScheduler.EXTRA_ALARM_LABEL, state.label)
+                        putExtra(AlarmScheduler.EXTRA_RINGTONE_URI, state.ringtoneUri)
+                        putExtra(AlarmScheduler.EXTRA_VIBRATE, state.vibrate)
+                        putExtra(AlarmScheduler.EXTRA_CRESCENDO, state.crescendo)
+                        putExtra(AlarmScheduler.EXTRA_SNOOZE_MINUTES, state.snoozeMinutes)
+                    }
+                )
+            }
+        }
+
+        fun openRingingScreen(context: Context, state: RingingAlarmState) {
+            runCatching {
+                context.startActivity(
+                    Intent(context, AlarmRingingActivity::class.java).apply {
+                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                            Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                            Intent.FLAG_ACTIVITY_SINGLE_TOP
+                        putExtra(AlarmScheduler.EXTRA_ALARM_ID, state.alarmId)
+                        putExtra(AlarmScheduler.EXTRA_ALARM_LABEL, state.label)
+                        putExtra(AlarmScheduler.EXTRA_RINGTONE_URI, state.ringtoneUri)
+                        putExtra(AlarmScheduler.EXTRA_VIBRATE, state.vibrate)
+                        putExtra(AlarmScheduler.EXTRA_CRESCENDO, state.crescendo)
+                        putExtra(AlarmScheduler.EXTRA_SNOOZE_MINUTES, state.snoozeMinutes)
+                        putExtra(AlarmScheduler.EXTRA_IS_SNOOZE, state.isSnooze)
+                    }
+                )
+            }
+        }
 
         @Volatile
         private var triggerWakeLock: android.os.PowerManager.WakeLock? = null
