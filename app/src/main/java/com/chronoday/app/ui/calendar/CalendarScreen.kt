@@ -743,7 +743,7 @@ private fun SelectedDateDetailCard(
             if (anniversaries.isNotEmpty()) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
                 Text(
-                    text = "当日纪念日",
+                    text = "当日倒数日",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -833,7 +833,7 @@ private fun SelectedDateDetailCard(
             ) {
                 Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("为这一天添加纪念日")
+                Text("为这一天添加倒数日")
             }
         }
     }

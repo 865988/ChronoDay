@@ -234,7 +234,7 @@ class SettingsViewModel(
             context = container.appContext,
             notificationId = 9999,
             title = "时光天气 · 测试通知",
-            body = "纪念日与倒计时本地通知运行正常！"
+            body = "倒数日本地通知运行正常！"
         )
         _uiState.update {
             it.copy(
@@ -380,7 +380,7 @@ class SettingsViewModel(
                     val modeLabel = if (mode == RestoreMode.OVERWRITE) "覆盖还原" else "合并导入"
                     _uiState.update {
                         it.copy(
-                            statusMessage = "${modeLabel}成功：恢复 ${payload.anniversaries.size} 条纪念日、${payload.notes.size} 条记事、${payload.alarms.size} 个闹钟、作息及全部设置"
+                            statusMessage = "${modeLabel}成功：恢复 ${payload.anniversaries.size} 条倒数日、${payload.notes.size} 条记事、${payload.alarms.size} 个闹钟、作息及全部设置"
                         )
                     }
                 },

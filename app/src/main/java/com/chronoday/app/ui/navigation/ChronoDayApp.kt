@@ -100,7 +100,7 @@ enum class MainTab(
 ) {
     WEATHER("weather", "天气", Icons.Rounded.Cloud),
     CALENDAR("calendar", "万年历", Icons.Rounded.CalendarMonth),
-    ANNIVERSARY("anniversary", "纪念日", Icons.AutoMirrored.Rounded.EventNote),
+    ANNIVERSARY("anniversary", "倒数日", Icons.AutoMirrored.Rounded.EventNote),
     NOTES("notes", "记事本", Icons.Rounded.EditNote),
     ALARM("alarm", "闹钟", Icons.Rounded.Alarm)
 }

@@ -332,7 +332,7 @@ fun SettingsScreen(
             item {
                 val tabLabelMap = mapOf(
                     "calendar" to "万年历",
-                    "anniversary" to "纪念日",
+                    "anniversary" to "倒数日",
                     "notes" to "记事本",
                     "alarm" to "闹钟"
                 )
@@ -447,7 +447,7 @@ fun SettingsScreen(
             // 4. 纪念日通知提醒
             item {
                 var showAnnivTimePicker by remember { mutableStateOf(false) }
-                SettingsSectionCard(title = "纪念日每日提醒") {
+                SettingsSectionCard(title = "倒数日每日提醒") {
                     val timeLabel = "${state.preferences.reminderHour.toString().padStart(2, '0')}:${state.preferences.reminderMinute.toString().padStart(2, '0')}"
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -486,7 +486,7 @@ fun SettingsScreen(
                     com.chronoday.app.ui.alarm.AlarmTimeWheelPickerDialog(
                         initialHour = state.preferences.reminderHour,
                         initialMinute = state.preferences.reminderMinute,
-                        title = "设置纪念日提醒时间",
+                        title = "设置倒数日提醒时间",
                         showSeconds = false,
                         onDismiss = { showAnnivTimePicker = false },
                         onConfirm = { h, m, _ ->
@@ -530,7 +530,7 @@ fun SettingsScreen(
                 }
                 SettingsSectionCard(title = "桌面小组件") {
                     Text(
-                        text = "一键将天气与日期小组件添加到手机桌面；纪念日小组件请在「纪念日」页点击对应卡片一键发送到桌面（支持多个纪念日独立展示）。",
+                        text = "一键将天气与日期小组件添加到手机桌面；倒数日小组件请在「倒数日」页点击对应卡片一键发送到桌面（支持多个倒数日独立展示）。",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -709,7 +709,7 @@ fun SettingsScreen(
             item {
                 SettingsSectionCard(title = "本地数据备份（JSON）") {
                     Text(
-                        text = "纯本地离线存储，随时可将纪念日、城市列表与偏好导出为 JSON 文件备份或迁移到新手机。",
+                        text = "纯本地离线存储，随时可将倒数日、城市列表与偏好导出为 JSON 文件备份或迁移到新手机。",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

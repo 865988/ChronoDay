@@ -180,9 +180,9 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
                         }
                         AnniversaryMode.COUNTUP -> {
                             if (computed.isToday) {
-                                "今天是「${item.title}」周年纪念日（已过 ${computed.primaryDisplayText}）"
+                                "今天是「${item.title}」周年日（已过 ${computed.primaryDisplayText}）"
                             } else {
-                                "「${item.title}」已过 ${computed.primaryDisplayText}，周年纪念日将至！"
+                                "「${item.title}」已过 ${computed.primaryDisplayText}，周年日将至！"
                             }
                         }
                     }

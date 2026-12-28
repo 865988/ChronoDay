@@ -37,7 +37,7 @@ object AnniversaryPosterHelper {
             putExtra(Intent.EXTRA_TEXT, "${computed.anniversary.title} · ${computed.prefixLabel} ${computed.primaryDisplayText}")
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        return Intent.createChooser(shareIntent, "分享纪念日海报")
+        return Intent.createChooser(shareIntent, "分享倒数日海报")
     }
 
     private fun renderPosterBitmap(computed: AnniversaryComputed): Bitmap {

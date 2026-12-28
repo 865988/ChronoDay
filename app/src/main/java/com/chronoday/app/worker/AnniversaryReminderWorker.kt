@@ -32,7 +32,7 @@ class AnniversaryReminderWorker(
                         }
                     }
                     AnniversaryMode.COUNTUP -> {
-                        "「${item.title}」已经过去 ${computed.primaryDisplayText}，纪念日将至！"
+                        "「${item.title}」已经过去 ${computed.primaryDisplayText}，周年日将至！"
                     }
                 }
                 NotificationHelper.sendAnniversaryNotification(

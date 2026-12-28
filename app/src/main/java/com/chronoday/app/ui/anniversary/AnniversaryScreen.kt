@@ -117,10 +117,10 @@ fun AnniversaryScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("纪念日与倒计时", style = MaterialTheme.typography.titleLarge) },
+                title = { Text("倒数日", style = MaterialTheme.typography.titleLarge) },
                 actions = {
                     TopBarAddButton(
-                        contentDescription = "添加纪念日",
+                        contentDescription = "添加倒数日",
                         onClick = { viewModel.openNewEditor() }
                     )
                     IconButton(onClick = onOpenSettings) {
@@ -139,7 +139,7 @@ fun AnniversaryScreen(
     ) { innerPadding ->
         val listState = rememberLazyListState()
         val dragState = rememberLongPressDragReorderState<AnniversaryComputed>(listState)
-        val displayItems = dragState.workingItems ?: state.filteredItems
+        val displayItems = dragState.workingItems ?: state.allItems
 
         LazyColumn(
             state = listState,
@@ -156,19 +156,6 @@ fun AnniversaryScreen(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // 分类与模式筛选条
-            item(key = "anniv_filter_bar") {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(AnniversaryFilter.entries) { filter ->
-                        FilterChip(
-                            selected = state.selectedFilter == filter,
-                            onClick = { viewModel.selectFilter(filter) },
-                            label = { Text(filter.label) }
-                        )
-                    }
-                }
-            }
-
             if (displayItems.isEmpty()) {
                 item(key = "anniv_empty") {
                     Card(
@@ -182,10 +169,10 @@ fun AnniversaryScreen(
                                 .padding(28.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            Text("还没有相关纪念日", style = MaterialTheme.typography.titleMedium)
+                            Text("还没有倒数日", style = MaterialTheme.typography.titleMedium)
                             Spacer(Modifier.height(6.dp))
                             Text(
-                                text = "点击右下角「+」添加纪念日",
+                                text = "点击右上角「+」添加倒数日",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -225,7 +212,7 @@ fun AnniversaryScreen(
     pendingDelete?.let { target ->
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
-            title = { Text("确认删除纪念日？") },
+            title = { Text("确认删除倒数日？") },
             text = { Text("确定要删除「${target.title}」吗？删除后无法恢复。") },
             confirmButton = {
                 TextButton(
@@ -327,7 +314,7 @@ private fun AnniversaryItemCard(
                     ) {
                         Icon(
                             Icons.Rounded.Share,
-                            contentDescription = "分享纪念日海报",
+                            contentDescription = "分享倒数日海报",
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(17.dp)
                         )
@@ -504,7 +491,7 @@ private fun AnniversaryEditorSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = if (initial.id == 0L) "新建纪念日" else "编辑纪念日",
+                    text = if (initial.id == 0L) "新建倒数日" else "编辑倒数日",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
@@ -791,7 +778,7 @@ private fun AnniversaryEditorSheet(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(14.dp)
             ) {
-                Text("保存纪念日", modifier = Modifier.padding(vertical = 4.dp))
+                Text("保存倒数日", modifier = Modifier.padding(vertical = 4.dp))
             }
         }
     }
@@ -817,7 +804,7 @@ private fun AnniversaryEditorSheet(
         com.chronoday.app.ui.alarm.AlarmTimeWheelPickerDialog(
             initialHour = reminderHour ?: defaultReminderHour,
             initialMinute = reminderMinute ?: defaultReminderMinute,
-            title = "设置纪念日提醒时间",
+            title = "设置倒数日提醒时间",
             showSeconds = false,
             showCurrentTimeAction = true,
             onDismiss = { showReminderTimePicker = false },

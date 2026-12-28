@@ -19,16 +19,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 
-enum class AnniversaryFilter(val label: String) {
-    ALL("全部"),
-    COUNTDOWN("倒数日"),
-    COUNTUP("正数日")
-}
-
 data class AnniversaryUiState(
-    val selectedFilter: AnniversaryFilter = AnniversaryFilter.ALL,
     val allItems: List<AnniversaryComputed> = emptyList(),
-    val filteredItems: List<AnniversaryComputed> = emptyList(),
     val editingAnniversary: Anniversary? = null,
     val isEditorOpen: Boolean = false,
     val defaultReminderHour: Int = 9,
@@ -50,10 +42,7 @@ class AnniversaryViewModel(
                     items.map { container.anniversaryCalculator.compute(it, today) }
                 }
                 _uiState.update { state ->
-                    state.copy(
-                        allItems = computed,
-                        filteredItems = applyFilter(computed, state.selectedFilter)
-                    )
+                    state.copy(allItems = computed)
                 }
             }
         }
@@ -66,15 +55,6 @@ class AnniversaryViewModel(
                     )
                 }
             }
-        }
-    }
-
-    fun selectFilter(filter: AnniversaryFilter) {
-        _uiState.update { state ->
-            state.copy(
-                selectedFilter = filter,
-                filteredItems = applyFilter(state.allItems, filter)
-            )
         }
     }
 
@@ -162,17 +142,6 @@ class AnniversaryViewModel(
         viewModelScope.launch {
             container.anniversaryRepository.updateOrder(merged)
             WorkScheduler.triggerImmediateWidgetRefresh(container.appContext)
-        }
-    }
-
-    private fun applyFilter(
-        items: List<AnniversaryComputed>,
-        filter: AnniversaryFilter
-    ): List<AnniversaryComputed> {
-        return when (filter) {
-            AnniversaryFilter.ALL -> items
-            AnniversaryFilter.COUNTDOWN -> items.filter { it.anniversary.mode == AnniversaryMode.COUNTDOWN }
-            AnniversaryFilter.COUNTUP -> items.filter { it.anniversary.mode == AnniversaryMode.COUNTUP }
         }
     }
 
