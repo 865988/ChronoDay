@@ -34,8 +34,12 @@ fun GlassBackdrop(
     val glass = LocalGlassTheme.current
     var wallpaperBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
 
-    LaunchedEffect(glass.customWallpaperPath) {
-        wallpaperBitmap = if (glass.customWallpaperPath.isNotBlank()) {
+    val builtInWallpaper = remember(glass.customWallpaperPath) {
+        BuiltInWallpaper.fromStoragePath(glass.customWallpaperPath)
+    }
+
+    LaunchedEffect(glass.customWallpaperPath, builtInWallpaper) {
+        wallpaperBitmap = if (glass.customWallpaperPath.isNotBlank() && builtInWallpaper == null) {
             WallpaperStorage.loadWallpaperBitmap(glass.customWallpaperPath)?.asImageBitmap()
         } else {
             null
@@ -54,7 +58,27 @@ fun GlassBackdrop(
         }
 
         val currentBitmap = wallpaperBitmap
-        if (currentBitmap != null) {
+        if (builtInWallpaper != null) {
+            BuiltInWallpaperCanvas(
+                wallpaper = builtInWallpaper,
+                isDark = glass.isDark,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(blurModifier)
+            )
+            // 极轻护眼微遮罩，确保深/浅色模式下前景文字始终清晰锐利
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        if (glass.isDark) {
+                            Color(0xFF0A0F18).copy(alpha = 0.22f)
+                        } else {
+                            Color.White.copy(alpha = 0.10f)
+                        }
+                    )
+            )
+        } else if (currentBitmap != null) {
             Image(
                 bitmap = currentBitmap,
                 contentDescription = null,

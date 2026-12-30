@@ -118,6 +118,22 @@ class SettingsViewModel(
         }
     }
 
+    fun selectBuiltInWallpaper(wallpaper: com.chronoday.app.ui.theme.BuiltInWallpaper?) {
+        viewModelScope.launch {
+            val targetPath = wallpaper?.toStoragePath().orEmpty()
+            container.preferencesRepository.setCustomWallpaperPath(targetPath)
+            _uiState.update {
+                it.copy(
+                    statusMessage = if (wallpaper != null) {
+                        "已切换内置壁纸：${wallpaper.label}"
+                    } else {
+                        "已恢复主题默认柔光背景"
+                    }
+                )
+            }
+        }
+    }
+
     fun clearCustomWallpaper() {
         viewModelScope.launch {
             com.chronoday.app.ui.theme.WallpaperStorage.clearWallpaper(container.appContext)

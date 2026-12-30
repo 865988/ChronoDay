@@ -240,7 +240,104 @@ fun SettingsScreen(
                     }
 
                     Spacer(Modifier.height(6.dp))
-                    Text("自定义背景壁纸与毛玻璃质感", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("背景壁纸与毛玻璃质感", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    val glassTheme = com.chronoday.app.ui.theme.LocalGlassTheme.current
+                    val activeBuiltIn = com.chronoday.app.ui.theme.BuiltInWallpaper.fromStoragePath(state.preferences.customWallpaperPath)
+                    val isDefaultBackdrop = state.preferences.customWallpaperPath.isBlank()
+                    val isGalleryWallpaper = state.preferences.customWallpaperPath.isNotBlank() && activeBuiltIn == null
+
+                    androidx.compose.foundation.lazy.LazyRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        item(key = "wp_default") {
+                            val selected = isDefaultBackdrop
+                            androidx.compose.material3.Surface(
+                                onClick = { viewModel.selectBuiltInWallpaper(null) },
+                                shape = RoundedCornerShape(14.dp),
+                                border = androidx.compose.foundation.BorderStroke(
+                                    width = if (selected) 2.dp else 1.dp,
+                                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
+                                ),
+                                modifier = Modifier
+                                    .width(68.dp)
+                                    .height(106.dp)
+                            ) {
+                                Box(modifier = Modifier.fillMaxSize()) {
+                                    val bgColors = if (glassTheme.isDark) glassTheme.spec.darkBgGradient else glassTheme.spec.lightBgGradient
+                                    val orbA = if (glassTheme.isDark) glassTheme.spec.darkOrbA else glassTheme.spec.lightOrbA
+                                    androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
+                                        drawRect(brush = androidx.compose.ui.graphics.Brush.verticalGradient(bgColors))
+                                        drawRect(
+                                            brush = androidx.compose.ui.graphics.Brush.radialGradient(
+                                                colors = listOf(orbA.copy(alpha = 0.65f), Color.Transparent),
+                                                center = androidx.compose.ui.geometry.Offset(size.width * 0.25f, size.height * 0.22f),
+                                                radius = size.width * 0.9f
+                                            )
+                                        )
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.BottomCenter)
+                                            .fillMaxWidth()
+                                            .background(Color.Black.copy(alpha = 0.36f))
+                                            .padding(vertical = 4.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = "主题默认",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Color.White,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        items(
+                            count = com.chronoday.app.ui.theme.BuiltInWallpaper.entries.size,
+                            key = { com.chronoday.app.ui.theme.BuiltInWallpaper.entries[it].id }
+                        ) { idx ->
+                            val wp = com.chronoday.app.ui.theme.BuiltInWallpaper.entries[idx]
+                            val selected = activeBuiltIn == wp
+                            androidx.compose.material3.Surface(
+                                onClick = { viewModel.selectBuiltInWallpaper(wp) },
+                                shape = RoundedCornerShape(14.dp),
+                                border = androidx.compose.foundation.BorderStroke(
+                                    width = if (selected) 2.dp else 1.dp,
+                                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
+                                ),
+                                modifier = Modifier
+                                    .width(68.dp)
+                                    .height(106.dp)
+                            ) {
+                                Box(modifier = Modifier.fillMaxSize()) {
+                                    com.chronoday.app.ui.theme.BuiltInWallpaperCanvas(
+                                        wallpaper = wp,
+                                        isDark = glassTheme.isDark,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.BottomCenter)
+                                            .fillMaxWidth()
+                                            .background(Color.Black.copy(alpha = 0.40f))
+                                            .padding(vertical = 4.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = wp.label,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Color.White,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -249,9 +346,9 @@ fun SettingsScreen(
                             onClick = { wallpaperPickerLauncher.launch("image/*") },
                             modifier = Modifier.weight(1f)
                         ) {
-                            Text(if (state.preferences.customWallpaperPath.isNotBlank()) "更换壁纸" else "选择背景壁纸")
+                            Text(if (isGalleryWallpaper) "更换相册壁纸" else "从相册选择壁纸")
                         }
-                        if (state.preferences.customWallpaperPath.isNotBlank()) {
+                        if (isGalleryWallpaper) {
                             OutlinedButton(
                                 onClick = viewModel::clearCustomWallpaper,
                                 modifier = Modifier.weight(1f)
