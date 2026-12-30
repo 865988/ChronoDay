@@ -105,6 +105,7 @@ fun AlarmScreen(
     var exactAlarmAllowed by remember { mutableStateOf(AlarmScheduler.canScheduleExactAlarms(context)) }
     var ignoringBatteryOpt by remember { mutableStateOf(isIgnoringBatteryOptimizations(context)) }
     var autoStartDone by remember { mutableStateOf(!needsOemAutoStartPermission() || isAutoStartConfirmed(context)) }
+    var fullScreenIntentAllowed by remember { mutableStateOf(canUseFullScreenAlarmIntent(context)) }
     var permHintDismissed by remember { mutableStateOf(false) }
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
 
@@ -118,6 +119,7 @@ fun AlarmScreen(
             exactAlarmAllowed = granted
             ignoringBatteryOpt = isIgnoringBatteryOptimizations(context)
             autoStartDone = !needsOemAutoStartPermission() || isAutoStartConfirmed(context)
+            fullScreenIntentAllowed = canUseFullScreenAlarmIntent(context)
         }
         val lifecycleObserver = androidx.lifecycle.LifecycleEventObserver { _, event ->
             if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
@@ -183,8 +185,8 @@ fun AlarmScreen(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // 柔和的响铃保障小贴士（1/2/3 各占一行，按钮统一显示「开启」，全部完成后自动隐藏）
-                if (!permHintDismissed && (!exactAlarmAllowed || !ignoringBatteryOpt || !autoStartDone)) {
+                // 柔和的响铃保障小贴士（各占一行，按钮统一显示「开启」，全部完成后自动隐藏）
+                if (!permHintDismissed && (!exactAlarmAllowed || !ignoringBatteryOpt || !autoStartDone || !fullScreenIntentAllowed)) {
                     item(key = "alarm_perm_hint") {
                         Card(
                             modifier = Modifier.fillMaxWidth(),
@@ -264,6 +266,13 @@ fun AlarmScreen(
                                             markAutoStartConfirmed(context)
                                             openOemAutoStartSettings(context)
                                         }
+                                    )
+                                }
+
+                                if (!fullScreenIntentAllowed) {
+                                    PermissionGuideRow(
+                                        label = "4. 锁屏全屏响铃",
+                                        onEnable = { openFullScreenIntentSettings(context) }
                                     )
                                 }
                             }
@@ -1203,5 +1212,34 @@ private fun openAppDetailsSettings(context: android.content.Context) {
                 data = Uri.parse("package:${context.packageName}")
             }
         )
+    }
+}
+
+private fun canUseFullScreenAlarmIntent(context: android.content.Context): Boolean {
+    if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return true
+    val nm = context.getSystemService(android.content.Context.NOTIFICATION_SERVICE) as? android.app.NotificationManager
+    return nm?.canUseFullScreenIntent() ?: true
+}
+
+private fun openFullScreenIntentSettings(context: android.content.Context) {
+    val primaryIntent = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+        Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT).apply {
+            data = Uri.parse("package:${context.packageName}")
+        }
+    } else {
+        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+            putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+        }
+    }
+    runCatching { context.startActivity(primaryIntent) }.onFailure {
+        runCatching {
+            context.startActivity(
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                    putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                }
+            )
+        }.onFailure {
+            openAppDetailsSettings(context)
+        }
     }
 }

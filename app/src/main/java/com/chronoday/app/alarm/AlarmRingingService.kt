@@ -189,6 +189,7 @@ class AlarmRingingService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val nowStr = java.time.LocalTime.now().format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
         val title = buildString {
             append(if (isSnooze) "稍后提醒 · " else "时光闹钟 · ")
             append(activeLabel.ifBlank { "起床啦" })
@@ -197,7 +198,8 @@ class AlarmRingingService : Service() {
         return NotificationCompat.Builder(this, CHANNEL_ID_ALARM)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setContentTitle(title)
-            .setContentText("点击打开响铃页面，或直接选择关闭 / 稍后提醒")
+            .setContentText("$nowStr · 响铃中（划掉即关闭）")
+            .setColor(0xFFE53935.toInt())
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
@@ -206,8 +208,8 @@ class AlarmRingingService : Service() {
             .setFullScreenIntent(fullScreenPi, true)
             .setContentIntent(fullScreenPi)
             .setDeleteIntent(dismissPi)
-            .addAction(0, "稍后 ${activeSnoozeMinutes} 分钟", snoozePi)
-            .addAction(0, "关闭闹钟", dismissPi)
+            .addAction(0, "稍后", snoozePi)
+            .addAction(0, "关闭", dismissPi)
             .build()
     }
 
