@@ -183,6 +183,106 @@ object MorandiPalettes {
         swatchB = Color(0xFFCAE2E6)
     )
 
+    val AURORA_NIGHT = MorandiThemeSpec(
+        preset = AppThemePreset.AURORA_NIGHT,
+        primaryLight = Color(0xFF3E7B8C),
+        primaryContainerLight = Color(0xFFD4EEF4),
+        onPrimaryContainerLight = Color(0xFF143844),
+        secondaryLight = Color(0xFF6B6CA8),
+        secondaryContainerLight = Color(0xFFE3E2F6),
+        onSecondaryContainerLight = Color(0xFF282854),
+        lightBgGradient = listOf(Color(0xFFEAF4F7), Color(0xFFE6EEF6), Color(0xFFEEEAF7)),
+        lightOrbA = Color(0xFF9EDAE0),
+        lightOrbB = Color(0xFFB9B8EA),
+        primaryDark = Color(0xFF6AD5C8),
+        primaryContainerDark = Color(0xFF163D44),
+        onPrimaryContainerDark = Color(0xFFD6F7F2),
+        secondaryDark = Color(0xFF9E9BE8),
+        secondaryContainerDark = Color(0xFF282750),
+        onSecondaryContainerDark = Color(0xFFE7E6FA),
+        darkBgGradient = listOf(Color(0xFF0A101E), Color(0xFF0F1B2E), Color(0xFF14152A)),
+        darkOrbA = Color(0xFF16697A),
+        darkOrbB = Color(0xFF473780),
+        darkGlassBase = Color(0xFF132036),
+        swatchA = Color(0xFF3B9D9C),
+        swatchB = Color(0xFF1D2C56)
+    )
+
+    val SUNSET_GLOW = MorandiThemeSpec(
+        preset = AppThemePreset.SUNSET_GLOW,
+        primaryLight = Color(0xFFB86B52),
+        primaryContainerLight = Color(0xFFF6E0D6),
+        onPrimaryContainerLight = Color(0xFF532618),
+        secondaryLight = Color(0xFF8C6B8E),
+        secondaryContainerLight = Color(0xFFEDE1EE),
+        onSecondaryContainerLight = Color(0xFF412A42),
+        lightBgGradient = listOf(Color(0xFFFAF0EB), Color(0xFFF6E6DF), Color(0xFFF2E7F0)),
+        lightOrbA = Color(0xFFF2B89B),
+        lightOrbB = Color(0xFFD3B4D8),
+        primaryDark = Color(0xFFE8A487),
+        primaryContainerDark = Color(0xFF4D2B22),
+        onPrimaryContainerDark = Color(0xFFFAE5DC),
+        secondaryDark = Color(0xFFC5A3C9),
+        secondaryContainerDark = Color(0xFF3E2942),
+        onSecondaryContainerDark = Color(0xFFF2E5F4),
+        darkBgGradient = listOf(Color(0xFF19121B), Color(0xFF261922), Color(0xFF231817)),
+        darkOrbA = Color(0xFF7D3E30),
+        darkOrbB = Color(0xFF52305A),
+        darkGlassBase = Color(0xFF291C22),
+        swatchA = Color(0xFFD48367),
+        swatchB = Color(0xFF5B3B5E)
+    )
+
+    val OBSIDIAN_MINIMAL = MorandiThemeSpec(
+        preset = AppThemePreset.OBSIDIAN_MINIMAL,
+        primaryLight = Color(0xFF4B5563),
+        primaryContainerLight = Color(0xFFE5E7EB),
+        onPrimaryContainerLight = Color(0xFF1F2937),
+        secondaryLight = Color(0xFF6B7280),
+        secondaryContainerLight = Color(0xFFECEEF1),
+        onSecondaryContainerLight = Color(0xFF374151),
+        lightBgGradient = listOf(Color(0xFFF4F5F7), Color(0xFFECEEF1), Color(0xFFF3F4F6)),
+        lightOrbA = Color(0xFFD4D8DF),
+        lightOrbB = Color(0xFFDFE2E7),
+        primaryDark = Color(0xFFD1D5DB),
+        primaryContainerDark = Color(0xFF262A30),
+        onPrimaryContainerDark = Color(0xFFF3F4F6),
+        secondaryDark = Color(0xFF9CA3AF),
+        secondaryContainerDark = Color(0xFF1F2329),
+        onSecondaryContainerDark = Color(0xFFE5E7EB),
+        darkBgGradient = listOf(Color(0xFF08090C), Color(0xFF0E1015), Color(0xFF0A0B0F)),
+        darkOrbA = Color(0xFF252A34),
+        darkOrbB = Color(0xFF1C2028),
+        darkGlassBase = Color(0xFF14171D),
+        swatchA = Color(0xFF2B303A),
+        swatchB = Color(0xFF9CA3AF)
+    )
+
+    val MOUNTAIN_INK = MorandiThemeSpec(
+        preset = AppThemePreset.MOUNTAIN_INK,
+        primaryLight = Color(0xFF4F6D6E),
+        primaryContainerLight = Color(0xFFDCE7E7),
+        onPrimaryContainerLight = Color(0xFF1E3637),
+        secondaryLight = Color(0xFF687A88),
+        secondaryContainerLight = Color(0xFFE1E8EE),
+        onSecondaryContainerLight = Color(0xFF263541),
+        lightBgGradient = listOf(Color(0xFFEDF2F1), Color(0xFFE5ECEB), Color(0xFFECEFF2)),
+        lightOrbA = Color(0xFFB9CED0),
+        lightOrbB = Color(0xFFC5D0DA),
+        primaryDark = Color(0xFF8EB6B7),
+        primaryContainerDark = Color(0xFF203638),
+        onPrimaryContainerDark = Color(0xFFDDECEC),
+        secondaryDark = Color(0xFFA0B4C4),
+        secondaryContainerDark = Color(0xFF263541),
+        onSecondaryContainerDark = Color(0xFFE2EBF2),
+        darkBgGradient = listOf(Color(0xFF0F1617), Color(0xFF152022), Color(0xFF141B21)),
+        darkOrbA = Color(0xFF284649),
+        darkOrbB = Color(0xFF2A3B4A),
+        darkGlassBase = Color(0xFF172325),
+        swatchA = Color(0xFF4F6D6E),
+        swatchB = Color(0xFFC5D5D5)
+    )
+
     fun of(preset: AppThemePreset): MorandiThemeSpec = when (preset) {
         AppThemePreset.MIST_BLUE -> MIST_BLUE
         AppThemePreset.SAGE_GREEN -> SAGE_GREEN
@@ -190,6 +290,10 @@ object MorandiPalettes {
         AppThemePreset.LAVENDER_MIST -> LAVENDER_MIST
         AppThemePreset.OAT_MILK -> OAT_MILK
         AppThemePreset.SEA_SALT -> SEA_SALT
+        AppThemePreset.AURORA_NIGHT -> AURORA_NIGHT
+        AppThemePreset.SUNSET_GLOW -> SUNSET_GLOW
+        AppThemePreset.OBSIDIAN_MINIMAL -> OBSIDIAN_MINIMAL
+        AppThemePreset.MOUNTAIN_INK -> MOUNTAIN_INK
     }
 }
 

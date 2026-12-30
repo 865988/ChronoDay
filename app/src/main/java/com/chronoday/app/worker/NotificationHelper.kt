@@ -50,10 +50,10 @@ object NotificationHelper {
             },
             NotificationChannel(
                 CHANNEL_WEATHER,
-                "早安天气播报（静默）",
+                "早安天气播报",
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "随作息起床时间静默推送今日天气与降温提醒，无提示音、无震动"
+                description = "随作息起床时间推送今日天气与降温提醒，无提示音、无震动"
                 setSound(null, null)
                 enableVibration(false)
                 enableLights(false)
@@ -119,7 +119,13 @@ object NotificationHelper {
         if (!hasNotificationPermission(context)) return false
         ensureChannels(context)
 
-        val openIntent = MainActivity.createOpenTabIntent(context, "notes")
+        val openIntent = MainActivity.createOpenTabIntent(
+            context = context,
+            tabRoute = "notes",
+            notifTitle = title,
+            notifBody = body,
+            notifType = "notes"
+        )
         val openPending = PendingIntent.getActivity(
             context,
             notificationId,
@@ -184,7 +190,13 @@ object NotificationHelper {
         if (!hasNotificationPermission(context)) return false
         ensureChannels(context)
 
-        val intent = MainActivity.createOpenTabIntent(context, "weather")
+        val intent = MainActivity.createOpenTabIntent(
+            context = context,
+            tabRoute = "weather",
+            notifTitle = title,
+            notifBody = body,
+            notifType = "weather"
+        )
         val pendingIntent = PendingIntent.getActivity(
             context,
             notificationId,
@@ -222,7 +234,13 @@ object NotificationHelper {
         if (!hasNotificationPermission(context)) return false
         ensureChannels(context)
 
-        val intent = MainActivity.createOpenTabIntent(context, tabRoute)
+        val intent = MainActivity.createOpenTabIntent(
+            context = context,
+            tabRoute = tabRoute,
+            notifTitle = title,
+            notifBody = body,
+            notifType = tabRoute
+        )
         val pendingIntent = PendingIntent.getActivity(
             context,
             notificationId,

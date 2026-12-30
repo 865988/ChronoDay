@@ -76,31 +76,53 @@ fun GlassBackdrop(
                     )
             )
         } else {
-            // 内置莫兰迪柔光弥散氛围背景
+            // 内置多层径向弥散柔光（Mesh / 极光氛围渐变，彻底消除实心圆硬边）
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(Brush.verticalGradient(bgColors))
             ) {
-                Canvas(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .then(blurModifier)
-                ) {
-                    drawCircle(
-                        color = orbA.copy(alpha = if (glass.isDark) 0.52f else 0.62f),
-                        radius = size.width * 0.65f,
-                        center = Offset(size.width * 0.16f, size.height * 0.14f)
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val c1 = Offset(size.width * 0.14f, size.height * 0.10f)
+                    val r1 = size.width * 0.92f
+                    drawRect(
+                        brush = Brush.radialGradient(
+                            colorStops = arrayOf(
+                                0.0f to orbA.copy(alpha = if (glass.isDark) 0.56f else 0.62f),
+                                0.45f to orbA.copy(alpha = if (glass.isDark) 0.24f else 0.28f),
+                                1.0f to Color.Transparent
+                            ),
+                            center = c1,
+                            radius = r1
+                        )
                     )
-                    drawCircle(
-                        color = orbB.copy(alpha = if (glass.isDark) 0.45f else 0.55f),
-                        radius = size.width * 0.6f,
-                        center = Offset(size.width * 0.88f, size.height * 0.42f)
+
+                    val c2 = Offset(size.width * 0.92f, size.height * 0.38f)
+                    val r2 = size.width * 0.88f
+                    drawRect(
+                        brush = Brush.radialGradient(
+                            colorStops = arrayOf(
+                                0.0f to orbB.copy(alpha = if (glass.isDark) 0.48f else 0.52f),
+                                0.48f to orbB.copy(alpha = if (glass.isDark) 0.18f else 0.22f),
+                                1.0f to Color.Transparent
+                            ),
+                            center = c2,
+                            radius = r2
+                        )
                     )
-                    drawCircle(
-                        color = orbA.copy(alpha = if (glass.isDark) 0.35f else 0.42f),
-                        radius = size.width * 0.58f,
-                        center = Offset(size.width * 0.3f, size.height * 0.88f)
+
+                    val c3 = Offset(size.width * 0.26f, size.height * 0.86f)
+                    val r3 = size.width * 0.86f
+                    drawRect(
+                        brush = Brush.radialGradient(
+                            colorStops = arrayOf(
+                                0.0f to orbA.copy(alpha = if (glass.isDark) 0.38f else 0.42f),
+                                0.50f to orbB.copy(alpha = if (glass.isDark) 0.14f else 0.18f),
+                                1.0f to Color.Transparent
+                            ),
+                            center = c3,
+                            radius = r3
+                        )
                     )
                 }
             }

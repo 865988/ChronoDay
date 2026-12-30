@@ -226,10 +226,15 @@ fun SettingsScreen(
                                         Text(
                                             text = preset.label,
                                             style = MaterialTheme.typography.labelMedium,
-                                            color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+                                            color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                                         )
                                     }
                                 }
+                            }
+                            repeat(3 - rowPresets.size) {
+                                Spacer(modifier = Modifier.weight(1f))
                             }
                         }
                     }
@@ -395,31 +400,31 @@ fun SettingsScreen(
                 }
             }
 
-            // 3. 早安天气播报与降温提醒（同步作息时间，纯静默无声无震动）
+            // 3. 早安天气播报与降温提醒（同步作息时间，无声无震动）
             item {
                 val sleepSchedule by com.chronoday.app.alarm.SleepScheduleStore
                     .observe(context)
                     .collectAsStateWithLifecycle(initialValue = com.chronoday.app.alarm.SleepScheduleStore.get(context))
                 val syncHint = if (sleepSchedule.enabled) {
                     val wakeStr = "%02d:%02d".format(sleepSchedule.wakeHour, sleepSchedule.wakeMinute)
-                    "已同步作息起床时间 $wakeStr（${sleepSchedule.repeatMode.label}）· 静默显示，休息日不打扰"
+                    "已同步作息起床时间 $wakeStr（${sleepSchedule.repeatMode.label}）· 休息日不打扰"
                 } else {
-                    "未开启作息，默认每日 08:00 静默推送（在闹钟页开启「作息」后自动同步）"
+                    "未开启作息，默认每日 08:00 推送（在闹钟页开启「作息」后自动同步）"
                 }
-                SettingsSectionCard(title = "早安天气播报（静默）") {
+                SettingsSectionCard(title = "早安天气播报") {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("开启早安天气静默播报", style = MaterialTheme.typography.bodyLarge)
-                            Text(
-                                "仅在锁屏与通知栏静默显示温度、降水和预警，无提示音、无震动",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                        Text(
+                            text = "仅在锁屏与通知栏显示温度、降水和预警，无提示音、无震动",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 12.dp)
+                        )
                         androidx.compose.material3.Switch(
                             checked = state.preferences.morningWeatherAlertEnabled,
                             onCheckedChange = { enabled ->
@@ -444,7 +449,7 @@ fun SettingsScreen(
                 }
             }
 
-            // 4. 纪念日通知提醒
+            // 4. 倒数日每日提醒
             item {
                 var showAnnivTimePicker by remember { mutableStateOf(false) }
                 SettingsSectionCard(title = "倒数日每日提醒") {
@@ -462,12 +467,23 @@ fun SettingsScreen(
                             Text("自定义时间")
                         }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(8 to "08:00", 9 to "09:00", 12 to "12:00", 20 to "20:00").forEach { (h, label) ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf(8 to "08:00", 12 to "12:00", 18 to "18:00", 21 to "21:00").forEach { (h, label) ->
                             FilterChip(
                                 selected = state.preferences.reminderHour == h && state.preferences.reminderMinute == 0,
                                 onClick = { viewModel.updateReminderTime(h, 0) },
-                                label = { Text(label) }
+                                modifier = Modifier.weight(1f),
+                                label = {
+                                    Box(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(text = label, maxLines = 1)
+                                    }
+                                }
                             )
                         }
                     }

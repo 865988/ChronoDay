@@ -22,7 +22,11 @@ enum class AppThemePreset(val label: String) {
     BLUSH_ROSE("浅樱粉"),
     LAVENDER_MIST("丁香紫"),
     OAT_MILK("燕麦奶"),
-    SEA_SALT("海盐青")
+    SEA_SALT("海盐青"),
+    AURORA_NIGHT("极光夜"),
+    SUNSET_GLOW("落日暮霞"),
+    OBSIDIAN_MINIMAL("曜石极简"),
+    MOUNTAIN_INK("远山青黛")
 }
 
 @Serializable

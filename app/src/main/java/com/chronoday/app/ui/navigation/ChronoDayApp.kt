@@ -1,5 +1,6 @@
 package com.chronoday.app.ui.navigation
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -37,17 +38,25 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.EventNote
 import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.WbSunny
+import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -61,6 +70,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -75,6 +85,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import com.chronoday.app.NotificationDetailPayload
 import com.chronoday.app.alarm.AlarmRingingService
 import com.chronoday.app.di.AppContainer
 import com.chronoday.app.domain.model.UserPreferences
@@ -122,7 +133,9 @@ fun ChronoDayApp(
     container: AppContainer,
     initialTabRoute: String? = null,
     initialTabToken: Long = 0L,
-    onInitialTabHandled: () -> Unit = {}
+    onInitialTabHandled: () -> Unit = {},
+    notificationDetail: NotificationDetailPayload? = null,
+    onDismissNotificationDetail: () -> Unit = {}
 ) {
     val navController = rememberNavController()
     var activeTabRoute by rememberSaveable { mutableStateOf(MainTab.WEATHER.route) }
@@ -386,9 +399,213 @@ fun ChronoDayApp(
                 )
             }
         }
+        AnimatedVisibility(
+            visible = notificationDetail != null,
+            enter = fadeIn(tween(220)),
+            exit = fadeOut(tween(160)),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            notificationDetail?.let { payload ->
+                NotificationDetailFullScreen(
+                    payload = payload,
+                    onGoToTab = {
+                        if (MainTab.entries.any { it.route == payload.tabRoute }) {
+                            activeTabRoute = payload.tabRoute
+                            if (navController.currentDestination?.route != ROUTE_MAIN_SHELL) {
+                                navController.popBackStack(ROUTE_MAIN_SHELL, inclusive = false)
+                            }
+                        }
+                        onDismissNotificationDetail()
+                    },
+                    onDismiss = onDismissNotificationDetail
+                )
+            }
+        }
         }
     }
 }
+
+@Composable
+private fun NotificationDetailFullScreen(
+    payload: NotificationDetailPayload,
+    onGoToTab: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    BackHandler(onBack = onDismiss)
+
+    val (badgeLabel, badgeIcon, goToLabel, accentColor) = when (payload.type) {
+        "weather" -> QuadTuple("早安天气播报", Icons.Rounded.WbSunny, "查看天气详情", MaterialTheme.colorScheme.primary)
+        "anniversary" -> QuadTuple("倒数日提醒", Icons.AutoMirrored.Rounded.EventNote, "进入倒数日", MaterialTheme.colorScheme.tertiary)
+        "notes" -> QuadTuple("记事本提醒", Icons.Rounded.EditNote, "进入记事本", MaterialTheme.colorScheme.secondary)
+        else -> QuadTuple("通知详情", Icons.Rounded.NotificationsActive, "进入应用", MaterialTheme.colorScheme.primary)
+    }
+
+    val segments = remember(payload.type, payload.body) {
+        if (payload.type == "weather") {
+            payload.body.split("；", ";", "\n").map { it.trim() }.filter { it.isNotBlank() }
+        } else {
+            payload.body.split("\n").map { it.trim() }.filter { it.isNotBlank() }
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        MaterialTheme.colorScheme.background,
+                        MaterialTheme.colorScheme.surface,
+                        MaterialTheme.colorScheme.background
+                    )
+                )
+            )
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = {}
+            )
+            .statusBarsPadding()
+            .navigationBarsPadding()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 20.dp, vertical = 14.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = accentColor.copy(alpha = 0.14f)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = badgeIcon,
+                            contentDescription = null,
+                            tint = accentColor,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = badgeLabel,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = accentColor
+                        )
+                    }
+                }
+                IconButton(onClick = onDismiss) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = "关闭",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(16.dp))
+
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(64.dp)
+                        .clip(CircleShape)
+                        .background(accentColor.copy(alpha = 0.16f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = badgeIcon,
+                        contentDescription = null,
+                        tint = accentColor,
+                        modifier = Modifier.size(34.dp)
+                    )
+                }
+
+                if (payload.title.isNotBlank()) {
+                    Text(
+                        text = payload.title,
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.28f))
+
+                if (segments.size > 1 && payload.type == "weather") {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        segments.forEach { seg ->
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                                border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = seg,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)
+                                )
+                            }
+                        }
+                    }
+                } else if (payload.body.isNotBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.52f),
+                        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = payload.body,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp)
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(14.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Text("关闭")
+                }
+                Button(
+                    onClick = onGoToTab,
+                    modifier = Modifier.weight(1.3f),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Text(goToLabel)
+                }
+            }
+        }
+    }
+}
+
+private data class QuadTuple<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
 
 @Composable
 private fun GlobalRingingAlarmBanner(
