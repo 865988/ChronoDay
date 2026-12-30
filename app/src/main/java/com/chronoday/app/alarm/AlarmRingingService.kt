@@ -32,7 +32,7 @@ import kotlinx.coroutines.launch
  * 闹钟前台响铃服务：
  * - 负责播放选定系统铃声（支持 25 秒平滑渐强）与震动；
  * - 发布高优先级 FullScreenIntent 通知以在锁屏/息屏状态唤醒全屏响铃页；
- * - 内置 10 分钟自动停止保护，并响应通知栏与响铃页的「关闭」「稍后提醒」操作。
+ * - 内置 5 分钟自动停止保护，并响应通知栏与响铃页的「关闭」「稍后提醒」操作。
  */
 class AlarmRingingService : Service() {
 
@@ -117,10 +117,10 @@ class AlarmRingingService : Service() {
                     }
                 }
 
-                // 10 分钟后自动停止响铃，防止无人响应无限耗电
+                // 5 分钟后自动停止响铃，防止无人响应无限耗电
                 autoStopJob?.cancel()
                 autoStopJob = serviceScope.launch {
-                    delay(10 * 60 * 1000L)
+                    delay(5 * 60 * 1000L)
                     stopRingingAndFinish()
                 }
             }
