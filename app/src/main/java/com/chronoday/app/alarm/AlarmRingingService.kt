@@ -189,16 +189,13 @@ class AlarmRingingService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val nowStr = java.time.LocalTime.now().format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
-        val title = buildString {
-            append(if (isSnooze) "稍后提醒 · " else "时光闹钟 · ")
-            append(activeLabel.ifBlank { "起床啦" })
-        }
+        val baseName = activeLabel.ifBlank { "时光闹钟" }
+        val title = if (isSnooze) "稍后 · $baseName" else baseName
 
         return NotificationCompat.Builder(this, CHANNEL_ID_ALARM)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setContentTitle(title)
-            .setContentText("$nowStr · 响铃中（划掉即关闭）")
+            .setContentText("响铃中 · 划掉即关闭")
             .setColor(0xFFE53935.toInt())
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setPriority(NotificationCompat.PRIORITY_MAX)

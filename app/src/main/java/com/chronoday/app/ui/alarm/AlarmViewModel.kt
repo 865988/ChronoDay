@@ -163,7 +163,7 @@ class AlarmViewModel(
                 editingAlarm = AlarmItem(
                     hour = 7,
                     minute = 30,
-                    label = "起床闹钟",
+                    label = "",
                     repeatMode = AlarmRepeatMode.CHINA_WORKDAY
                 ),
                 isEditorOpen = true

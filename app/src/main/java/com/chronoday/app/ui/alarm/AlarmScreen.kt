@@ -321,7 +321,7 @@ fun AlarmScreen(
                                 )
                                 Text("还没有闹钟", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                                 Text(
-                                    text = "点击右下角「+」新建闹钟",
+                                    text = "点击右上角「+」新建闹钟",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -891,7 +891,7 @@ private fun AlarmEditorSheet(
             OutlinedTextField(
                 value = label,
                 onValueChange = { label = it },
-                label = { Text("闹钟标签") },
+                label = { Text("闹钟标签（可选）") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(14.dp)
