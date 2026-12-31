@@ -19,6 +19,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -50,13 +51,11 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.NotificationsActive
-import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -70,6 +69,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -78,8 +78,10 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
@@ -88,21 +90,29 @@ import androidx.navigation.compose.rememberNavController
 import com.chronoday.app.NotificationDetailPayload
 import com.chronoday.app.alarm.AlarmRingingService
 import com.chronoday.app.di.AppContainer
+import com.chronoday.app.domain.calendar.LunarCalendarEngine
+import com.chronoday.app.domain.model.TemperatureUnit
 import com.chronoday.app.domain.model.UserPreferences
+import com.chronoday.app.domain.model.WeatherBundle
 import com.chronoday.app.ui.alarm.AlarmScreen
 import com.chronoday.app.ui.alarm.AlarmViewModel
 import com.chronoday.app.ui.anniversary.AnniversaryScreen
 import com.chronoday.app.ui.anniversary.AnniversaryViewModel
 import com.chronoday.app.ui.calendar.CalendarScreen
 import com.chronoday.app.ui.calendar.CalendarViewModel
+import com.chronoday.app.ui.components.AnimatedWeatherHeroIcon
+import com.chronoday.app.ui.components.formatTemperature
 import com.chronoday.app.ui.notes.NotesScreen
 import com.chronoday.app.ui.notes.NotesViewModel
 import com.chronoday.app.ui.settings.SettingsScreen
 import com.chronoday.app.ui.settings.SettingsViewModel
+import com.chronoday.app.ui.theme.LocalGlassTheme
 import com.chronoday.app.ui.weather.AstronomyDetailScreen
 import com.chronoday.app.ui.weather.WeatherScreen
 import com.chronoday.app.ui.weather.WeatherTimeMachineScreen
 import com.chronoday.app.ui.weather.WeatherViewModel
+import java.time.DayOfWeek
+import java.time.LocalDate
 
 enum class MainTab(
     val route: String,
@@ -406,8 +416,12 @@ fun ChronoDayApp(
             modifier = Modifier.fillMaxSize()
         ) {
             notificationDetail?.let { payload ->
+                val weatherState by weatherViewModel.uiState.collectAsStateWithLifecycle()
                 NotificationDetailFullScreen(
                     payload = payload,
+                    weather = weatherState.weather,
+                    temperatureUnit = weatherState.temperatureUnit,
+                    lunarEngine = container.lunarCalendarEngine,
                     onGoToTab = {
                         if (MainTab.entries.any { it.route == payload.tabRoute }) {
                             activeTabRoute = payload.tabRoute
@@ -428,51 +442,77 @@ fun ChronoDayApp(
 @Composable
 private fun NotificationDetailFullScreen(
     payload: NotificationDetailPayload,
+    weather: WeatherBundle?,
+    temperatureUnit: TemperatureUnit,
+    lunarEngine: LunarCalendarEngine,
     onGoToTab: () -> Unit,
     onDismiss: () -> Unit
 ) {
     BackHandler(onBack = onDismiss)
 
+    val glass = LocalGlassTheme.current
+    val bgColors = if (glass.isDark) glass.spec.darkBgGradient else glass.spec.lightBgGradient
+    val cardBg = if (glass.isDark) {
+        Color.White.copy(alpha = 0.08f)
+    } else {
+        Color.White.copy(alpha = 0.78f)
+    }
+    val cardBorder = if (glass.isDark) {
+        Color.White.copy(alpha = 0.12f)
+    } else {
+        Color.Black.copy(alpha = 0.06f)
+    }
+
     val (badgeLabel, badgeIcon, goToLabel, accentColor) = when (payload.type) {
-        "weather" -> QuadTuple("早安天气播报", Icons.Rounded.WbSunny, "查看天气详情", MaterialTheme.colorScheme.primary)
+        "weather" -> QuadTuple("早安天气播报", Icons.Rounded.Cloud, "进入天气首页", MaterialTheme.colorScheme.primary)
         "anniversary" -> QuadTuple("倒数日提醒", Icons.AutoMirrored.Rounded.EventNote, "进入倒数日", MaterialTheme.colorScheme.tertiary)
         "notes" -> QuadTuple("记事本提醒", Icons.Rounded.EditNote, "进入记事本", MaterialTheme.colorScheme.secondary)
         else -> QuadTuple("通知详情", Icons.Rounded.NotificationsActive, "进入应用", MaterialTheme.colorScheme.primary)
     }
-
-    val segments = remember(payload.type, payload.body) {
-        if (payload.type == "weather") {
-            payload.body.split("；", ";", "\n").map { it.trim() }.filter { it.isNotBlank() }
-        } else {
-            payload.body.split("\n").map { it.trim() }.filter { it.isNotBlank() }
-        }
-    }
+    val secondaryGlow = MaterialTheme.colorScheme.secondary
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        MaterialTheme.colorScheme.background,
-                        MaterialTheme.colorScheme.surface,
-                        MaterialTheme.colorScheme.background
-                    )
-                )
-            )
+            .background(Brush.verticalGradient(colors = bgColors))
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
                 onClick = {}
             )
-            .statusBarsPadding()
-            .navigationBarsPadding()
     ) {
+        // 柔和径向氛围光晕（纯实底之上，完全遮挡底层首页内容）
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val topGlowAlpha = if (glass.isDark) 0.18f else 0.14f
+            val bottomGlowAlpha = if (glass.isDark) 0.12f else 0.10f
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(accentColor.copy(alpha = topGlowAlpha), Color.Transparent),
+                    center = Offset(size.width * 0.85f, size.height * 0.12f),
+                    radius = size.width * 0.78f
+                ),
+                radius = size.width * 0.78f,
+                center = Offset(size.width * 0.85f, size.height * 0.12f)
+            )
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(secondaryGlow.copy(alpha = bottomGlowAlpha), Color.Transparent),
+                    center = Offset(size.width * 0.15f, size.height * 0.82f),
+                    radius = size.width * 0.72f
+                ),
+                radius = size.width * 0.72f,
+                center = Offset(size.width * 0.15f, size.height * 0.82f)
+            )
+        }
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
                 .padding(horizontal = 20.dp, vertical = 14.dp)
         ) {
+            // 顶部栏：胶囊标签 + 右上角圆形关闭按钮
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -480,7 +520,8 @@ private fun NotificationDetailFullScreen(
             ) {
                 Surface(
                     shape = RoundedCornerShape(999.dp),
-                    color = accentColor.copy(alpha = 0.14f)
+                    color = accentColor.copy(alpha = if (glass.isDark) 0.20f else 0.14f),
+                    border = BorderStroke(0.8.dp, accentColor.copy(alpha = 0.24f))
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -501,22 +542,405 @@ private fun NotificationDetailFullScreen(
                         )
                     }
                 }
-                IconButton(onClick = onDismiss) {
-                    Icon(
-                        imageVector = Icons.Rounded.Close,
-                        contentDescription = "关闭",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                Surface(
+                    shape = CircleShape,
+                    color = cardBg,
+                    border = BorderStroke(0.8.dp, cardBorder),
+                    modifier = Modifier.size(38.dp)
+                ) {
+                    IconButton(onClick = onDismiss) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = "关闭",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 }
             }
 
-            Spacer(Modifier.height(16.dp))
+            if (payload.type == "weather") {
+                MorningWeatherBriefingContent(
+                    payload = payload,
+                    weather = weather,
+                    temperatureUnit = temperatureUnit,
+                    lunarEngine = lunarEngine,
+                    accentColor = accentColor,
+                    cardBg = cardBg,
+                    cardBorder = cardBorder,
+                    isDark = glass.isDark,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                )
+            } else {
+                CenteredNotificationCardContent(
+                    payload = payload,
+                    badgeIcon = badgeIcon,
+                    accentColor = accentColor,
+                    cardBg = cardBg,
+                    cardBorder = cardBorder,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                )
+            }
+
+            Spacer(Modifier.height(14.dp))
+
+            Button(
+                onClick = onGoToTab,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp),
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                Text(
+                    text = goToLabel,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MorningWeatherBriefingContent(
+    payload: NotificationDetailPayload,
+    weather: WeatherBundle?,
+    temperatureUnit: TemperatureUnit,
+    lunarEngine: LunarCalendarEngine,
+    accentColor: Color,
+    cardBg: Color,
+    cardBorder: Color,
+    isDark: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val today = remember { LocalDate.now() }
+    val dateLunarLine = remember(today, lunarEngine) {
+        val dow = when (today.dayOfWeek) {
+            DayOfWeek.MONDAY -> "周一"
+            DayOfWeek.TUESDAY -> "周二"
+            DayOfWeek.WEDNESDAY -> "周三"
+            DayOfWeek.THURSDAY -> "周四"
+            DayOfWeek.FRIDAY -> "周五"
+            DayOfWeek.SATURDAY -> "周六"
+            DayOfWeek.SUNDAY -> "周日"
+        }
+        val lunar = runCatching { lunarEngine.getDayInfo(today).lunarMonthDayText }.getOrNull()
+        val base = "${today.monthValue}月${today.dayOfMonth}日 $dow"
+        if (!lunar.isNullOrBlank()) "$base · 农历$lunar" else base
+    }
+
+    val segments = remember(payload.body) {
+        payload.body.split("；", ";", "\n").map { it.trim() }.filter { it.isNotBlank() }
+    }
+    val alertText = remember(weather, segments) {
+        weather?.alerts?.firstOrNull()?.let { alert ->
+            if (alert.text.isNotBlank()) "${alert.title}：${alert.text}" else alert.title
+        } ?: segments.firstOrNull { it.startsWith("⚠️") || it.contains("预警") }
+            ?.removePrefix("⚠️")?.trim()
+    }
+    val clothingText = remember(weather, segments) {
+        weather?.lifeIndices?.firstOrNull { it.type == "3" }?.let { idx ->
+            "${idx.category}，${idx.description}"
+        } ?: segments.firstOrNull { it.startsWith("穿衣：") || it.startsWith("穿衣:") }
+            ?.removePrefix("穿衣：")?.removePrefix("穿衣:")?.trim()
+    }
+    val extraSummaryText = remember(weather, segments) {
+        val liveParts = buildList {
+            weather?.yesterdayComparison?.summary?.takeIf { it.isNotBlank() }?.let { add(it) }
+            weather?.minutelyPrecip?.summary?.takeIf { it.isNotBlank() }?.let { add(it) }
+        }
+        if (liveParts.isNotEmpty()) {
+            liveParts.joinToString("；")
+        } else {
+            segments.filterNot {
+                it.startsWith("⚠️") || it.contains("预警") ||
+                    it.startsWith("穿衣：") || it.startsWith("穿衣:")
+            }.joinToString("；").takeIf { it.isNotBlank() }
+        }
+    }
+
+    Column(
+        modifier = modifier
+            .verticalScroll(rememberScrollState())
+            .padding(top = 12.dp, bottom = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Text(
+            text = dateLunarLine,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+
+        if (weather != null) {
+            val todayDaily = weather.daily.firstOrNull()
+            AnimatedWeatherHeroIcon(
+                condition = weather.current.condition,
+                isDay = weather.current.isDay,
+                animate = true,
+                modifier = Modifier.size(92.dp)
+            )
 
             Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = weather.cityName,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = formatTemperature(weather.current.tempC, temperatureUnit),
+                    fontSize = 60.sp,
+                    lineHeight = 64.sp,
+                    fontWeight = FontWeight.Light,
+                    letterSpacing = (-1.5).sp,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                val rangeLine = if (todayDaily != null) {
+                    "${weather.current.conditionText} · ${formatTemperature(todayDaily.tempMinC, temperatureUnit)} ~ ${formatTemperature(todayDaily.tempMaxC, temperatureUnit)}"
+                } else {
+                    weather.current.conditionText
+                }
+                Text(
+                    text = rangeLine,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            // 4 列早间核心气象指标
+            val windValue = buildString {
+                if (weather.current.windDir.isNotBlank()) append(weather.current.windDir)
+                if (weather.current.windScale.isNotBlank()) {
+                    append(weather.current.windScale)
+                    if (!weather.current.windScale.endsWith("级")) append("级")
+                }
+            }.ifBlank { "${weather.current.windSpeedKmh.toInt()}km/h" }
+            val aqiValue = weather.airQuality?.let { "${it.category} ${it.aqi}" } ?: "--"
+
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = cardBg,
+                border = BorderStroke(0.8.dp, cardBorder),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 14.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly
+                ) {
+                    BriefingMetricItem(
+                        label = "体感",
+                        value = formatTemperature(weather.current.feelsLikeC, temperatureUnit),
+                        modifier = Modifier.weight(1f)
+                    )
+                    BriefingMetricItem(
+                        label = "湿度",
+                        value = "${weather.current.humidityPercent}%",
+                        modifier = Modifier.weight(1f)
+                    )
+                    BriefingMetricItem(
+                        label = "风力",
+                        value = windValue,
+                        modifier = Modifier.weight(1f)
+                    )
+                    BriefingMetricItem(
+                        label = "空气",
+                        value = aqiValue,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        } else {
+            Spacer(Modifier.height(8.dp))
+            Box(
                 modifier = Modifier
-                    .weight(1f)
+                    .size(72.dp)
+                    .clip(CircleShape)
+                    .background(accentColor.copy(alpha = 0.16f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Cloud,
+                    contentDescription = null,
+                    tint = accentColor,
+                    modifier = Modifier.size(38.dp)
+                )
+            }
+            val cleanTitle = payload.title.removePrefix("时光天气 · ").trim()
+            if (cleanTitle.isNotBlank()) {
+                Text(
+                    text = cleanTitle,
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.Center
+                )
+            }
+        }
+
+        // 气象预警卡片（如有）
+        if (!alertText.isNullOrBlank()) {
+            val alertBg = if (isDark) Color(0x33EF4444) else Color(0x1AEF4444)
+            val alertBorder = if (isDark) Color(0x66F87171) else Color(0x4DEF4444)
+            val alertTitleColor = if (isDark) Color(0xFFFCA5A5) else Color(0xFFB91C1C)
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = alertBg,
+                border = BorderStroke(0.8.dp, alertBorder),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = "⚠️ 气象预警",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = alertTitleColor
+                    )
+                    Text(
+                        text = alertText,
+                        style = MaterialTheme.typography.bodyMedium,
+                        lineHeight = 22.sp,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            }
+        }
+
+        // 穿衣建议卡片
+        if (!clothingText.isNullOrBlank()) {
+            BriefingInfoCard(
+                title = "🧥 穿衣建议",
+                content = clothingText,
+                accentColor = accentColor,
+                cardBg = cardBg,
+                cardBorder = cardBorder
+            )
+        }
+
+        // 今日温差与降水卡片
+        if (!extraSummaryText.isNullOrBlank()) {
+            BriefingInfoCard(
+                title = "🌡 今日温差与降水",
+                content = extraSummaryText,
+                accentColor = accentColor,
+                cardBg = cardBg,
+                cardBorder = cardBorder
+            )
+        }
+
+        // 兜底：若以上结构化卡片都为空但有正文，展示完整简报
+        if (alertText.isNullOrBlank() && clothingText.isNullOrBlank() && extraSummaryText.isNullOrBlank() && payload.body.isNotBlank()) {
+            BriefingInfoCard(
+                title = "📋 今日简报",
+                content = payload.body,
+                accentColor = accentColor,
+                cardBg = cardBg,
+                cardBorder = cardBorder
+            )
+        }
+    }
+}
+
+@Composable
+private fun BriefingMetricItem(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier.padding(horizontal = 2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun BriefingInfoCard(
+    title: String,
+    content: String,
+    accentColor: Color,
+    cardBg: Color,
+    cardBorder: Color
+) {
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = cardBg,
+        border = BorderStroke(0.8.dp, cardBorder),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = accentColor
+            )
+            Text(
+                text = content,
+                style = MaterialTheme.typography.bodyMedium,
+                lineHeight = 22.sp,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
+    }
+}
+
+@Composable
+private fun CenteredNotificationCardContent(
+    payload: NotificationDetailPayload,
+    badgeIcon: ImageVector,
+    accentColor: Color,
+    cardBg: Color,
+    cardBorder: Color,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier,
+        contentAlignment = Alignment.Center
+    ) {
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = cardBg,
+            border = BorderStroke(0.8.dp, cardBorder),
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+        ) {
+            Column(
+                modifier = Modifier
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
+                    .padding(horizontal = 24.dp, vertical = 28.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 Box(
@@ -539,66 +963,22 @@ private fun NotificationDetailFullScreen(
                         text = payload.title,
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = MaterialTheme.colorScheme.onSurface,
+                        textAlign = TextAlign.Center
                     )
                 }
 
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.28f))
-
-                if (segments.size > 1 && payload.type == "weather") {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        segments.forEach { seg ->
-                            Surface(
-                                shape = RoundedCornerShape(16.dp),
-                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                                border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text(
-                                    text = seg,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)
-                                )
-                            }
-                        }
-                    }
-                } else if (payload.body.isNotBlank()) {
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.52f),
-                        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = payload.body,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp)
-                        )
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(14.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                OutlinedButton(
-                    onClick = onDismiss,
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(14.dp)
-                ) {
-                    Text("关闭")
-                }
-                Button(
-                    onClick = onGoToTab,
-                    modifier = Modifier.weight(1.3f),
-                    shape = RoundedCornerShape(14.dp)
-                ) {
-                    Text(goToLabel)
+                if (payload.body.isNotBlank()) {
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f)
+                    )
+                    Text(
+                        text = payload.body,
+                        style = MaterialTheme.typography.bodyLarge,
+                        lineHeight = 26.sp,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        textAlign = TextAlign.Center
+                    )
                 }
             }
         }

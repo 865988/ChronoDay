@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="alarm_notif_title">#F3F4F6</color>
+    <color name="alarm_notif_subtitle">#9CA3AF</color>
+    <color name="alarm_notif_snooze_bg">#2B303A</color>
+    <color name="alarm_notif_snooze_stroke">#3F4756</color>
+    <color name="alarm_notif_snooze_text">#F3F4F6</color>
+</resources>

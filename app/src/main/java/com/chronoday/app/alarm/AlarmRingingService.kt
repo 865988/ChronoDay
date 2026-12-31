@@ -15,6 +15,7 @@ import android.net.Uri
 import android.os.IBinder
 import android.os.VibrationEffect
 import android.os.VibratorManager
+import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
 import com.chronoday.app.R
 import kotlinx.coroutines.CoroutineScope
@@ -191,22 +192,34 @@ class AlarmRingingService : Service() {
 
         val baseName = activeLabel.ifBlank { "时光闹钟" }
         val title = if (isSnooze) "稍后 · $baseName" else baseName
+        val subtitle = "响铃中 · 划掉即关闭"
+        val snoozeLabel = "稍后 ${activeSnoozeMinutes} 分钟"
+
+        val customView = RemoteViews(packageName, R.layout.notification_alarm_ringing).apply {
+            setTextViewText(R.id.tv_alarm_title, title)
+            setTextViewText(R.id.tv_alarm_subtitle, subtitle)
+            setTextViewText(R.id.btn_alarm_snooze, snoozeLabel)
+            setOnClickPendingIntent(R.id.btn_alarm_snooze, snoozePi)
+            setOnClickPendingIntent(R.id.btn_alarm_dismiss, dismissPi)
+        }
 
         return NotificationCompat.Builder(this, CHANNEL_ID_ALARM)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setContentTitle(title)
-            .setContentText("响铃中 · 划掉即关闭")
+            .setContentText(subtitle)
             .setColor(0xFFE53935.toInt())
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOngoing(true)
             .setAutoCancel(false)
+            .setStyle(NotificationCompat.DecoratedCustomViewStyle())
+            .setCustomContentView(customView)
+            .setCustomBigContentView(customView)
+            .setCustomHeadsUpContentView(customView)
             .setFullScreenIntent(fullScreenPi, true)
             .setContentIntent(fullScreenPi)
             .setDeleteIntent(dismissPi)
-            .addAction(0, "稍后", snoozePi)
-            .addAction(0, "关闭", dismissPi)
             .build()
     }
 
