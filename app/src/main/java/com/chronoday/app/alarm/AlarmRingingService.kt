@@ -215,7 +215,6 @@ class AlarmRingingService : Service() {
             .setAutoCancel(false)
             .setStyle(NotificationCompat.DecoratedCustomViewStyle())
             .setCustomContentView(customView)
-            .setCustomBigContentView(customView)
             .setCustomHeadsUpContentView(customView)
             .setFullScreenIntent(fullScreenPi, true)
             .setContentIntent(fullScreenPi)
