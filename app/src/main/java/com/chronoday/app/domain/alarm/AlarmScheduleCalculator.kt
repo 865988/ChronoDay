@@ -227,6 +227,9 @@ class AlarmScheduleCalculator(
 
     /**
      * 计算作息「睡眠勿扰」下一次开始与结束时间（Pair<开始时间, 结束时间>）。
+     * - FOLLOW_SCHEDULE：仅跟随作息周期（且同步跳过 skipNextWakeDateIso）；
+     * - DAILY_SAME：每天均按作息的就寝/起床时间进出勿扰（含周末、节假日及跳过下次闹钟时）；
+     * - REST_DAY_CUSTOM：作息匹配且未跳过时走作息时间，其余休息日（含周末、节假日及跳过下次闹钟时）走独立勿扰时段。
      */
     fun computeNextSleepDndWindow(
         schedule: com.chronoday.app.domain.model.SleepSchedule,
@@ -234,7 +237,10 @@ class AlarmScheduleCalculator(
     ): Pair<LocalDateTime, LocalDateTime>? {
         if (!schedule.enabled || !schedule.sleepDndEnabled) return null
         val virtualWake = schedule.toVirtualWakeAlarm()
-        if (virtualWake.repeatMode == AlarmRepeatMode.CUSTOM_WEEKDAYS && virtualWake.weekdaysMask == 0) {
+        if (schedule.sleepDndMode == com.chronoday.app.domain.model.SleepDndMode.FOLLOW_SCHEDULE &&
+            virtualWake.repeatMode == AlarmRepeatMode.CUSTOM_WEEKDAYS &&
+            virtualWake.weekdaysMask == 0
+        ) {
             return null
         }
         val skipDate = schedule.skipNextWakeDateIso?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
@@ -246,16 +252,37 @@ class AlarmScheduleCalculator(
             schedule.wakeHour.coerceIn(0, 23),
             schedule.wakeMinute.coerceIn(0, 59)
         )
-        val isPreviousEvening = !bedtime.isBefore(wakeTime)
+        val restStart = LocalTime.of(
+            schedule.restDayDndStartHour.coerceIn(0, 23),
+            schedule.restDayDndStartMinute.coerceIn(0, 59)
+        )
+        val restEnd = LocalTime.of(
+            schedule.restDayDndEndHour.coerceIn(0, 23),
+            schedule.restDayDndEndMinute.coerceIn(0, 59)
+        )
         val today = now.toLocalDate()
 
         for (offset in 0L..370L) {
             val wakeDate = today.plusDays(offset)
-            if (!matchesDate(virtualWake, wakeDate)) continue
-            if (skipDate != null && wakeDate == skipDate) continue
-            val bedtimeDate = if (isPreviousEvening) wakeDate.minusDays(1) else wakeDate
-            val startDt = LocalDateTime.of(bedtimeDate, bedtime)
-            val endDt = LocalDateTime.of(wakeDate, wakeTime)
+            val isScheduledWorkWake = matchesDate(virtualWake, wakeDate) && (skipDate == null || wakeDate != skipDate)
+
+            val (windowStartTime, windowEndTime) = when (schedule.sleepDndMode) {
+                com.chronoday.app.domain.model.SleepDndMode.FOLLOW_SCHEDULE -> {
+                    if (!isScheduledWorkWake) continue
+                    bedtime to wakeTime
+                }
+                com.chronoday.app.domain.model.SleepDndMode.DAILY_SAME -> {
+                    bedtime to wakeTime
+                }
+                com.chronoday.app.domain.model.SleepDndMode.REST_DAY_CUSTOM -> {
+                    if (isScheduledWorkWake) bedtime to wakeTime else restStart to restEnd
+                }
+            }
+
+            val isPreviousEvening = !windowStartTime.isBefore(windowEndTime)
+            val startDate = if (isPreviousEvening) wakeDate.minusDays(1) else wakeDate
+            val startDt = LocalDateTime.of(startDate, windowStartTime)
+            val endDt = LocalDateTime.of(wakeDate, windowEndTime)
             if (endDt.isAfter(now)) {
                 return startDt to endDt
             }

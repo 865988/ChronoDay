@@ -373,6 +373,11 @@ fun SleepScheduleSettingsSheet(
     var ringtoneTitle by remember(initialSchedule) { mutableStateOf(initialSchedule.ringtoneTitle) }
     var vibrate by remember(initialSchedule) { mutableStateOf(initialSchedule.vibrate) }
     var sleepDndEnabled by remember(initialSchedule) { mutableStateOf(initialSchedule.sleepDndEnabled) }
+    var sleepDndMode by remember(initialSchedule) { mutableStateOf(initialSchedule.sleepDndMode) }
+    var restDayDndStartHour by remember(initialSchedule) { mutableIntStateOf(initialSchedule.restDayDndStartHour) }
+    var restDayDndStartMinute by remember(initialSchedule) { mutableIntStateOf(initialSchedule.restDayDndStartMinute) }
+    var restDayDndEndHour by remember(initialSchedule) { mutableIntStateOf(initialSchedule.restDayDndEndHour) }
+    var restDayDndEndMinute by remember(initialSchedule) { mutableIntStateOf(initialSchedule.restDayDndEndMinute) }
     var dndAccessGranted by remember {
         mutableStateOf(
             (context.getSystemService(android.content.Context.NOTIFICATION_SERVICE) as? android.app.NotificationManager)
@@ -397,12 +402,16 @@ fun SleepScheduleSettingsSheet(
 
     var pickingBedtime by remember { mutableStateOf(false) }
     var pickingWakeTime by remember { mutableStateOf(false) }
+    var pickingRestDndStart by remember { mutableStateOf(false) }
+    var pickingRestDndEnd by remember { mutableStateOf(false) }
     var showRemindDialog by remember { mutableStateOf(false) }
     var showRingtonePicker by remember { mutableStateOf(false) }
 
     val draft = remember(
         enabled, wakeAlarmEnabled, bedtimeHour, bedtimeMinute, wakeHour, wakeMinute,
-        remindBefore, repeatMode, weekdaysMask, ringtoneUri, ringtoneTitle, vibrate, sleepDndEnabled
+        remindBefore, repeatMode, weekdaysMask, ringtoneUri, ringtoneTitle, vibrate,
+        sleepDndEnabled, sleepDndMode, restDayDndStartHour, restDayDndStartMinute,
+        restDayDndEndHour, restDayDndEndMinute, dndAccessGranted
     ) {
         initialSchedule.copy(
             enabled = enabled,
@@ -417,7 +426,12 @@ fun SleepScheduleSettingsSheet(
             ringtoneUri = ringtoneUri,
             ringtoneTitle = ringtoneTitle,
             vibrate = vibrate,
-            sleepDndEnabled = sleepDndEnabled && dndAccessGranted
+            sleepDndEnabled = sleepDndEnabled && dndAccessGranted,
+            sleepDndMode = sleepDndMode,
+            restDayDndStartHour = restDayDndStartHour,
+            restDayDndStartMinute = restDayDndStartMinute,
+            restDayDndEndHour = restDayDndEndHour,
+            restDayDndEndMinute = restDayDndEndMinute
         )
     }
 
@@ -765,6 +779,192 @@ fun SleepScheduleSettingsSheet(
                             }
                         )
                     }
+
+                    if (sleepDndEnabled && dndAccessGranted) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = "勿扰生效模式",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(Modifier.height(6.dp))
+
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.65f),
+                            border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.16f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                com.chronoday.app.domain.model.SleepDndMode.entries.forEach { mode ->
+                                    val selected = sleepDndMode == mode
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = if (selected) {
+                                            MaterialTheme.colorScheme.primaryContainer
+                                        } else {
+                                            Color.Transparent
+                                        },
+                                        border = if (selected) {
+                                            BorderStroke(0.8.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
+                                        } else {
+                                            null
+                                        },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .clickable { sleepDndMode = mode }
+                                    ) {
+                                        Text(
+                                            text = mode.displayName,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (selected) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            },
+                                            maxLines = 1,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(vertical = 8.dp),
+                                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        Spacer(Modifier.height(8.dp))
+                        val modeHint = when (sleepDndMode) {
+                            com.chronoday.app.domain.model.SleepDndMode.FOLLOW_SCHEDULE ->
+                                "仅在作息周期日自动进出勿扰，周末与休息日不生效"
+                            com.chronoday.app.domain.model.SleepDndMode.DAILY_SAME ->
+                                "每天 ${draft.formattedBedtime()} ~ ${draft.formattedWakeTime()} 自动进出勿扰，周末/节假日不响闹钟"
+                            com.chronoday.app.domain.model.SleepDndMode.REST_DAY_CUSTOM ->
+                                "工作日 ${draft.formattedBedtime()} ~ ${draft.formattedWakeTime()}，休息日/跳过闹钟时按下方时段静音"
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.55f),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = modeHint,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                            )
+                        }
+
+                        if (sleepDndMode == com.chronoday.app.domain.model.SleepDndMode.REST_DAY_CUSTOM) {
+                            Spacer(Modifier.height(8.dp))
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f),
+                                border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.26f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "休息日（周末/节假日）勿扰时段",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                        Surface(
+                                            shape = RoundedCornerShape(999.dp),
+                                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                                        ) {
+                                            Text(
+                                                text = "不响闹钟",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                            )
+                                        }
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Surface(
+                                            shape = RoundedCornerShape(12.dp),
+                                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+                                            border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.22f)),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .clickable { pickingRestDndStart = true }
+                                        ) {
+                                            Column(
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                modifier = Modifier.padding(vertical = 8.dp)
+                                            ) {
+                                                Text(
+                                                    text = "进入勿扰",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                                Text(
+                                                    text = draft.formattedRestDayDndStart(),
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = MaterialTheme.colorScheme.onSurface
+                                                )
+                                            }
+                                        }
+                                        Text(
+                                            text = "→",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Surface(
+                                            shape = RoundedCornerShape(12.dp),
+                                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+                                            border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.22f)),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .clickable { pickingRestDndEnd = true }
+                                        ) {
+                                            Column(
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                modifier = Modifier.padding(vertical = 8.dp)
+                                            ) {
+                                                Text(
+                                                    text = "退出勿扰",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                                Text(
+                                                    text = draft.formattedRestDayDndEnd(),
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = MaterialTheme.colorScheme.onSurface
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(4.dp))
+                    }
                 }
             }
 
@@ -886,6 +1086,36 @@ fun SleepScheduleSettingsSheet(
                 wakeHour = h
                 wakeMinute = m
                 pickingWakeTime = false
+            }
+        )
+    }
+
+    if (pickingRestDndStart) {
+        AlarmTimeWheelPickerDialog(
+            initialHour = restDayDndStartHour,
+            initialMinute = restDayDndStartMinute,
+            title = "休息日进入勿扰时间",
+            showSeconds = false,
+            onDismiss = { pickingRestDndStart = false },
+            onConfirm = { h, m, _ ->
+                restDayDndStartHour = h
+                restDayDndStartMinute = m
+                pickingRestDndStart = false
+            }
+        )
+    }
+
+    if (pickingRestDndEnd) {
+        AlarmTimeWheelPickerDialog(
+            initialHour = restDayDndEndHour,
+            initialMinute = restDayDndEndMinute,
+            title = "休息日退出勿扰时间",
+            showSeconds = false,
+            onDismiss = { pickingRestDndEnd = false },
+            onConfirm = { h, m, _ ->
+                restDayDndEndHour = h
+                restDayDndEndMinute = m
+                pickingRestDndEnd = false
             }
         )
     }

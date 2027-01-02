@@ -4,6 +4,16 @@ import kotlinx.serialization.Serializable
 import java.time.DayOfWeek
 import java.time.LocalDate
 
+@Serializable
+enum class SleepDndMode(val displayName: String) {
+    /** 仅跟随作息周期（休息日/跳过下次时不进勿扰） */
+    FOLLOW_SCHEDULE("跟随作息"),
+    /** 每天按作息相同时间自动进出勿扰（周末/节假日不响闹钟） */
+    DAILY_SAME("每天相同"),
+    /** 工作日按作息时间，休息日（周末/节假日/跳过闹钟时）按独立勿扰时段 */
+    REST_DAY_CUSTOM("休息日单独")
+}
+
 /**
  * 作息闹钟配置：
  * - 就寝时间：按设定提前量发送一条带声音的温柔通知提醒；
@@ -29,12 +39,26 @@ data class SleepSchedule(
     val snoozeMinutes: Int = 10,
     /** 开启后，在就寝时间自动进入系统勿扰模式，起床时间自动退出 */
     val sleepDndEnabled: Boolean = false,
-    /** 若设置了「跳过下次」，记录被跳过的起床日期 ISO（同时跳过对应就寝提醒与睡眠勿扰） */
+    /** 睡眠勿扰生效模式：默认每天相同时间（含周末与节假日） */
+    val sleepDndMode: SleepDndMode = SleepDndMode.DAILY_SAME,
+    /** 休息日单独勿扰开始时间（默认 23:30） */
+    val restDayDndStartHour: Int = 23,
+    val restDayDndStartMinute: Int = 30,
+    /** 休息日单独勿扰结束时间（默认 09:30） */
+    val restDayDndEndHour: Int = 9,
+    val restDayDndEndMinute: Int = 30,
+    /** 若设置了「跳过下次」，记录被跳过的起床日期 ISO（同时跳过对应就寝提醒） */
     val skipNextWakeDateIso: String? = null
 ) {
     fun formattedBedtime(): String = "%02d:%02d".format(bedtimeHour.coerceIn(0, 23), bedtimeMinute.coerceIn(0, 59))
 
     fun formattedWakeTime(): String = "%02d:%02d".format(wakeHour.coerceIn(0, 23), wakeMinute.coerceIn(0, 59))
+
+    fun formattedRestDayDndStart(): String =
+        "%02d:%02d".format(restDayDndStartHour.coerceIn(0, 23), restDayDndStartMinute.coerceIn(0, 59))
+
+    fun formattedRestDayDndEnd(): String =
+        "%02d:%02d".format(restDayDndEndHour.coerceIn(0, 23), restDayDndEndMinute.coerceIn(0, 59))
 
     fun sleepDurationMinutes(): Int {
         val bedTotal = bedtimeHour.coerceIn(0, 23) * 60 + bedtimeMinute.coerceIn(0, 59)
